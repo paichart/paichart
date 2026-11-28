@@ -123,6 +123,23 @@ EVIDENCE: device reads, unheld files, anything a Reviewer or the operator takes 
 | **confidence** (every agent) | the agent's own estimate | recorded only |
 | **Node C verdict** | the program reviewer's closing block: legs checked against each other and the plan | one program-gate condition |
 
+### Three lines that look like failures on a successful run
+
+Each of these appeared on the approved, released first run of the fresh install on 2026-11-28. None of them means the run failed.
+
+- **`containmentDisposition: ABSENT ⇒ treat as blocking`** on the **program** task's card (beside `NOT checked (program-tier)`).
+  The containment check runs on each leg, not on the program, so the program's own card never has a disposition, and the card
+  prints `ABSENT` whenever one is missing. On the program, read `programReleasable` and the gate table in its final comment;
+  each leg's card carries its own disposition.
+- **`errorCategory: PROTOCOL_STEP_SKIPPED`** on a leg that was approved. The platform also checks the coordinating agent's own
+  closing steps, and this says its closing comment left out a line the protocol asks for (on 2026-11-28: the `Child stage:` first
+  line and the `📄 Final deliverable:` pointer; the leg's full result names them under `missingSteps`). It is about that comment's
+  format, not the leg's work: on a leg with a reviewer, the outcome comes from the reviewer's verdict, which `npm run report:gate`
+  shows.
+- **`markerPresence: harvested ✗ derived ✗ consumed ✗`** on the **plan** (the Program Architect's card). Those blocks are written
+  by agents that read, work out or pass on values; a plan writes none, so three ✗ are the expected state for a plan. On a leg's
+  agent, read the `markerPresence` row in the table above.
+
 ---
 
 ## 3. How a release is composed

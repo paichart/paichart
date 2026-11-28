@@ -56,8 +56,8 @@ from that repository and nothing else: no lab, no switches.
 - step 9c — the GitHub file source is running and seeded, with `GIT_FILE_SOURCE_PIN=paichart/paichart-configs` (the default
   in `.env.example`) — the plan step reads the two input files through it, and both legs read their kept files through it.
 
-**What it costs:** the released run of this use case on 2026-11-11 used about USD 5.50 of Anthropic usage across 17 agent
-runs, and took 25 minutes including the time spent at its three gates.
+**What it costs:** about USD 5.50–6 of Anthropic usage across 17 agent runs (USD 5.39 on a fresh install on 2026-11-13, USD 5.78
+on another on 2026-11-28), and about 25 minutes of run time, plus the time you spend at its three gates.
 
 > **Stop here before you launch.** Installing is finished; what follows is a separate thing — your first program — and it
 > **spends money on your Anthropic key**. Nothing below should start without your say-so. **If an assistant is following this
@@ -70,6 +70,17 @@ runs, and took 25 minutes including the time spent at its three gates.
 Why do it: it proves the whole chain on your install — the hub, your Anthropic key, the browser service, the Git file source
 and its pin — and it shows you, on a small proven example, exactly what you will later do with a change of your own.
 
+**How gates work.** The run stops three times for your approval, at a **gate**: a task of type `APPROVAL` in the program's
+stage, whose title starts `APPROVE`. The part of the run after a gate does not start until the gate is **Completed**, and only a
+person completes it — that is how you stay in control of what the agents do. There are two ways to approve one:
+- **Ask Claude.** Say yes, and Claude releases it with `perform(action: 'task.complete', parameters: { taskId: '<gate id>' })`
+  and reads its status back. If Claude is following this guide for you, that is what happens on this first run: it stops at
+  each gate, shows you what to check, and sends the release only after you say yes.
+- **In the web app.** Open the project, click the gate's task, open the **Tasks** menu, set **Status** to **Completed**, and
+  click **Save**.
+
+Either way, the gate's status must then read **Completed** (step 5 says why a release can need a second try).
+
 Type each call to Claude Code (any directory), or simply ask for it in plain words.
 
 1. **A project (POV) to hold the run.** POV stands for proof of value: the project a run lives in. A project is divided into
@@ -80,7 +91,9 @@ Type each call to Claude Code (any directory), or simply ask for it in plain wor
    ```
    → `✅ POV Created` with the POV id. Keep it. The project now appears in the web app under **Projects** (refresh the page).
    It starts with the status **Projected**. Set it to **In Progress** (right-click the project, **Edit POV**), so that reports
-   and workflows that list active projects include it. This does not affect the run itself.
+   and workflows that list active projects include it. This does not affect the run itself. **To follow the run**, go back to
+   **Projects** and click the project (a plain click, not right-click): that opens its view, where the run's tasks appear as they
+   are created and change status as they run. **Edit POV** is only the form for the project's own details.
 2. **A stage for the run.**
    ```
    perform(action: 'stage.create', parameters: { povId: '<pov id>', phaseName: 'First run', name: 'Loopback run' })
@@ -105,11 +118,13 @@ Type each call to Claude Code (any directory), or simply ask for it in plain wor
    where it is, ask for `project(action: 'task.context', taskId: '<task id>')` every minute or so.
 5. **Read the plan, then release the plan gate.** When the plan is ready the program comments
    `⏸ PROGRAM PLAN AWAITING APPROVAL` on your task, with the gate's id — `project(action: 'task.context', taskId: '<task id>')`
-   shows the comment. Every task of the run, with its id, type and status, is listed by
-   `project(action: 'task.list', povId: '<pov id>')`: the plan is the task whose title starts *Produce program plan*, the gates
-   are the tasks of type `APPROVAL`, the legs are the tasks of type `PIPELINE`. **To read the plan itself**, in the web app open **Projects** → your project → the task whose title starts *Produce program
+   shows the comment. Every task of the run, with its id and status, is listed by
+   `project(action: 'task.list', povId: '<pov id>')`. The list does not print each task's type, so tell them apart by title: the
+   plan's starts *Produce program plan*, the gates' start `APPROVE` (they are the tasks of type `APPROVAL`), and the legs' end
+   `(protocol: …)` (the tasks of type `PIPELINE`). **To read the plan itself**, in the web app open **Projects** → your project → the task whose title starts *Produce program
    plan* → **Agents → Artifacts** — the easiest way — or ask for
-   `perform(action: 'agent.results', parameters: { taskId: '<Program Architect task id>', verbose: true })`. (The comment also
+   `perform(action: 'agent.results', parameters: { taskId: '<Program Architect task id>', verbose: true })` (long: 60,000 to
+   100,000 characters, more than an AI client shows in one go — Claude saves it to a file and reads it from there). (The comment also
    offers a `fetch(id: …)` line; on some versions that id does not resolve — use one of the two ways above.) The comment may
    say the gates are **unassigned, please reassign**: that is because the spec's approvers are placeholders. You do not need
    to reassign anything — as the project's owner you can release each gate yourself. The plan should show **two legs — a value leg and a
@@ -136,15 +151,16 @@ Type each call to Claude Code (any directory), or simply ask for it in plain wor
    approve. Steps 6 and 7 say what each gate is about.
 
 6. **The address gate.** The value leg publishes one address inside `10.99.0.0/24` that neither switch file uses, and changes
-   nothing. `npm run report:gate -- <address gate id>` prints the address and whether the leg's reviewer approved it; the
-   leg's own report is `perform(action: 'agent.results', parameters: { taskId: '<value leg task id>', verbose: true })`
-   (the leg is the `PIPELINE` task in the same list whose title ends `(protocol: network-derivation)`). Check the address,
+   nothing. `npm run report:gate -- <address gate id>` prints the address and whether the leg's reviewer approved it. To read the
+   leg's own report, in the web app open the leg — the task whose title ends `(protocol: network-derivation)` — then **Agents →
+   Artifacts → report.md** (the easiest way), or ask for
+   `perform(action: 'agent.results', parameters: { taskId: '<value leg task id>', verbose: true })` (long, as in step 5). Check the address,
    then release the gate with `task.complete` as in step 5. The change leg starts.
 7. **The network change gate.** The change leg produces a package: edits to `network/base/ceos2-startup.cfg` that add one
    loopback and a BGP `network` statement, plus a rollback. The program's integration review runs before this gate.
-   `npm run report:gate -- <network change gate id>` prints the facts to check; the package itself is the change leg's report:
-   `perform(action: 'agent.results', parameters: { taskId: '<change leg task id>', verbose: true })` (the `PIPELINE` task whose
-   title ends `(protocol: network-provisioning)`), or open that task in the web app and read its report. Read the package,
+   `npm run report:gate -- <network change gate id>` prints the facts to check; the package itself is the change leg's report: in the web app open the
+   task whose title ends `(protocol: network-provisioning)`, then **Agents → Artifacts → report.md** (the easiest way), or ask for
+   `perform(action: 'agent.results', parameters: { taskId: '<change leg task id>', verbose: true })` (long, as in step 5). Read the package,
    then release the gate the same way.
 
 8. **See exactly what changed** — the most convincing part of the run. pAIchart kept the exact bytes of the switch file as it
@@ -191,7 +207,7 @@ Type each call to Claude Code (any directory), or simply ask for it in plain wor
 **You are done when** the program task carries `programReleasable: true` and its final comment lists every leg and the
 integration review as approved. The released run chose `10.99.0.3/32`; yours should choose an address the two files do not
 use, and say which rule it applied. The package says its values were checked against the committed files only — that is the
-stated limit of a Git-only run, not a defect.
+stated limit of a Git-only run, not a defect. To see what it cost: `npm run report:run-cost -- <pov id>` (section 3).
 
 If a leg is refused, read why before assuming the install is broken: a refusal names its reason, and refusing a wrong change
 is the pipeline working. [`READING-A-RUN.md`](READING-A-RUN.md) shows
@@ -200,8 +216,8 @@ how to read one.
 ## 3. Things every run shares
 
 **What your run cost.** `npm run report:run-cost -- <pov id>` (run in `~/paichart`) prints the Anthropic cost of every agent run
-in the project, by model and by task. The run this guide was checked on, on a fresh install on 2026-11-13: USD 5.39, 17 agent
-runs, 21.5 minutes including the gates.
+in the project, by model and by task. The run this guide was last checked on, on a fresh install on 2026-11-28: USD 5.78, 17
+agent runs, about 25 minutes of run time (on 2026-11-13: USD 5.39).
 
 **If a run stops** — [TROUBLESHOOTING-A-RUN.md](TROUBLESHOOTING-A-RUN.md) covers every case. The one specific to a fresh install: a leg sits *In Progress* for more than 15 minutes with nothing new — check whether the
 hub can reach its database: `curl -s localhost:8080/health` shows `"database": { "state": … }`. `ok` means the hub is fine and the

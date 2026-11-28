@@ -1,7 +1,7 @@
 # Installing pAIchart — from a bare Ubuntu machine to Claude talking to your own pAIchart
 
 Every command, in order, as you would type it. `RUNNING.md` explains *why*; this guide is the *what*, verified on a
-fresh Ubuntu 24.04 laptop on a home LAN (2026-09-07) and again by a fresh install on 2026-11-13. Replace `HOST` with the address other machines will use to
+fresh Ubuntu 24.04 laptop on a home LAN (2026-09-07) and again by fresh installs on 2026-11-13 and 2026-11-28. Replace `HOST` with the address other machines will use to
 reach this one (`192.168.1.50`, a hostname, or `localhost` if only this machine will use it) — it becomes
 `APP_BASE_URL`, and **`APP_BASE_URL` is your install's identity** (see RUNNING.md).
 
@@ -250,7 +250,8 @@ involved. In Claude Code, ask, in this order:
 
 1. *"I'm new to this. Register the MCP service described in `descriptors/context7-descriptor.json` with the hub, using
    its full tool schemas, and show me the registry's response verbatim."*
-   → `registry(action: 'register', …)` → `status: ACTIVE`, owner = you.
+   → `registry(action: 'register', …)` → `status: ACTIVE`, owner = you. (Claude passes the file's fields; the tool's
+   `descriptorUrl` form is for a descriptor published at an https URL — either gives the same registration.)
 2. *"Show me its tools and their parameters as the hub reports them."*
    → `registry(action: 'tools', service_name: 'context7-docs')` → 2 tools, full schemas (grade A).
 3. *"Through the hub, ask context7 to resolve the library id for next.js (query: app router data fetching), then query
@@ -377,7 +378,8 @@ Same rule as 9b: run the seed from the clone you are testing.
 
 **4. Prove the read and the pin** in Claude Code:
 1. *"Through the hub, ask github-service to `get_file_contents` owner `<owner>`, repo `<repo>`, path `<a file in it>`, ref
-   `main`."* (with the shipped pin: owner `paichart`, repo `paichart-configs`, path `network/base/ceos2-startup.cfg`) → the file's text and the commit it was read at.
+   `main`."* (with the shipped pin: owner `paichart`, repo `paichart-configs`, path `network/base/ceos2-startup.cfg`) → the file's text and the commit it was read at. The commit is inside the resource address (`…/sha/<commit>/contents/…`); the SHA
+   beside the text is the file's own blob SHA, not the commit.
 2. The same call with any other repo → refused: "repo is outside the file source pin" (logged as `PINNED_ARGUMENT`). That refusal is the pin working.
 3. *"Through the hub, ask github-service to `get_file_contents` owner `paichart`, repo `paichart-configs`, path
    `usecases/loopback-ceos2/git-only/requirements.md`, ref `main`."* — this is the call your first run's Program Architect makes to
@@ -413,7 +415,7 @@ Two things come with the clone that make step 8 more than a connector:
   - *"Register my weather service at http://127.0.0.1:3105/mcp with its full tool schemas"* → `registry(action: 'register', …)`
     (an example — you have no such service yet; do not run it)
     (a private address needs the allowlist line in [RUNNING.md](RUNNING.md) § "Registering a service on your own network").
-  - *"Run the health check on context7-docs, then ask it to resolve the library id for prisma"* → `services(action: 'health' / 'call', …)`
+  - *"Run the health check on context7-docs, then ask it to resolve the library id for prisma (query: getting started)"* → `services(action: 'health' / 'call', …)`
     (the service you registered in step 9; a `statusCode: 405` beside `available: true` is the normal health answer).
 - **Programs and pipelines.** For a multi-specialist delivery — a reviewed change package from a requirements
   document and a topology — you don't drive the steps yourself; the harness does (plan, the plan-approval gate, the
@@ -450,7 +452,7 @@ EOF
 has been following this guide for you, it must stop here too, tell you the install is complete, and ask before going further.
 
 **[FIRST-RUN.md](FIRST-RUN.md)** — look at a finished run on the hosted site, then run the same use case on this install
-(it needs only steps 7, 8, 9b and 9c: no lab, no switches; about USD 5.50 of Anthropic usage and 25 minutes), then a bigger
+(it needs only steps 7, 8, 9b and 9c: no lab, no switches; about USD 5.50–6 of Anthropic usage and 25 minutes), then a bigger
 example that needs no lab either.
 
 **You are done installing when:** the four `curl` checks at the end of step 5 print `200`, `200`, your own origin and `401`;

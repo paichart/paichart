@@ -37,6 +37,7 @@ const parse = (s: string | null | undefined): Record<string, unknown> | null => 
 interface T { id: string; title: string; type: string; status: string; agentRole: string | null; metadata: unknown; inputContext: unknown; stage_id: string | null }
 const meta = (t: T) => (isObj(t.metadata) ? t.metadata : {});
 let holds = 0, fails = 0;
+let unfinished = 0;
 const line = (ok: boolean | null, s: string) => { if (ok === true) holds++; if (ok === false) fails++; console.log(`  ${ok === true ? '✓' : ok === false ? '✗' : '·'} ${printable(s)}`); };
 
 async function task(tx: Tx, id: string): Promise<T | undefined> {
@@ -132,6 +133,16 @@ async function planGate(tx: Tx, gate: T, architect: T, spec: { path: string; tex
 async function legChecks(tx: Tx, leg: T, kind: 'VALUE' | 'CHANGE') {
   const m = meta(leg), qg = isObj(m.qualityGate) ? m.qualityGate : {}, he = isObj(qg.heldEdit) ? qg.heldEdit : null;
   console.log(`${kind} gate — leg ${leg.id} (protocol: ${tokenOf(leg.title)}) ${leg.title.slice(0, 70)}`);
+  // devext fresh install 2026-11-28 (finding 37): run mid-leg, this printed "1 hold · 4 do not" — four ✗ that were only "not yet",
+  // which a newcomer reads as failures. A leg that has not finished has no facts to check: say so, count nothing, stop.
+  // BLOCKED is not "not yet" — it keeps the ✗ path below.
+  if (leg.status === 'OPEN' || leg.status === 'IN_PROGRESS') {
+    unfinished++;
+    line(null, leg.status === 'OPEN'
+      ? 'leg not started yet (status OPEN) — the gate before it has not been released, so there is nothing to check here yet'
+      : 'leg still running (status IN_PROGRESS) — its facts are not stored yet; re-run this report when the leg completes');
+    return;
+  }
   line(leg.status === 'COMPLETED', `leg status ${leg.status}`);
   line(qg.outcome === 'approved', `leg outcome ${String(qg.outcome ?? '—')} (reviewer score ${String(qg.reviewerScore ?? '—')}) — a needs-revision can be the pipeline working: read why`);
   // devext fresh install 2026-11-13: run within seconds of the leg completing, this report read the leg's EARLIER pass (its final
@@ -200,7 +211,8 @@ async function main() {
         else await legChecks(tx, up, tokenOf(up.title).includes('derivation') ? 'VALUE' : 'CHANGE');
       }
       if (spec && !specUsed) console.log('  · --spec was given, but this is not a PLAN gate: the spec comparison is made at the plan gate only (nothing compared)');
-      console.log(`\n${holds} check(s) hold · ${fails} do not${fails ? ' — read each ✗ before releasing' : ''}. Releasing is your decision (task.complete with a note of what you checked).`);
+      if (unfinished) console.log(`\n${unfinished} leg(s) not finished — nothing to decide yet. Re-run this report when ${unfinished > 1 ? 'they complete' : 'it completes'}.`);
+      else console.log(`\n${holds} check(s) hold · ${fails} do not${fails ? ' — read each ✗ before releasing' : ''}. Releasing is your decision (task.complete with a note of what you checked).`);
     }, { timeout: 120_000 });
   } finally { await prisma.$disconnect(); }
 }

@@ -2576,7 +2576,7 @@ analytics(action: "team.performance", povId: "<CUID>", timeframe: "30d")
 \`\`\`
 
 - **\`recommendations.get\`** — AI suggestions with type, impact, confidence, and actions. Filter by \`type\` (\`AUTOMATION\`, \`OPTIMIZATION\`, \`RISK_MITIGATION\`, \`WORKFLOW_IMPROVEMENT\`, \`RESOURCE_ALLOCATION\`, \`PERFORMANCE_ENHANCEMENT\`, \`QUALITY_IMPROVEMENT\`, \`COST_REDUCTION\`) and \`impact\` (\`LOW | MEDIUM | HIGH | CRITICAL\`).
-- **\`team.performance\`** — velocity, completion counts, trends over \`timeframe: "7d" | "30d" | "90d" | "1y"\`. *(Known caveat, verified live: Average Duration currently returns "not computed upstream — see #195".)*
+- **\`team.performance\`** — velocity, completion counts, trends over \`timeframe: "7d" | "30d" | "90d" | "1y"\`. *(Known caveat, verified live: Average Duration currently returns "N/A (not computed by the platform yet)".)*
 - **\`scope\`** — \`"current"\` (default, POV-scoped via \`povId\`) or \`"all_mine"\` (explicit cross-POV union of your accessible POVs; audit-logged).
 
 ### Don't confuse the tool with the action
@@ -4123,7 +4123,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     category: 'AUTOMATION',
     complexity: 'MEDIUM',
     variables: {},
-    version: '2.0.0', // 2026-07-09: v2 rewrite (Claude Desktop collab) — deep dives for project/perform/analytics, the tool-dependency-chains 'populate context first' section, analytics-tool-vs-analytics.generate, the 13-vs-14 perform enum note. Task priority shown as HIGH|MEDIUM|LOW (URGENT->HIGH alias is a forgiveness net, not documented). // 1.1.0 2026-07-08: +Using Prompts. // new tool-surface HOWTO.
+    version: '2.0.1', // 2026-11-28: team.performance caveat quotes the tool's new Average Duration line (the '#195' pointer resolved to no issue in either repo; nothing computes avgTaskDuration). // 2.0.0 2026-07-09: v2 rewrite (Claude Desktop collab) — deep dives for project/perform/analytics, the tool-dependency-chains 'populate context first' section, analytics-tool-vs-analytics.generate, the 13-vs-14 perform enum note. Task priority shown as HIGH|MEDIUM|LOW (URGENT->HIGH alias is a forgiveness net, not documented). // 1.1.0 2026-07-08: +Using Prompts. // new tool-surface HOWTO.
     estimatedTime: 240,
     createdBy: SEED_OWNER,
   },
