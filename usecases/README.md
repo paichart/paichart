@@ -3,8 +3,8 @@
 Two kinds of thing live here:
 
 - **`*-lab/`** — a reproducible environment plus the read-only MCP service a pipeline harvests
-  through. Clone, bring up, point a pipeline at it. These are the same rigs the published
-  [examples](../examples/) and [verification pack](../verification/) were produced against.
+  through. Clone, bring up, point a pipeline at it. These are the same rigs the
+  [verification pack](../verification/) was produced against.
 - **Everything else** — worked program inputs (`requirements.md` + `topology.json`) for a
   multi-pipeline program.
 

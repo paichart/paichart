@@ -61,11 +61,11 @@ account). The Kubernetes, Terraform and observability legs run against the labs 
 ## Config
 
 - Specifications:
-  - plan-gate-only check: [`program-artifacts/firewall-a3-partner-path-r2/`](../../program-artifacts/firewall-a3-partner-path-r2/)
-  - control 1: [`program-artifacts/meridian-t6-sequenced/`](../../program-artifacts/meridian-t6-sequenced/)
-  - control 2 and the regression run: [`program-artifacts/telemetry-export-genspec-t1zero-v2/`](../../program-artifacts/telemetry-export-genspec-t1zero-v2/) (program view)
-  - control 3: [`program-artifacts/k8s-tf-podrange-authz/`](../../program-artifacts/k8s-tf-podrange-authz/)
-  - value-leg control and the demo run: [`program-artifacts/telemetry-export-value-leg/`](../../program-artifacts/telemetry-export-value-leg/)
+  - plan-gate-only check: `program-artifacts/firewall-a3-partner-path-r2/`
+  - control 1: `program-artifacts/meridian-t6-sequenced/`
+  - control 2 and the regression run: `program-artifacts/telemetry-export-genspec-t1zero-v2/` (program view)
+  - control 3: `program-artifacts/k8s-tf-podrange-authz/`
+  - value-leg control and the demo run: `program-artifacts/telemetry-export-value-leg/`
     — a derivative of `…-t1zero-v2` whose `topology.json` differs in one field and whose requirements say: *"The fabric
     leg changes nothing. It harvests read-only and publishes one derived value, the exporter-range CIDR; it changes no
     device and produces no configuration, no change package and no rollback plan."* (`PUBLISH-NOTES.md` lists every

@@ -1,6 +1,6 @@
 # Program Requirements
 
-> Self-host use case copy of `program-artifacts/firewall-a3-partner-path-r2/requirements.md` (the FW-A3.5 run,
+> Self-host use case copy of the FW-A3.5 run's `requirements.md` (kept by the maintainers;
 > 2026-08-22): descriptors point at rigs on the hub's own host, and the writing rules and the clauses they
 > require were brought up to the `_TEMPLATE` revision of 2026-08-31 (rules 6–14 were earned after r2 was written).
 - POV: Autonomous Delivery Use Cases

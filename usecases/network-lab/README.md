@@ -10,9 +10,7 @@ drives it, and the **read-only MCP service** the pipeline harvests through.
 > have real Arista devices, skip containerlab entirely: point `nornir/hosts.yaml` at them and read on.
 
 Pairs with: the `network-provisioning-protocol` text in [`scripts/seed-protocol-prompts.ts`](../../scripts/seed-protocol-prompts.ts) ·
-[`descriptors/ceos-lab-readonly-descriptor.json`](../../descriptors/ceos-lab-readonly-descriptor.json) ·
-worked outputs in [`examples/network-provisioning-change-report.md`](../../examples/network-provisioning-change-report.md)
-and the [PTP timing change](../../examples/network-provisioning-ptp-change-report.md).
+[`descriptors/ceos-lab-readonly-descriptor.json`](../../descriptors/ceos-lab-readonly-descriptor.json).
 
 ## What is here
 
@@ -91,4 +89,4 @@ sudo containerlab destroy -t topology.clab.yml
 Containerized cEOS is not your production fabric — no real optics, no real convergence behaviour under
 load — and the service authenticates with a static lab credential rather than a per-user identity. It
 exercises the full cognition pipeline and the read-only floor against **real device output**: the
-change packages in `examples/` were generated from live `show` output and applied by hand afterwards.
+change packages the maintainers keep were generated from live `show` output and applied by hand afterwards.

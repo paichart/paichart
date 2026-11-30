@@ -4,8 +4,7 @@ A single-node `kind` cluster with a workload that has real, checkable gaps, plus
 service** the pipeline harvests through. Everything here is free software; no account needed.
 
 Pairs with: the `kubernetes-gitops-protocol` text in [`scripts/seed-protocol-prompts.ts`](../../scripts/seed-protocol-prompts.ts) ·
-[`descriptors/k8s-readonly-descriptor.json`](../../descriptors/k8s-readonly-descriptor.json) ·
-worked outputs in [`examples/`](../../examples/kubernetes-gitops-change-report.md).
+[`descriptors/k8s-readonly-descriptor.json`](../../descriptors/k8s-readonly-descriptor.json).
 
 ## Prerequisites
 

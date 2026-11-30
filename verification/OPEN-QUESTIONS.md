@@ -138,6 +138,5 @@ which, and we would rather have them refuted with evidence than repeated with co
 ---
 
 *This document is intentionally short on architecture. If you want the mechanism first, read
-[`ARCHITECTURE.md`](ARCHITECTURE.md) for the invariants and
-[`../case-studies/inside-a-multi-domain-program.md`](../case-studies/inside-a-multi-domain-program.md) for
+[`ARCHITECTURE.md`](ARCHITECTURE.md) for the invariants and [`../docs/PROGRAMS.md`](../docs/PROGRAMS.md) for
 how a program is decomposed, reviewed and gated.*

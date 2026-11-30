@@ -25,7 +25,7 @@ round at the time, because no rig was published. Three of the four now are.)*
 
 ## Config
 
-Public inputs: artifact URLs (`program-artifacts/…`, `verification/configs/…`), protocol name +
+Public inputs: artifact URLs (`verification/configs/…`, or a published spec such as `paichart-configs` `usecases/…`), protocol name +
 version, task shapes. No internal identifiers.
 
 ## Expected observables

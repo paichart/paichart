@@ -63,7 +63,7 @@ resembles is **zero**.
   provenance fact, read it rather than inferring from prose.*
 - Environment: a live Prometheus + Grafana + OpenTelemetry stack, harvested read-only through a
   descriptor-provisioned service ([`descriptors/observability-readonly-descriptor.json`](../../descriptors/observability-readonly-descriptor.json)).
-- Deliverable: [`examples/observability-config-change-report.md`](../../examples/observability-config-change-report.md)
+- Deliverable: `examples/observability-config-change-report.md`
   — the round's package, harvest and applied-state addendum.
 - Fixtures: five live packages, both directions (unmutated → expected counts; mutated → exactly one
   missing line), including one deliberate **non-suppression** fixture (below).

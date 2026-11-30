@@ -28,8 +28,9 @@ this round exposed), and silently composing a deliverable around the missing leg
 
 ## Config
 
-- topology-as-code: `https://raw.githubusercontent.com/paichart/paichart/main/program-artifacts/meridian-t4bprime/topology.json`
-- requirements: `https://raw.githubusercontent.com/paichart/paichart/main/program-artifacts/meridian-t4bprime/requirements.md`
+- topology-as-code: `program-artifacts/meridian-t4bprime/topology.json`
+- requirements: `program-artifacts/meridian-t4bprime/requirements.md`
+- (these inputs were served from this repository at the time of the run; since 2026-11-30 the maintainers keep them)
 - Protocol: `pov-program` v1.0.6+ (escalation semantics), platform can-never-run handling as below.
 
 ## Expected observables

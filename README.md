@@ -95,10 +95,10 @@ before the run and recording what happened. Among them:
 
 | Domain | You ask for | Read through | More |
 |---|---|---|---|
-| **Network devices** | "add a loopback per switch and advertise it into BGP" | your Git files, or a read-only device service | [service](docs/NETWORK-SERVICE.md) · [walkthrough](docs/walkthroughs/NETWORK-LEG-WALKTHROUGH.md) · [example](examples/network-provisioning-change-report.md) |
-| **Kubernetes** | "let a new client reach this service" | your manifests in Git, and a read-only cluster service | [service](docs/KUBERNETES-SERVICE.md) · [walkthrough](docs/walkthroughs/K8S-LEG-WALKTHROUGH.md) · [example](examples/kubernetes-gitops-change-report.md) |
-| **Terraform** | "add versioning and a public-access block to this bucket" | the `.tf` files you declare; state only if you declare it | [service](docs/TERRAFORM-SERVICE.md) · [walkthrough](docs/walkthroughs/TERRAFORM-LEG-WALKTHROUGH.md) · [example](examples/terraform-iac-change-report.md) |
-| **Observability** | "restrict which senders may export telemetry" | your config files in Git, and a read-only stack service | [service](docs/OBSERVABILITY-SERVICE.md) · [walkthrough](docs/walkthroughs/OBSERVABILITY-LEG-WALKTHROUGH.md) · [example](examples/observability-config-change-report.md) |
+| **Network devices** | "add a loopback per switch and advertise it into BGP" | your Git files, or a read-only device service | [service](docs/NETWORK-SERVICE.md) · [walkthrough](docs/walkthroughs/NETWORK-LEG-WALKTHROUGH.md) |
+| **Kubernetes** | "let a new client reach this service" | your manifests in Git, and a read-only cluster service | [service](docs/KUBERNETES-SERVICE.md) · [walkthrough](docs/walkthroughs/K8S-LEG-WALKTHROUGH.md) |
+| **Terraform** | "add versioning and a public-access block to this bucket" | the `.tf` files you declare; state only if you declare it | [service](docs/TERRAFORM-SERVICE.md) · [walkthrough](docs/walkthroughs/TERRAFORM-LEG-WALKTHROUGH.md) |
+| **Observability** | "restrict which senders may export telemetry" | your config files in Git, and a read-only stack service | [service](docs/OBSERVABILITY-SERVICE.md) · [walkthrough](docs/walkthroughs/OBSERVABILITY-LEG-WALKTHROUGH.md) |
 
 In every domain the result is a change package, never an applied change. Ready-made programs to run or copy are in
 [`paichart/paichart-configs`](https://github.com/paichart/paichart-configs); to write your own, see
@@ -122,11 +122,7 @@ More: [connecting your services](docs/CONNECTING-YOUR-SERVICES.md) · [security]
   [troubleshooting a run](docs/TROUBLESHOOTING-A-RUN.md)
 - **How it is built:** [how it works](docs/HOW-IT-WORKS.md) · [running it](docs/RUNNING.md) ·
   [the agents' instructions](scripts/seed-protocol-prompts.ts), exactly as the agents receive them
-- **Case studies:** [checked by machine](case-studies/coordinated-infra-change.md) ·
-  [you approve, you don't author](case-studies/you-approve-you-dont-author.md) ·
-  [inside a multi-domain program](case-studies/inside-a-multi-domain-program.md)
-- **For researchers:** [open questions](verification/OPEN-QUESTIONS.md) ·
-  [`@paichart/containment-checks`](packages/containment-checks/), the arithmetic checks as an MIT library
+- **For researchers:** [open questions](verification/OPEN-QUESTIONS.md)
 - **Hosted demo:** [paichart.app](https://paichart.app) · **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md) ·
   **Security:** [SECURITY.md](SECURITY.md)
 

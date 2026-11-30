@@ -115,7 +115,7 @@ classification remain unexercised live and are listed for future rounds.
 - `computeContainmentDisposition`'s arm order and all three new reasons are pinned by incident-style
   fixtures (the rewritten refusal specimen + discharge / fail-closed ×2 / clause-1-dominance /
   zero-pool tests) in the platform's containment suite — which is published verbatim as the test
-  suite of the open-source [`@paichart/containment-checks`](../../packages/containment-checks/)
+  suite of the open-source `@paichart/containment-checks`
   package (v0.2.1), byte-parity-gated against the platform canonical.
 - The terraform protocol's Phase-0 clause carries the emission rule and the pool-boundary wording;
   protocol text is version-stamped and the decision log in [`ARCHITECTURE.md`](../ARCHITECTURE.md)

@@ -17,7 +17,7 @@ Each test document follows one shape (see `TEMPLATE.md`):
 |---|---|
 | Objective | The single claim under test |
 | Method | The exact procedure, including the injected fault |
-| Config | Public, runnable inputs (linked in `configs/` and `program-artifacts/`) |
+| Config | Public, runnable inputs (linked in `configs/`; the run inputs named under `program-artifacts/`, and the reports under `examples/`, have been kept by the maintainers since 2026-11-30 and are no longer in this repository) |
 | Expected observables | The precise facts you should see — gate values, statuses, comments |
 | Results | What happened on our production run, with timestamps |
 | Conclusion | What the claim's status is, stated plainly — including anything that did NOT pass |

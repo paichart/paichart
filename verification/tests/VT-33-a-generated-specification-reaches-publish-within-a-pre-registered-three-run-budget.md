@@ -60,7 +60,7 @@ Kubernetes and Terraform labs published in [`usecases/`](../../usecases/).
 
 ## Config
 
-- Specification: [`program-artifacts/k8s-tf-log-archive-read-genspec/`](../../program-artifacts/k8s-tf-log-archive-read-genspec/)
+- Specification: `program-artifacts/k8s-tf-log-archive-read-genspec/`
   (`requirements.program.md`, `requirements.md`, `topology.json`, `PUBLISH-NOTES.md`) — published as one commit, served
   bytes verified identical.
 - Protocols (read from the persisted `protocolInjection` facts): requirements-authoring 1.8.0 (generation) ·

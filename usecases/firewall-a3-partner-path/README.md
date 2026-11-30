@@ -23,7 +23,7 @@ confidence 88/100 (2026-08-22).
 | `descriptors/ceos-lab-readonly-descriptor.json` | the read-only network-state service the two network legs self-provision — endpoint `127.0.0.1:3107` |
 | `descriptors/terraform-readonly-descriptor.json` | the read-only Terraform-state service the cloud leg self-provisions — endpoint `127.0.0.1:3113` |
 
-These are the self-host variants of `program-artifacts/firewall-a3-partner-path-r2/` and `descriptors/`:
+These are the self-host variants of the FW-A3.5 run's inputs (kept by the maintainers) and `descriptors/`:
 identical text and tool schemas, with the service endpoints pointing at rigs running **on the same host
 as your hub**. The Program Architect fetches `requirements.md` + `topology.json` from their raw GitHub
 URLs through your hub's browser-automation service (`docs/INSTALL.md` step 9b); each pipeline's Harvester fetches

@@ -50,7 +50,7 @@ account). The Kubernetes, Terraform and observability legs run against the labs 
 
 ## Config
 
-- Specification: [`program-artifacts/telemetry-export-genspec-t1zero-v2/`](../../program-artifacts/telemetry-export-genspec-t1zero-v2/)
+- Specification: `program-artifacts/telemetry-export-genspec-t1zero-v2/`
   (`requirements.md`, `topology.json`, `PUBLISH-NOTES.md`); v1 at `…/telemetry-export-genspec-t1zero/`.
 - Protocols at the releasing run: pov-program 1.8.7 · pipeline-orchestrator 3.18.0 · network-provisioning 1.18.0 ·
   kubernetes-gitops 1.13.0 · terraform-iac 1.9.0 · observability-config 1.4.0 · requirements-authoring 1.7.5 (generation
