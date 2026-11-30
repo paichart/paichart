@@ -117,6 +117,7 @@ More: [connecting your services](docs/CONNECTING-YOUR-SERVICES.md) · [security]
 ## Documentation and links
 
 - **All documentation, by what you are doing:** [docs/README.md](docs/README.md)
+- **Releases and limits:** [changelog](docs/CHANGELOG.md) · [known limitations](docs/KNOWN-LIMITATIONS.md)
 - **After installing:** [operating](docs/OPERATING.md) · [reading a run](docs/READING-A-RUN.md) ·
   [troubleshooting a run](docs/TROUBLESHOOTING-A-RUN.md)
 - **How it is built:** [how it works](docs/HOW-IT-WORKS.md) · [running it](docs/RUNNING.md) ·
