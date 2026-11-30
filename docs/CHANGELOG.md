@@ -10,9 +10,19 @@ the version it used on each execution, so you can tell which text produced a pac
      before the obligation-audit close-out began. Sources per line: the maintainers' series-cut ledger entries 2026-11-28T02:37Z
      through 2026-11-30T00:48:07.562Z, and the public commits b314711, 76e451a, dbcd3ed, 8c95a1d, dbbcb13. Date and tag to be set
      by the owner at tagging. -->
-## v1.0.0 — first tagged release (date set at tagging)
+## v1.0.0 — 2026-11-30, first tagged release
 
 The first release tagged in this repository. Earlier history is in `git log`.
+
+### Security
+
+<!-- Not-a-series-cut 2026-11-30T05:40:04Z and 06:23:31Z; public Dependabot #338-#345 fixed 2026-11-30T07:10Z. -->
+- **Next.js 15.5.29.** Fixes three advisories in 15.5.28: an SVG rejection bypass in image optimisation, an HttpOnly cookie exposed
+  through an internal response header on the Edge runtime, and cross-client response injection in a self-hosted Next.js
+  application.
+- **`@hono/node-server` 2.1.11 in the example services.** Fixes an unhandled connection reset during a WebSocket upgrade and a
+  backslash in a request path read as a path separator. The MCP SDK pulls it in; the platform itself does not use it.
+- The repository has no open Dependabot alert at this release.
 
 ### Runs and programs
 
