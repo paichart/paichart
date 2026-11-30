@@ -33,7 +33,7 @@
  *  4. It must fail CLOSED when the upstream fact is absent, and must not send the gate off to parse
  *     the Architect plan (unreachable/truncating) or infer the edge from counts-only chainedContext.
  *
- * Spec half: paichart program-artifacts/meridian-t6-sequenced/requirements.md T6.1
+ * Spec half: program-artifacts/ (private repo; left the public repo 2026-11-30) meridian-t6-sequenced/requirements.md T6.1
  * (Acceptance → Consuming-leg containment attribution).
  *
  * Created: 2026-07-29

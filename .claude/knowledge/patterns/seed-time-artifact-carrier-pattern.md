@@ -129,8 +129,8 @@ exact literal rots as a direct consequence of healthy work (CLAUDE.md: "exact co
 
 ```bash
 # template / skeleton / rules / protocol-body sizes, all four, current
-wc -c ~/paichart/program-artifacts/_TEMPLATE/requirements.template.md \
-      ~/paichart/program-artifacts/_TEMPLATE/writing-rules.md \
+wc -c ~/copov15/program-artifacts/_TEMPLATE/requirements.template.md \
+      ~/copov15/program-artifacts/_TEMPLATE/writing-rules.md \
       scripts/seed-data/requirements-skeleton.tmpl
 ```
 At 2026-09-22 (protocol v1.0.1) that was template 383 lines / skeleton 287 lines — **25% stripped** —

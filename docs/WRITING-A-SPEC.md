@@ -34,8 +34,6 @@ input; the README says what must be running, which values are placeholders and w
 
 Prepared, not yet released: `igp-migration-2node-r18/live` (a person applies each phase between legs).
 
-⚠️ Do not copy from `program-artifacts/` in this repository: it is a frozen archive of earlier runs' inputs, and its network
-examples name a retired configuration repository, so a run launched from one is refused at its first Git read.
 
 | Section | What goes in it |
 |---|---|

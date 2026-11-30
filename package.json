@@ -261,7 +261,6 @@
     "test:pipeline-context-ui": "ts-node -r tsconfig-paths/register scripts/test-pipeline-context-ui.ts",
     "test:artifact-viewer-multi-exec": "ts-node -r tsconfig-paths/register scripts/test-artifact-viewer-multi-exec.ts",
     "test:derivation-containment": "ts-node -r tsconfig-paths/register scripts/test-derivation-containment.ts",
-    "test:containment-public-parity": "ts-node scripts/test-containment-public-parity.ts",
     "test:protocol-public-parity": "ts-node scripts/render-public-protocols.ts --check",
     "test:protocol-dependence-anchors": "ts-node --transpile-only -r tsconfig-paths/register scripts/test-protocol-dependence-anchors.ts",
     "test:no-rig-identifiers": "ts-node -r tsconfig-paths/register scripts/test-no-rig-identifiers.ts",

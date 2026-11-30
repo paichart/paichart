@@ -1888,7 +1888,6 @@ scripts/test-config-sources-step3.ts
 scripts/test-config-sources.ts
 scripts/test-consumed-values-family.ts
 scripts/test-containment-enrichment-branches.ts
-scripts/test-containment-public-parity.ts
 scripts/test-context-builder-parity.ts
 scripts/test-context-chainer-inflight.ts
 scripts/test-contract-propagation-enrichment.ts
