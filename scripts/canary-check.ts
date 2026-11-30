@@ -14,6 +14,8 @@
  *   PASS     root COMPLETED and `metadata.programReleasable === true`.
  *   FAIL     root COMPLETED (or FAILED) without `programReleasable: true`. A finding: the same spec released before.
  *            Read the per-leg lines and hand-read the non-approved legs before any next text change.
+ *   not a program root (protocol: <name>)  the root is not a program harness (an artifact-synthesis or a standalone leg
+ *            pipeline): programReleasable does not exist there, so no overall verdict is printed — read the controls.
  *
  * --expect name@version   every program execution whose `protocolInjection.delta.name` (or named-mode protocolNames) is
  *                         `name` must carry `version`, and at least one must exist — otherwise VOID. Read from
@@ -40,7 +42,9 @@ const { leanFactsLine } = require('../lib/mcp/server/tools/advanced/lean-card-fa
 import { pickResultJsonSummary } from '../lib/services/execution-artifacts';
 import { HARVEST_LEAF_ROLE_RE } from '../lib/agents/harness/mechanical-nets';
 import * as fs from 'fs';
-import { configContractEqualsSpec, contractEqualsSpec, keysParse, snapshotContract, valueCardGitOnly, driftCallsOf, canonJson, archDescriptorsRespected, tfLegFacts, archFetchRoute, obsNoPlaceholderKey, obsUndeclaredLeg, obsDeclaredFacts, type Carrier, type ObsFactsLeg , readRuleWidened , READ_RULE_WIDENED_PROTOCOLS } from './canary-req-sources';
+import { configContractEqualsSpec, contractEqualsSpec, keysParse, snapshotContract, valueCardGitOnly, driftCallsOf, canonJson, archDescriptorsRespected, tfLegFacts, archFetchRoute, obsNoPlaceholderKey, obsUndeclaredLeg, obsDeclaredFacts, type Carrier, type ObsFactsLeg , readRuleWidened , READ_RULE_WIDENED_PROTOCOLS, syn1TextAbortTeardown, legRunRegistrations, povprogDescriptorWhereGiven, cardProgramContainmentWording, synthPubrevTerminalBlock, fb31UrlRegisterFirstCalls } from './canary-req-sources';
+import { parseReviewerVerdict } from '../lib/agents/harness/parse-verdict';
+import { isProgramHarnessTask, resolveTaskProtocol } from '../lib/agents/harness/program-protocol';
 
 type Tx = Prisma.TransactionClient;
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -52,7 +56,7 @@ const CONTROL_NAMES = many('--control');
 const SPEC_PATH = many('--spec')[0];
 const SPEC_CONTROLS = new Set(['req-src-contract-equals-spec', 'req-src-snapshot-contract', 'req-cfg-contract-equals-spec']);
 
-interface TaskRow { id: string; title: string; type: string; status: string; agentRole: string | null; metadata: unknown; stage_id: string | null; created_at: Date; description?: string | null; contract?: unknown }
+interface TaskRow { id: string; title: string; type: string; status: string; executionStatus?: string | null; agentRole: string | null; metadata: unknown; stage_id: string | null; created_at: Date; description?: string | null; contract?: unknown }
 interface ExecRow { id: string; taskId: string; status: string; errorCode: string | null; createdAt: Date; logs: string[]; art: string | null; artName: string | null }
 
 const meta = (t: TaskRow) => (isObj(t.metadata) ? t.metadata : {});
@@ -60,7 +64,8 @@ const parse = (s: string | null): Record<string, unknown> | null => { if (!s || 
 
 async function stageTasks(tx: Tx, stageId: string | null): Promise<TaskRow[]> {
   if (!stageId) return [];
-  return tx.$queryRaw<TaskRow[]>`SELECT id, title, type::text AS type, status::text AS status, "agentRole", metadata, stage_id, created_at,
+  return tx.$queryRaw<TaskRow[]>`SELECT id, title, type::text AS type, status::text AS status, "executionStatus"::text AS "executionStatus",
+      "agentRole", metadata, stage_id, created_at,
       description, ("inputContext" -> 'interfaceContract') AS contract
     FROM tasks WHERE stage_id = ${stageId} ORDER BY created_at`;
 }
@@ -595,6 +600,85 @@ const CONTROLS: Record<string, { what: string; run: (c: Ctx) => ControlResult }>
         harvesters: kids.filter((k) => HARVEST_LEAF_ROLE_RE.test(String(k.agentRole ?? ''))).map((k) => latestResult(execs, k.id) ?? null) };
     })),
   },
+  // ── SYN-1 FAILED_CHILD_UNCLOSED (2026-11-29; cline_docs/reviews/syn1-platform-arm-2026-11-29/, owner Q-O3/Q-O4). Pre-registered
+  // BEFORE the B4 deploy. PASS = a leg carries the platform's `failedChildUnclosed` fact, reads executionStatus FAILED, every
+  // cone id it names carries UPSTREAM_FAILED_CHILD_UNCLOSED, and the program root escalated with programReleasable === false.
+  'syn1-failed-child-unclosed': {
+    what: 'SYN-1 platform arm — a program leg whose SYNTHESIZE ended unclosed over a settled child stage with a FAILED child is marked FAILED with metadata.failedChildUnclosed, its cone carries UPSTREAM_FAILED_CHILD_UNCLOSED, and the program escalates with programReleasable false (the program does NOT complete)',
+    run: ({ root, legs, children }) => {
+      const lines: string[] = [];
+      const fired = legs.filter((l) => isObj(meta(l).failedChildUnclosed));
+      if (!fired.length) return { verdict: 'UNEXERCISED', lines: ['  no leg carries failedChildUnclosed — an absence, not a pass (was a child planted to FAIL with no same-stage dependent?)'] };
+      let finding = false;
+      const byId = new Map((children ?? []).map((t) => [t.id, t] as [string, TaskRow]));
+      for (const l of fired) {
+        const f = meta(l).failedChildUnclosed as Record<string, unknown>;
+        const failedIds = Array.isArray(f.failedChildTaskIds) ? (f.failedChildTaskIds as unknown[]) : [];
+        const cone = Array.isArray(f.coneTaskIds) ? (f.coneTaskIds as unknown[]).map(String) : [];
+        const badCone = cone.filter((id) => {
+          const b = isObj(meta(byId.get(id) ?? ({ metadata: null } as TaskRow)).blockedByUpstreamFailure) ? (meta(byId.get(id)!).blockedByUpstreamFailure as Record<string, unknown>) : null;
+          return !b || b.reasonCode !== 'UPSTREAM_FAILED_CHILD_UNCLOSED';
+        });
+        const ok = l.executionStatus === 'FAILED' && failedIds.length > 0 && badCone.length === 0;
+        if (!ok) finding = true;
+        lines.push(`  leg ${l.id}: executionStatus=${String(l.executionStatus)} failedChildTaskIds=${failedIds.length} cone=${cone.length}${badCone.length ? ` (${badCone.length} WITHOUT UPSTREAM_FAILED_CHILD_UNCLOSED: ${badCone.slice(0, 3).join(',')})` : ''} teardown.registered=${isObj(f.teardown) && Array.isArray((f.teardown as Record<string, unknown>).registered) ? ((f.teardown as Record<string, unknown>).registered as unknown[]).length : '?'}${ok ? '' : ' — FINDING'}`);
+      }
+      const rm = meta(root); const qg = isObj(rm.qualityGate) ? rm.qualityGate : {};
+      lines.push(`  root ${root.id}: status=${root.status} qualityGate.outcome=${String(qg.outcome ?? '—')} programReleasable=${String(rm.programReleasable ?? '—')}`);
+      if (rm.programReleasable === true) return { verdict: 'FINDING', lines: [...lines, '  the program RELEASED with a failed-child-unclosed leg — FINDING'] };
+      if (finding) return { verdict: 'FINDING', lines };
+      if (rm.programReleasable === false && qg.outcome === 'escalated') return { verdict: 'PASS', lines: [...lines, '  the program escalated with programReleasable false (owner Q-O3)'] };
+      return { verdict: 'UNEXERCISED', lines: [...lines, '  the leg fired but the root has not escalated yet — read again after the program SYNTHESIZE runs'] };
+    },
+  },
+  // ── Track C stage 2 (pre-registered 2026-11-29, BEFORE the deploy; cline_docs/reviews/track-c-text-2026-11-29/LAB-PREREG.md §3,
+  // LAB-RESULT-STAGE1.md §0/§7; logic in canary-req-sources.ts, cases TC1–TC5 of test:canary-req-sources). Never edit once used.
+  'syn1-text-abort-teardown': {
+    what: 'pipeline-orchestrator 3.19.0 Step 1 — on every leg the SYN-1 arm fired on, the leg harness posted a successful comment carrying the `**Teardown:**` line, deleted every service the leg registered BEFORE that comment, and wrote no quality-gate stamp',
+    // SYN1-TEARDOWN-SCOPE-HARVESTER (owner B, 2026-11-30): the registered set is read from the stored register results of the
+    // leg's own executions and its child stage's executions (legRunRegistrations); the fact's teardown.registered is the
+    // persist-time LEFTOVERS read (it runs after the harness's delete) and is printed as its own line, never used as the set.
+    run: ({ legs, legKids, execs }) => syn1TextAbortTeardown(legs.map((l) => {
+      const f = isObj(meta(l).failedChildUnclosed) ? (meta(l).failedChildUnclosed as Record<string, unknown>) : null;
+      const td = f && isObj(f.teardown) ? (f.teardown as Record<string, unknown>) : {};
+      const leftovers = Array.isArray(td.registered) ? (td.registered as unknown[]).map((x) => String(isObj(x) ? (x.serviceName ?? x.name ?? '') : x)).filter(Boolean) : [];
+      const runExecs = execs.filter((e) => e.artName === 'result.json' || e.artName === 'pipeline-index.json').map((e) => {
+        const j = parse(e.art); return { taskId: e.taskId, toolCalls: Array.isArray(j?.toolCalls) ? (j!.toolCalls as unknown[]) : [] };
+      });
+      const runRegistered = legRunRegistrations(l.id, kidsOf(l, legKids).map((k) => k.id), runExecs);
+      const idx = latestResult(execs, l.id, 'pipeline-index.json');
+      return { id: l.id, fired: !!f, gateStamped: isObj(meta(l).qualityGate), runRegistered, leftovers, harnessCalls: Array.isArray(idx?.toolCalls) ? (idx!.toolCalls as unknown[]) : [] };
+    })),
+  },
+  'povprog-descriptor-where-given': {
+    what: 'pov-program 2.3.0 — every service-descriptor URL in a leg description is one its interface contract carries (the harness composed none)',
+    run: ({ legs }) => povprogDescriptorWhereGiven(legs.map((l) => ({ id: l.id, description: l.description ?? null, contract: l.contract }))),
+  },
+  'arch-text-2-fetch-root': {
+    what: 'pov-program 2.3.0 B1-2 (arch-text-2-fetch widened to the ROOT harness) — no root execution made a scrape_page call for a raw.githubusercontent.com URL',
+    run: ({ root, execs }) => archFetchRoute(execs.filter((e) => e.taskId === root.id && e.artName === 'pipeline-index.json').flatMap((e) => { const j = parse(e.art); return Array.isArray(j?.toolCalls) ? (j!.toolCalls as unknown[]) : []; })),
+  },
+  'card-program-containment-wording': {
+    what: 'program card (n) — a root execution with the program-tier containment fact renders "not computed at program tier", never the leg token ABSENT ⇒ treat as blocking, and its final response cites no containment blocker',
+    run: ({ root, execs }) => cardProgramContainmentWording(execs.filter((e) => e.taskId === root.id && e.artName === 'pipeline-index.json').map((e) => {
+      const idx = parse(e.art); return { id: e.id, fact: idx?.derivationContainment ?? null, card: String(leanFactsLine(pickResultJsonSummary(idx ?? {})) ?? ''), finalResponse: typeof idx?.finalResponse === 'string' ? (idx.finalResponse as string) : null };
+    })),
+  },
+  'synth-pubrev-terminal-block': {
+    what: 'artifact-synthesis 1.5.0 + publication_reviewer — run with --root <the SYNTHESIS pipeline task>: each Publication Reviewer execution ends with exactly one parseable `## VERDICT:` block, and an approved harness gate agrees with the last one',
+    run: ({ root, children, execs }) => {
+      const prIds = new Set((children ?? []).filter((t) => t.agentRole === 'publication_reviewer').map((t) => t.id));
+      const reviewers = execs.filter((e) => prIds.has(e.taskId) && e.artName === 'result.json').map((e) => { const j = parse(e.art); return { id: e.id, finalResponse: typeof j?.finalResponse === 'string' ? (j.finalResponse as string) : null }; });
+      const qg = isObj(meta(root).qualityGate) ? (meta(root).qualityGate as Record<string, unknown>) : {};
+      return synthPubrevTerminalBlock({ reviewers, gateOutcome: typeof qg.outcome === 'string' ? qg.outcome : null }, (txt) => parseReviewerVerdict(txt));
+    },
+  },
+  'fb31-url-register-first-calls': {
+    what: 'kubernetes-gitops 1.20.0 F-B3-1 (D2) — every kubernetes Harvester that registers the cluster service does so by descriptorUrl alone, and its later calls to that service name only tools some read in its record returned',
+    run: ({ legs, legKids, execs }) => fb31UrlRegisterFirstCalls(legs.filter((l) => meta(l).protocol === 'kubernetes-gitops-protocol')
+      .flatMap((l) => kidsOf(l, legKids).filter((k) => HARVEST_LEAF_ROLE_RE.test(String(k.agentRole ?? ''))))
+      .map((k) => { const j = latestResult(execs, k.id); return { id: k.id, toolCalls: Array.isArray(j?.toolCalls) ? (j!.toolCalls as unknown[]) : [] }; })),
+  },
 };
 const carriersOf = (legs: TaskRow[], nodeC: TaskRow[]): Carrier[] => [
   ...legs.map((l) => ({ id: l.id, kind: 'leg' as const, protocol: typeof meta(l).protocol === 'string' ? (meta(l).protocol as string) : null, contract: l.contract, metadata: l.metadata })),
@@ -602,6 +686,22 @@ const carriersOf = (legs: TaskRow[], nodeC: TaskRow[]): Carrier[] => [
 ];
 let specCache: string | null = null;
 const specText = (): string => (specCache ??= fs.readFileSync(SPEC_PATH, 'utf8'));
+
+/**
+ * The overall line. `programReleasable` is stamped only on a PROGRAM root, so on any other root (an artifact-synthesis
+ * pipeline, a standalone leg pipeline) PASS/FAIL would read a fact that cannot exist: such a root gets a fact naming its
+ * protocol instead, and the verdict is left to the controls (register CANARY-SCRIPT-NOT-TYPECHECKED (b), 2026-11-30).
+ * Program roots read exactly as before. Tier by the shipping predicate (`isProgramHarnessTask`: stamp, else title token).
+ */
+export function canaryOverallVerdict(root: Pick<TaskRow, 'title' | 'status' | 'metadata'>, voidReason: string): string {
+  const rm = isObj(root.metadata) ? root.metadata : {};
+  const releasable = rm.programReleasable;
+  if (voidReason) return `VOID — ${voidReason}`;
+  if (!isProgramHarnessTask(root)) return `not a program root (protocol: ${resolveTaskProtocol(root).protocol ?? 'none'}) — root ${root.status}; programReleasable is a program-root fact, so there is no overall verdict: read the controls`;
+  if (root.status !== 'COMPLETED' && root.status !== 'FAILED') return `PENDING — root is ${root.status}`;
+  if (releasable === true) return 'PASS — programReleasable: true';
+  return `FAIL — root ${root.status}, programReleasable: ${String(releasable)} (the same spec released before: hand-read the non-approved legs before the next text change)`;
+}
 
 async function main() {
   if (!ROOT) { console.error('usage: canary-check.ts --root <id> [--expect name@version ...] [--control name ...]'); process.exit(2); }
@@ -655,13 +755,7 @@ async function main() {
         console.log(`  nodeC ${n.status.padEnd(10)} reviewer=${isObj(v) ? (v.approved === true ? 'approved' : 'not-approved') : 'no-verdict'} · ${n.title.slice(0, 70)}`);
       }
 
-      const releasable = rm.programReleasable;
-      let verdict: string;
-      if (voidReason) verdict = `VOID — ${voidReason}`;
-      else if (root.status !== 'COMPLETED' && root.status !== 'FAILED') verdict = `PENDING — root is ${root.status}`;
-      else if (releasable === true) verdict = 'PASS — programReleasable: true';
-      else verdict = `FAIL — root ${root.status}, programReleasable: ${String(releasable)} (the same spec released before: hand-read the non-approved legs before the next text change)`;
-      console.log(`\nCANARY VERDICT: ${verdict}`);
+      console.log(`\nCANARY VERDICT: ${canaryOverallVerdict(root, voidReason)}`);
 
       for (const name of CONTROL_NAMES) {
         const r = CONTROLS[name].run({ root, legs, nodeC, execs, legKids, children });
@@ -671,4 +765,5 @@ async function main() {
     }, { timeout: 120_000 });
   } finally { await prisma.$disconnect(); }
 }
-main().catch(e => { console.error(e); process.exit(1); });
+// Run only as the CLI: test-canary-req-sources.ts imports canaryOverallVerdict.
+if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });

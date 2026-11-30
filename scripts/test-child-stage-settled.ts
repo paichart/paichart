@@ -45,8 +45,10 @@ const MODULE = 'lib/services/child-stage-settled.ts';
       const p = path.join(d, e.name);
       return e.isDirectory() ? walk(p) : /\.(ts|js)$/.test(e.name) ? [p] : [];
     });
-    // The shape of a copy: a task count scoped to a stage that filters on executionStatus.
-    const COPY = /\.task\.count\(\{[\s\S]{0,300}?stageId[\s\S]{0,400}?executionStatus/;
+    // The shape of a copy: a task count OR findMany scoped to a stage that filters on executionStatus. (findMany added
+    // 2026-11-29, SYN-1 fold #10 / AE F6 = DB D7: the count-only lock missed a findMany copy. A `select` of the column —
+    // `executionStatus: true` — is a read, not a filter, so it is not a copy.)
+    const COPY = /\.task\.(?:count|findMany)\(\{[\s\S]{0,300}?stageId[\s\S]{0,400}?executionStatus\s*:(?!\s*true\b)/;
     const offenders = [...walk(path.join(ROOT, 'lib')), ...walk(path.join(ROOT, 'app'))]
       .map((f) => path.relative(ROOT, f))
       .filter((f) => f !== MODULE && COPY.test(stripComments(read(f))));
@@ -56,7 +58,12 @@ const MODULE = 'lib/services/child-stage-settled.ts';
   await test('L1b positive control: the detector matches the pre-RWF inline shape', () => {
     const old = `const n = await tx.task.count({ where: { stageId: legStageId, AND: [ { status: { not: 'COMPLETED' } },
       { OR: [{ executionStatus: null }, { executionStatus: { notIn: ['FAILED'] } }] } ] } });`;
-    assert(/\.task\.count\(\{[\s\S]{0,300}?stageId[\s\S]{0,400}?executionStatus/.test(old), 'L1 detector no longer matches the shape it guards');
+    const COPY = /\.task\.(?:count|findMany)\(\{[\s\S]{0,300}?stageId[\s\S]{0,400}?executionStatus\s*:(?!\s*true\b)/;
+    assert(COPY.test(old), 'L1 detector no longer matches the shape it guards');
+    const oldFindMany = `const failed = await tx.task.findMany({ where: { stageId: s, status: { not: 'COMPLETED' }, executionStatus: 'FAILED' } });`;
+    assert(COPY.test(oldFindMany), 'L1 detector misses a findMany copy (fold #10)');
+    assert(!COPY.test(`await db.task.findMany({ where: { stageId: s }, select: { id: true, executionStatus: true } })`),
+      'L1 detector flags a SELECT of the column (a read, not a predicate copy)');
   });
 
   await test('L2 Guard 4, resolver, invariant pt 3 and F20 all read countUnsettledChildren', () => {
@@ -65,6 +72,8 @@ const MODULE = 'lib/services/child-stage-settled.ts';
       ['lib/services/harnessModeResolver.ts', /countUnsettledChildren\(tx, pipelineStageId\)/],
       ['lib/tasks/services/complete-task-terminally.ts', /countUnsettledChildren\(client, pipelineStageId\)/],
       ['lib/services/execution-terminal-persist.ts', /countUnsettledChildren\(tx, legStageId\)/],
+      // SYN-1 (2026-11-29): the failed-child-unclosed branch reuses the ONE definition, never a raw-SQL "settled".
+      ['lib/services/execution-terminal-persist.ts', /countUnsettledChildren\(tx, deadEndChildStageId\)\) === 0/],
     ];
     const missing = sites.filter(([f, re]) => !re.test(stripComments(read(f)))).map(([f]) => f);
     assert(missing.length === 0, `sites not reading the shared predicate: ${missing.join(', ')}`);
@@ -305,6 +314,31 @@ const MODULE = 'lib/services/child-stage-settled.ts';
         const meta = (await prisma.task.findUnique({ where: { id: nodeC.id }, select: { metadata: true } }))!.metadata as any;
         assert(meta?.blockedByUpstreamFailure?.reasonCode === 'UPSTREAM_REAPED', JSON.stringify(meta));
         assert(await settled.countUnsettledChildren(prisma, programStage.id) === 0, 'the program stage must settle');
+      });
+      await test('D17b (BC87): a reaped harness-owned LEG in a stage NOT named "Program: …" still marks its cone (the name is not read)', async () => {
+        const programStage = await prisma.stage.create({ data: { name: `Leg home t${n++}`, phaseId: phase.id, order: n } });
+        await prisma.task.create({ data: { title: 'root', povId: pov.id, stageId: (await newStage()).id,
+          type: 'PIPELINE' as any, metadata: { pipelineStageId: programStage.id } } });
+        const legKids = await newStage(); await child(legKids.id, { status: 'COMPLETED' });
+        const leg = await prisma.task.create({ data: { title: 'leg', povId: pov.id, stageId: programStage.id,
+          type: 'PIPELINE' as any, status: 'IN_PROGRESS', metadata: { pipelineStageId: legKids.id } } });
+        const nodeC = await child(programStage.id, { status: 'OPEN' });
+        await prisma.taskDependency.create({ data: { taskId: nodeC.id, dependsOnId: leg.id } });
+        const r = await reap(leg.id);
+        assert(await es(leg.id) === 'FAILED' && r.conedTaskIds.includes(nodeC.id), `leg ${await es(leg.id)} / cone ${JSON.stringify(r.conedTaskIds)}`);
+      });
+      await test('D11b (BC87): isProgramLeg / isHarnessOwnedTask — owned PIPELINE yes; root in "Program: …" no; owned ACTION no', async () => {
+        const legStage = await prisma.stage.create({ data: { name: `Program: p${n++}`, phaseId: phase.id, order: n } });
+        const root = await prisma.task.create({ data: { title: 'root', povId: pov.id, stageId: legStage.id,
+          type: 'PIPELINE' as any, metadata: {} } });
+        const kidStage = await newStage();
+        await prisma.task.update({ where: { id: root.id }, data: { metadata: { pipelineStageId: kidStage.id } } });
+        const leg = await prisma.task.create({ data: { title: 'leg', povId: pov.id, stageId: kidStage.id, type: 'PIPELINE' as any } });
+        const act = await child(kidStage.id, { status: 'OPEN' });
+        assert(await settled.isProgramLeg(prisma, { id: leg.id, type: 'PIPELINE' }), 'owned PIPELINE is a leg');
+        assert(!(await settled.isProgramLeg(prisma, { id: root.id, type: 'PIPELINE' })), 'a root in a "Program: …" stage is NOT a leg');
+        assert(await settled.isHarnessOwnedTask(prisma, act.id) && !(await settled.isProgramLeg(prisma, { id: act.id, type: 'ACTION' })),
+          'an owned ACTION child is harness-owned but not a program leg');
       });
       await test('D18 X4 RESIDUAL (pinned, not fixed): a reaped pipeline Author with a dependent Reviewer → Author FAILED, Reviewer left OPEN', async () => {
         const s = await ownedStage();

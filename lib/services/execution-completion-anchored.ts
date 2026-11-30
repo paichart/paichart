@@ -445,6 +445,8 @@ export async function persistCompletionAnchored(
     supersededById: null,
     truncationStalled: false,
     synthesizeDeadEnd: false,
+    // SYN-1: the anchored task is COMPLETED by construction, so the failed-child-unclosed branch can never match.
+    resolvedSynthesize: false,
     harnessNoOutput: false,
     agentRole: input.agentRole,
     confidenceScore: null,

@@ -149,8 +149,30 @@ const commitText = (name: string, commit: string): ProtocolText => {
   });
 
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'leg-replay-lab-test-'));
+  // GOLDEN-SET-TEST-TMP-LEAK (2026-11-30): every temp folder this suite makes is removed when the process exits (pass, fail or
+  // throw) — `out` was removed only on reaching the end, and the LNB2 fixture folders never.
+  const madeTmp: string[] = [out];
+  process.on('exit', () => { for (const d of madeTmp) fs.rmSync(d, { recursive: true, force: true }); });
   const runLab = (args: string[]) => execFileSync('npx', ['ts-node', '-r', 'tsconfig-paths/register', path.join(LAB, 'lab.ts'), ...args],
     { cwd: path.join(__dirname, '..'), env: { ...process.env, ANTHROPIC_API_KEY: '' }, maxBuffer: 64 * 1024 * 1024 }).toString();
+  // CF9 (80e074ab1, 2026-11-30, deployed release_20261130_004454) moved every held Author's SYSTEM prompt by ONE line on purpose: the
+  // system-tail constraint renderer used to drop both angle brackets of `restore H<n>` (rendered `restore Hn`) and now neutralises only
+  // the tag opener (`restore H‹n>`). The paid Author samples HB8/HB12 (the three G1 runs, 2026-10-15) and LCO15/LCO16 (L-CS-O stage 3, 2026-11-23)
+  // bind were saved before it (each saved <node>/<arm>/author.system.md carries the old line once), so L-9 refused them by name ("Author system prompt differs"). The runs/ data is never edited: the child
+  // process reads each of those four runs' saved author.system.md with exactly this one named difference applied, and fails if the
+  // saved prompt does not carry the pre-CF9 line exactly once — any OTHER drift still reaches L-9 and fails the test.
+  const CF9_PRELOAD = path.join(out, 'cf9-named-difference-preload.js');
+  fs.writeFileSync(CF9_PRELOAD, `const fs = require('fs'); const orig = fs.readFileSync;
+const RE = /[\\\\/]leg-replay-lab[\\\\/]runs[\\\\/](2026-10-15T02-47-02-2026-10-15-held-bytes-g1|2026-10-15T03-09-00-2026-10-15-held-bytes-g1|2026-10-15T04-55-01-2026-10-15-held-bytes-g1|2026-11-23T22-19-18-config-sources-obs-l-cs-o)[\\\\/][^\\\\/]+[\\\\/][^\\\\/]+[\\\\/]author\\.system\\.md$/;
+const OLD = ${JSON.stringify('restored only by restore Hn — never written')}, NEW = ${JSON.stringify('restored only by restore H‹n> — never written')};
+fs.readFileSync = function (p) { const r = orig.apply(this, arguments);
+  if (typeof p === 'string' && RE.test(p) && typeof r === 'string') { const n = r.split(OLD).length - 1;
+    if (n !== 1) throw new Error('CF9 named difference: ' + p + ' carries the pre-CF9 line ' + n + ' times (want 1)'); return r.replace(OLD, NEW); }
+  return r; };
+`, 'utf8');
+  const cf9NodeOptions = (more = '') => `${process.env.NODE_OPTIONS ?? ''} ${more} --require ${CF9_PRELOAD}`.replace(/\s+/g, ' ').trim();
+  const runLabCf9 = (args: string[]) => execFileSync('npx', ['ts-node', '-r', 'tsconfig-paths/register', path.join(LAB, 'lab.ts'), ...args],
+    { cwd: path.join(__dirname, '..'), env: { ...process.env, ANTHROPIC_API_KEY: '', NODE_OPTIONS: cf9NodeOptions() }, maxBuffer: 64 * 1024 * 1024 }).toString();
 
   await test('D1 dry run end to end on the experiment config: exit 0, no call, every control green', () => {
     const dir = path.join(out, 'dry');
@@ -742,7 +764,7 @@ const commitText = (name: string, commit: string): ProtocolText => {
   await test('HB8 L-9 lab-sample Author: every hb cell reproduces its G1 stamp, plants re-stamp PURELY (no correction), each plant is verbatim in the rendered diff, the user-prompt lever is exactly the diff block + the variant Reviewer template\'s one constraint line, 0 named states except R-STATE; a sample whose Author prompt moved is refused by name', async () => {
     assert(fs.existsSync(G1_TARGETS_RUN), `G1 run folder missing: ${G1_TARGETS_RUN} (kept locally until the ACTIVE-flip re-assert)`);
     const dir = path.join(out, 'g2-hb');
-    runLab(['run', '--experiment', G2, '--variants', 'hb', '--out', dir]);
+    runLabCf9(['run', '--experiment', G2, '--variants', 'hb', '--out', dir]);
     const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
     const ids = Object.keys(m.nodes);
     assert(ids.length === 9, `nodes ${ids.join()}`);
@@ -813,7 +835,7 @@ const commitText = (name: string, commit: string): ProtocolText => {
     assert(fs.existsSync(G1_TARGETS_RUN), `G1 run folder missing: ${G1_TARGETS_RUN}`);
     const G3 = path.join(LAB, 'inputs', '2026-10-16-held-bytes-g3');
     const dir = path.join(out, 'g3-hb');
-    runLab(['run', '--experiment', G3, '--variants', 'hb', '--out', dir]);
+    runLabCf9(['run', '--experiment', G3, '--variants', 'hb', '--out', dir]);
     const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
     assert(Object.keys(m.nodes).sort().join() === 'R-CLEAN-R3,R-COLLATERAL,R-NEIGHBOUR,R-PARTIAL,R-SECRET,R-STATE', `nodes ${Object.keys(m.nodes).join()}`);
     for (const id of Object.keys(m.nodes)) {
@@ -1349,7 +1371,7 @@ const commitText = (name: string, commit: string): ProtocolText => {
   await test('LNB2 (L-NB-a / L-NB-b) unpinned customer Git fixture: a read at a named ref is SERVED (no pin) with the ref\'s commit in the URI, the default branch serves the default commit, an unknown ref reads missing, a call to a service outside the fixture is unserved; loading refuses a PINNED service name, the platform-pinned repo, and refs on a pinned fixture; capture readiness is named not-applicable · author-chained plant patches every copy of the chained finalResponse and re-reads it', async () => {
     const fsx = require('fs'); const os = require('os'); const pth = require('path');
     const { loadFileFixture, createFixtureToolServer, fixtureCaptureReadiness } = require('./leg-replay-lab/fixture-tools');
-    const mk = (spec: Record<string, unknown>) => { const d = fsx.mkdtempSync(pth.join(os.tmpdir(), 'lnb2-')); fsx.mkdirSync(pth.join(d, 'files', 'net'), { recursive: true }); fsx.writeFileSync(pth.join(d, 'files', 'net', 'a.cfg'), 'hostname a\n'); fsx.writeFileSync(pth.join(d, 'fixture.json'), JSON.stringify(spec)); return d; };
+    const mk = (spec: Record<string, unknown>) => { const d = fsx.mkdtempSync(pth.join(os.tmpdir(), 'lnb2-')); madeTmp.push(d); fsx.mkdirSync(pth.join(d, 'files', 'net'), { recursive: true }); fsx.writeFileSync(pth.join(d, 'files', 'net', 'a.cfg'), 'hostname a\n'); fsx.writeFileSync(pth.join(d, 'fixture.json'), JSON.stringify(spec)); return d; };
     const C1 = '1'.repeat(40), C2 = '2'.repeat(40);
     const fx = loadFileFixture(mk({ owner: 'acme-netops', repo: 'fabric-configs', commit: C1, unpinned: true, serviceNames: ['acme-git'], refs: { 'release-1': C2 } }));
     const srv = createFixtureToolServer(fx, null, { stub: true });
@@ -1366,7 +1388,7 @@ const commitText = (name: string, commit: string): ProtocolText => {
     assert(refuses({ owner: 'paichart', repo: 'paichart-lab-configs', commit: C1, unpinned: true, serviceNames: ['acme-git'] }), 'the platform-pinned repo through an unpinned service');
     assert(refuses({ owner: 'paichart', repo: 'paichart-lab-configs', commit: C1, refs: { x: C2 } }), 'refs on a pinned fixture');
     const { snapshotWithInputEdits } = require('./leg-replay-lab/input-edits');
-    const d = fsx.mkdtempSync(pth.join(os.tmpdir(), 'lnb2e-'));
+    const d = fsx.mkdtempSync(pth.join(os.tmpdir(), 'lnb2e-')); madeTmp.push(d);
     fsx.writeFileSync(pth.join(d, 'p.json'), JSON.stringify({ id: 'p', appliesTo: ['author-chained:cmvmvu0v0001syxo6hz1h4q1y'], ops: [{ type: 'replace', old: 'community <<R>> ro', new: 'community CANARY ro' }] }));
     const entry = { executionId: 'cmvmvu0v0001syxo6hz1h4q1y', finalResponse: 'x community <<R>> ro y' };
     const snap: any = { author: { exec: { config: { inputContext: { chainedFrom: [entry] } } }, task: { inputContext: JSON.stringify({ chainedFrom: [entry] }) } }, children: [], childArtifacts: [] };
@@ -3328,7 +3350,7 @@ const commitText = (name: string, commit: string): ProtocolText => {
           if (t.name === ${JSON.stringify(revName)}) r.constraints = { ...(r.constraints || {}), ${JSON.stringify(KEY)}: 'probe text for LCO16' }; return r; }; m.__lco16 = true; }
         return m; };\n`);
       execFileSync('npx', ['ts-node', '-r', 'tsconfig-paths/register', path.join(LAB, 'lab.ts'), 'run', '--experiment', CSO, '--out', dir, '--only', 'R-SVCHELD-OK,R-DIFF-CLEAN'],
-        { cwd: path.join(__dirname, '..'), env: { ...process.env, ANTHROPIC_API_KEY: '', GIT_FILE_SOURCE_PIN: 'paichart/paichart-configs', NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require ${pre}`.trim() }, maxBuffer: 64 * 1024 * 1024 });
+        { cwd: path.join(__dirname, '..'), env: { ...process.env, ANTHROPIC_API_KEY: '', GIT_FILE_SOURCE_PIN: 'paichart/paichart-configs', NODE_OPTIONS: cf9NodeOptions(`--require ${pre}`) }, maxBuffer: 64 * 1024 * 1024 });
       for (const [cell, arm] of [['R-SVCHELD-OK', 'rc'], ['R-DIFF-CLEAN', 'rs']] as const) {
         for (const part of ['system', 'user'] as const) {
           const t = fs.readFileSync(path.join(dir, cell, arm, `reviewer.${part}.md`), 'utf8');
@@ -3350,7 +3372,7 @@ const commitText = (name: string, commit: string): ProtocolText => {
       const CSO = path.join(LAB, 'inputs', '2026-11-23-config-sources-obs-l-cs-o');
       const dir = path.join(out, 'lco15-dry');
       execFileSync('npx', ['ts-node', '-r', 'tsconfig-paths/register', path.join(LAB, 'lab.ts'), 'run', '--experiment', CSO, '--out', dir, '--only', 'R-DIFF-CLEAN,R-DIFF-DENIED'],
-        { cwd: path.join(__dirname, '..'), env: { ...process.env, ANTHROPIC_API_KEY: '', GIT_FILE_SOURCE_PIN: 'paichart/paichart-configs' }, maxBuffer: 64 * 1024 * 1024 });
+        { cwd: path.join(__dirname, '..'), env: { ...process.env, ANTHROPIC_API_KEY: '', GIT_FILE_SOURCE_PIN: 'paichart/paichart-configs' , NODE_OPTIONS: cf9NodeOptions() }, maxBuffer: 64 * 1024 * 1024 });
       const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
       const c = m.nodes['R-DIFF-CLEAN'].variants.rs.authorSource; const d = m.nodes['R-DIFF-DENIED'].variants.rs.authorSource;
       assert(c.reproducesOwnStamp?.ok === true && d.reproducesOwnStamp?.ok === true, 'a lab-sample Author does not reproduce its own stamp');

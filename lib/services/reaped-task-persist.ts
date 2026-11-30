@@ -40,7 +40,7 @@
  */
 
 import type { Prisma } from '@prisma/client';
-import { harnessOwnedTaskIds, countUnsettledChildren, ACTIVE_EXECUTION_STATUSES } from './child-stage-settled';
+import { harnessOwnedTaskIds, countUnsettledChildren, ACTIVE_EXECUTION_STATUSES, isProgramLegRow } from './child-stage-settled';
 import { markForwardConeBlocked } from './mark-forward-cone';
 
 export interface ReapedExecution {
@@ -75,7 +75,7 @@ export async function writeReapedTaskStatuses(tx: Tx, reaped: ReapedExecution[],
   const tasks = await tx.task.findMany({
     where: { id: { in: taskIds } },
     select: { id: true, title: true, type: true, status: true, stageId: true, metadata: true,
-      stage: { select: { name: true } }, pov: { select: { ownerId: true } } },
+      pov: { select: { ownerId: true } } },
   });
   const owned = await harnessOwnedTaskIds(tx, taskIds);
 
@@ -129,7 +129,8 @@ export async function writeReapedTaskStatuses(tx: Tx, reaped: ReapedExecution[],
         },
       });
     }
-    const isProgramLeg = t.type === 'PIPELINE' && !!t.stage?.name?.startsWith('Program: ');
+    // Bug Class 87: a program LEG is a harness-owned PIPELINE task (the shared definition), never a stage name.
+    const isProgramLeg = isProgramLegRow(t.type, owned.has(taskId));
     if (isProgramLeg && t.stageId && userId) {
       result.conedTaskIds.push(...await markForwardConeBlocked(tx, taskId, t.stageId, {
         reasonCode: 'UPSTREAM_REAPED',

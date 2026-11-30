@@ -208,6 +208,7 @@ await test('P7: every metadata key the seed prescribes or an engine writer touch
     'workflowResult',  // run-key-exempt: written by workflowEngine THROUGH the funnel — listing it would erase its own writer's output (panel V5)
     'type',            // legacy mirror, deleted-always inline at the funnel
     'uid',             // NOT task metadata: kubernetes-gitops 1.17.0's drift section names a Kubernetes OBJECT's server-populated `metadata.uid` (beside `resourceVersion` / `managedFields`) as "not drift" — a pAIchart task never carries it (held-k8s step 2, 2026-10-18; rewording would move the L-K1-tested protocol bytes)
+    'generation',      // NOT task metadata: kubernetes-gitops 1.20.0's drift section (K8S-TEXT-BATCH-NEXT item 2, Track C) names a Kubernetes OBJECT's `metadata.generation` change counter as never a cause witness — a pAIchart task never carries it (lab-measured bytes; rewording would move the Track C text)
   ]);
   // Nested keys covered by their top-level carrier (panel: shallow-only rule):
   const NESTED = new Set<string>(['outcome', 'reviewerScore', 'reviewerPresent', 'existingStage', 'detectedAt']);

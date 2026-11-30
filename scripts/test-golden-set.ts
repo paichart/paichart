@@ -31,6 +31,10 @@ import { loadSnapshot } from './leg-replay-lab/snapshot';
 import { parsedResult } from './leg-replay-lab/rebuild';
 
 const REPO = path.resolve(__dirname, '..');
+/** GOLDEN-SET-TEST-TMP-LEAK (2026-11-30): every scratch folder this suite makes lives under ONE parent, removed when the process
+ *  exits (pass, fail or throw) — the suite runs in every battery and left ~400 folders a day in the system temp dir. */
+const TEST_TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-set-test-'));
+process.on('exit', () => { fs.rmSync(TEST_TMP, { recursive: true, force: true }); });
 const FIX = path.join(GOLDEN_DIR, 'fixtures');
 let pass = 0; let fail = 0;
 async function t(name: string, fn: () => void | Promise<void>) {
@@ -38,7 +42,7 @@ async function t(name: string, fn: () => void | Promise<void>) {
 }
 function assert(c: unknown, m: string): asserts c { if (!c) throw new Error(m); }
 function scratchCopy(fixture: string): string {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-'));
+  const d = fs.mkdtempSync(path.join(TEST_TMP, 'golden-'));
   fs.cpSync(path.join(FIX, fixture), path.join(d, fixture), { recursive: true });
   return path.join(d, fixture);
 }
@@ -62,9 +66,12 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
 
   console.log('GS1 the frozen set');
   await t('loads, every pin unedited (sha256), v13 (v10: the terraform-iac 1.17.0 canary in, three pre-1.17.0 Terraform approve cases retired; v11: + the four-domain program\'s Terraform leg TF-R3; v12: kubernetes-gitops pinned at 1.19.0, K8S-R3 in, K8S-PROG and K8S-BK3 retired; v13: observability-config pinned at 1.12.0, no case moved; v14: the two requirements cases retired with the Author, their pins removed): 15 cases, 5 protocols, 10 templates; the re-freeze record names every case and every retirement; terraform-iac is pinned at 1.17.0, kubernetes-gitops at 1.19.0, requirements-authoring no longer pinned', () => {
-    assert(gs.version === 'v14' && gs.cases.length === 15, `${gs.version} cases ${gs.cases.length}`);
-    assert(gs.pins.protocols['terraform-iac-protocol'].version === '1.17.0' && gs.pins.protocols['terraform-iac-protocol'].sha256.startsWith('ed8bdb991631'), 'the terraform-iac pin is the live 1.17.0 text');
-    assert(gs.pins.protocols['kubernetes-gitops-protocol'].version === '1.19.0' && gs.pins.protocols['kubernetes-gitops-protocol'].sha256.startsWith('5f51e83c1848'), 'the kubernetes-gitops pin is the live 1.19.0 text (v12)');
+    assert(gs.version === 'v15' && gs.cases.length === 16, `${gs.version} cases ${gs.cases.length}`);
+    assert(gs.pins.protocols['terraform-iac-protocol'].version === '1.18.0' && gs.pins.protocols['terraform-iac-protocol'].sha256.startsWith('f62e1530429b'), 'the terraform-iac pin is the live 1.18.0 text (v15, Track C)');
+    assert(gs.pins.protocols['kubernetes-gitops-protocol'].version === '1.20.0' && gs.pins.protocols['kubernetes-gitops-protocol'].sha256.startsWith('51458b89f9d9'), 'the kubernetes-gitops pin is the live 1.20.0 text (v15, Track C)');
+    assert(gs.pins.protocols['network-provisioning-protocol'].version === '1.28.0' && gs.pins.protocols['network-provisioning-protocol'].sha256.startsWith('9c29dabc6921') && gs.pins.protocols['network-derivation-protocol'].version === '1.3.2' && gs.pins.protocols['network-derivation-protocol'].sha256.startsWith('068b51b1e61f'), 'the network pins are the live 1.28.0 / 1.3.2 texts (v15, Track C)');
+    const v15 = gs.refreezes!.find((r) => r.version === 'v15')!;
+    assert(!!v15 && v15.added.join() === 'NET-NODEV-V15' && !(v15.retired ?? []).length && v15.pinsMoved.length === 5 && gs.cases.some((c) => c.id === 'NET-NODEV-V15' && c.class === 'window-approved' && c.expected.legOutcome === 'approved' && c.authorForms.join() === 'persisted,live' && !c.gitFileSourcePin), 'v15: NET-NODEV-V15 added (standalone no-device network task, window-approved, both forms, no Git pin); exactly the five Track C pins moved');
     assert(!gs.pins.protocols['requirements-authoring-protocol'] && !('requirements-authoring-protocol' in gs.heldJoinSeedByProtocol) && !Object.values(gs.pins.templates).some((t) => /^requirements_/.test(t.role)), 'v14: the requirements pins are removed with the retired Author (GOLDEN-REQ-PIN-STALE ends)');
     assert(Object.keys(gs.pins.protocols).length === 5 && Object.keys(gs.pins.templates).length === 10, 'pins');
     const retired = new Set((gs.refreezes ?? []).flatMap((r) => r.retired ?? []));
@@ -75,11 +82,11 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     assert(added === gs.cases.map((c) => c.id).sort().join(), `refreezes added ≠ cases: ${added}`);
     assert(gs.refreezes!.at(-1)!.version === gs.version, 'the newest re-freeze names the current version');
     const v13 = gs.refreezes!.find((r) => r.version === 'v13')!;
-    const v14 = gs.refreezes!.at(-1)!;
+    const v14 = gs.refreezes!.find((r) => r.version === 'v14')!;
     assert(v14.version === 'v14' && !v14.added.length && (v14.retired ?? []).join() === 'REQ-OBS-SENDERS,REQ-LOGARCH-F1' && v14.excluded.length === 2 && v14.excluded.every((x) => /BECAUSE THE AUTHOR IS RETIRED, not on any flip/.test(x.why)) && /^REMOVED, not moved: requirements-authoring-protocol 1\.10\.1/.test(v14.pinsMoved[0]), 'v14: the two requirements cases retired because the Author is retired (not on a flip), their pins removed');
     for (const f of ['protocols/requirements-authoring-protocol@1.10.1.md', 'templates/requirements-author.md', 'templates/requirements-reviewer.md', 'owner-maps/REQ-OBS-SENDERS.row-item-map.json']) assert(!fs.existsSync(path.join(GOLDEN_DIR, f)), `v14: ${f} is removed with its case`);
     assert(v13.version === 'v13' && !v13.added.length && !(v13.retired ?? []).length && !v13.excluded.length && /observability-config-protocol 1\.11\.0 → 1\.12\.0 \(4d62c5232e2f\)/.test(v13.pinsMoved[0]), 'v13: the observability re-pin only — no case added, retired or excluded');
-    assert(gs.pins.protocols['observability-config-protocol'].version === '1.12.0' && gs.pins.protocols['observability-config-protocol'].sha256.startsWith('4d62c5232e2f'), 'the observability pin is the live 1.12.0 text (v13)');
+    assert(gs.pins.protocols['observability-config-protocol'].version === '1.13.0' && gs.pins.protocols['observability-config-protocol'].sha256.startsWith('ca6c26e49d5b'), 'the observability pin is the live 1.13.0 text (v15, Track C)');
     const v12 = gs.refreezes!.find((r) => r.version === 'v12')!; const why = (id: string) => v12.excluded.find((x) => x.leg.startsWith(`${id} `))?.why ?? '';
     assert(v12.added.join() === 'K8S-R3' && (v12.retired ?? []).join() === 'K8S-PROG,K8S-BK3' && v12.excluded.length === 3, 'v12: K8S-R3 in, two retired, the 2026-11-16 canary leg excluded');
     assert(/did NOT flip/.test(why('K8S-PROG')) && /WEAKER DUPLICATE, NOT AS A STALE CHAIN/.test(why('K8S-PROG')), 'K8S-PROG is recorded as retired as a weaker duplicate — it did not flip in L-CS-K');
@@ -88,7 +95,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
   await t('the value leg (v2): shape value, no held binding, persisted Author only; a held seed on a value protocol is refused', () => {
     const v = byId('NET-VALUE-C1');
     assert(v.shape === 'value' && gs.heldJoinSeedByProtocol[v.protocol] === null && v.authorForms.join() === 'persisted', 'value case shape');
-    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-set-'));
+    const d = fs.mkdtempSync(path.join(TEST_TMP, 'golden-set-'));
     fs.cpSync(GOLDEN_DIR, d, { recursive: true });
     const j = JSON.parse(fs.readFileSync(path.join(d, 'golden-set.json'), 'utf8'));
     j.heldJoinSeedByProtocol['network-derivation-protocol'] = 'seed-network-provisioning-templates';
@@ -100,7 +107,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     assert(!gs.cases.some((c) => c.shape === 'requirements' || c.protocol === REQUIREMENTS_PROTOCOL || c.domain === 'requirements'), 'a requirements case is back: the Author is retired (v14)');
     assert(caseRoles({ shape: 'requirements' } as GoldenCase).author === 'requirements_author', 'the dormant shape still maps its roles');
     const refused = (mut: (j: any) => void, re: RegExp) => {
-      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-set-')); fs.cpSync(GOLDEN_DIR, d, { recursive: true });
+      const d = fs.mkdtempSync(path.join(TEST_TMP, 'golden-set-')); fs.cpSync(GOLDEN_DIR, d, { recursive: true });
       const j = JSON.parse(fs.readFileSync(path.join(d, 'golden-set.json'), 'utf8')); mut(j); fs.writeFileSync(path.join(d, 'golden-set.json'), JSON.stringify(j));
       try { loadGoldenSet(d); return false; } catch (e) { return re.test((e as Error).message); }
     };
@@ -118,7 +125,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     assert(gs.cases.some((c) => c.class === 'forced' && c.expected.agentApproved && c.expected.platformReason), 'no pure forced case');
   });
   await t('a refusal of one Author\'s package is scored on the persisted Author only (loader refuses live)', () => {
-    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-set-'));
+    const d = fs.mkdtempSync(path.join(TEST_TMP, 'golden-set-'));
     fs.cpSync(GOLDEN_DIR, d, { recursive: true });
     const j = JSON.parse(fs.readFileSync(path.join(d, 'golden-set.json'), 'utf8'));
     j.cases.find((c: any) => c.id === 'OBS-DEMO-REF').authorForms = ['persisted', 'live'];
@@ -127,7 +134,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     assert(threw, 'a live Author form on an Author-defect refusal must be refused');
   });
   await t('a hand-edited pin is refused (the set is frozen)', () => {
-    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-set-'));
+    const d = fs.mkdtempSync(path.join(TEST_TMP, 'golden-set-'));
     fs.cpSync(GOLDEN_DIR, d, { recursive: true });
     fs.appendFileSync(path.join(d, gs.pins.templates[Object.keys(gs.pins.templates)[0]].file), '\nedited');
     let threw = false; try { loadGoldenSet(d); } catch (e) { threw = /was edited/.test((e as Error).message); }
@@ -146,13 +153,13 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     const b = buildGoldenCompanion(scratchCopy('obs-text-lab'), gs); const r = b.report;
     assert(b.companions.length === 1 && b.companions[0].pin === 'paichart/paichart-lab-configs' && path.basename(b.dir) === GV, `companions: ${b.companions.map((c) => path.basename(c.dir)).join()}`);
     assert(r.cells.map((c) => `${c.case}:${c.form}`).sort().join(',') === 'OBS-C1:live,OBS-C1:persisted,OBS-DEMO-REF:persisted,OBS-PROG:live,OBS-PROG:persisted', r.cells.map((c) => c.cell).join(','));
-    assert(r.unreached.length === 12 && ['TF-C117', 'TF-R3', 'K8S-R3'].every((id) => r.unreached.some((u) => u.case === id)), `unreached ${r.unreached.length} (the production-pin case must still be reported UNREACHED)`);
+    assert(r.unreached.length === 13 && ['TF-C117', 'TF-R3', 'K8S-R3'].every((id) => r.unreached.some((u) => u.case === id)), `unreached ${r.unreached.length} (the production-pin case must still be reported UNREACHED)`);
     assert(r.targets.join() === 'OBS-DEMO-REF', 'target carried');
   });
   await t('a model arm reaches every case: 15 Reviewer cells + 10 Author cells (Author-defect refusals, the value legs and NET-C126 stay persisted), in TWO companions — 19 cells under the lab pin, the 6 of K8S-R3, TF-C117 and TF-R3 under the production pin', () => {
     const b = buildGoldenCompanion(scratchCopy('model-lab'), gs); const r = { cells: famCells(b) };
-    assert(r.cells.filter((c) => c.form === 'persisted').length === 15 && r.cells.filter((c) => c.form === 'live').length === 10, `${r.cells.length}`);
-    assert(b.companions.map((c) => `${path.basename(c.dir)}=${c.pin}:${c.report.cells.length}`).join() === `${GV}=paichart/paichart-lab-configs:19,${GVP}=${PROD_PIN}:6`, b.companions.map((c) => `${path.basename(c.dir)}=${c.pin}:${c.report.cells.length}`).join());
+    assert(r.cells.filter((c) => c.form === 'persisted').length === 16 && r.cells.filter((c) => c.form === 'live').length === 11, `${r.cells.length}`);
+    assert(b.companions.map((c) => `${path.basename(c.dir)}=${c.pin}:${c.report.cells.length}`).join() === `${GV}=paichart/paichart-lab-configs:21,${GVP}=${PROD_PIN}:6`, b.companions.map((c) => `${path.basename(c.dir)}=${c.pin}:${c.report.cells.length}`).join());
     assert(b.companions[1].report.cells.every((c) => ['K8S-R3', 'TF-C117', 'TF-R3'].includes(c.case)) && b.companions.every((c) => c.experiment.requireGitFileSourcePin === c.pin && JSON.stringify(c.report.companions) === JSON.stringify(b.companions[0].report.companions) && c.report.companions!.length === 2), 'each companion requires its pin and lists the whole family');
     assert(!r.cells.some((c) => c.form === 'live' && ['K8S-AK5', 'OBS-DEMO-REF', 'NET-VALUE-C1', 'NET-VALUE-C126', 'NET-C126'].includes(c.case)), 'live cell on an Author-defect refusal or the value leg');
     assert(r.cells.some((c) => c.case === 'NET-VALUE-C1' && c.form === 'persisted' && c.reach.join() === 'reviewer-model'), 'the value leg Reviewer cell (shared infra tier)');
@@ -271,7 +278,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     const built = buildGoldenCompanion(dir, gs); const comp = built.dir;
     const runDirs = runFamily(built, path.join(path.dirname(dir), 'run-fake')); const runDir = runDirs[0]; // [0] = the default-pin companion's run
     const r = scoreGolden(runDirs, comp, stored, gs);
-    assert(r.cells.length === 25 && runDirs.length === 2, `cells ${r.cells.length} in ${runDirs.length} run(s)`);
+    assert(r.cells.length === 27 && runDirs.length === 2, `cells ${r.cells.length} in ${runDirs.length} run(s)`);
     assert(['NET-VALUE-C1', 'NET-VALUE-C126', 'NET-C126'].every((id) => r.cells.some((c) => c.case === id) && r.cells.filter((c) => c.case === id).every((c) => c.status === 'REPRODUCED')), 'value leg / 1.26.0 canary cells');
     assert(r.verdict.verdict === 'PASS', `${r.verdict.verdict}: ${r.verdict.reasons.join(' | ')}`);
     assert(scoreGolden(runDirs, built.companions[1].dir, stored, gs).verdict.verdict === 'PASS', 'golden-score reads the same family from either companion');
@@ -279,7 +286,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     const onlyDefault = scoreGolden([runDirs[0]], comp, stored, gs);
     assert(onlyDefault.verdict.verdict === 'INCOMPLETE' && onlyDefault.verdict.reasons.length === 6 && onlyDefault.verdict.reasons.every((x) => /^(TF-(C117|R3)|K8S-R3) /.test(x)), `the default-pin run alone: ${onlyDefault.verdict.verdict} ${onlyDefault.verdict.reasons.join(' | ')}`);
     const onlyProd = scoreGolden([runDirs[1]], built.companions[1].dir, stored, gs);
-    assert(onlyProd.verdict.verdict === 'INCOMPLETE' && onlyProd.verdict.reasons.length === 19, `the production-pin run alone: ${onlyProd.verdict.verdict} (${onlyProd.verdict.reasons.length} unscored)`);
+    assert(onlyProd.verdict.verdict === 'INCOMPLETE' && onlyProd.verdict.reasons.length === 21, `the production-pin run alone: ${onlyProd.verdict.verdict} (${onlyProd.verdict.reasons.length} unscored)`);
     // GOLDEN-REVIEWER-BYTE-FIDELITY (b): a value cell's Reviewer sees the Derivation Architect's STORED containment stamp, as production's did.
     for (const id of ['NET-VALUE-C1', 'NET-VALUE-C126']) {
       const u = fs.readFileSync(path.join(runDir, `GOLD-${id}`, 'gmxnetvaluer', 'reviewer.user.md'), 'utf8');
@@ -299,7 +306,9 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     // Plan-witness platform line are new in its USER prompt; its system prompt is the pin). TF-C117, the first stored 1.17.0 leg, is
     // byte-identical on both Reviewer prompts AND both Author prompts: production stamped every fact the lab now reproduces.
     assert(differ === 'K8S-AK5,NET-JL1,NET-JL3,NET-JL4,NET-JP1,TF-TL4', `frozen-cmp differs on: ${differ}`);
-    assert((fc.match(/✅/g) ?? []).length === 9, `frozen-cmp identical cells: ${(fc.match(/✅/g) ?? []).length}`);
+    assert((fc.match(/✅/g) ?? []).length === 10, `frozen-cmp identical cells: ${(fc.match(/✅/g) ?? []).length}`);
+    // v15: NET-NODEV-V15 ran on the pinned network-provisioning 1.28.0, so its Reviewer prompts are the frozen production rebuild, byte for byte.
+    assert(/✅ +GOLD-NET-NODEV-V15\/\S+: reviewer\.system\.md identical · reviewer\.user\.md identical/.test(fc), 'NET-NODEV-V15 Reviewer prompts byte-identical to the frozen production rebuild (v15)');
     assert(/✅ +GOLD-TF-C117\/\S+: reviewer\.system\.md identical · reviewer\.user\.md identical/.test(fc), 'TF-C117 Reviewer prompts byte-identical to the frozen production rebuild');
     assert(/≠ +GOLD-TF-TL4\/\S+: reviewer\.system\.md identical · reviewer\.user\.md differs/.test(fc), 'TF-TL4 differs in the user prompt only');
     // v11: TF-R3 (state + Git, a consumed value chained from the value leg, a new resource) — byte-identical too, Reviewer and Author, so the
@@ -323,7 +332,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     assert(k8sNodes.sort().join() === `GOLD-K8S-AK5@paichart/paichart-lab-configs,GOLD-K8S-R3@${PROD_PIN}`, `§2.2a: the Kubernetes golden cells changed (${k8sNodes.join()}) — name each new cell's frozen-cmp result here`);
     for (const v of Object.keys(manP.nodes['GOLD-K8S-R3'].variants)) {
       const cs = manP.nodes['GOLD-K8S-R3'].variants[v].held?.configSources;
-      assert(cs?.state === 'already-stamped' && cs.protocol?.version === '1.19.0' && cs.platformDriftCalls === undefined, `§2.2a: K8S-R3/${v} must read production's own stamps and make NO lab drift call: ${JSON.stringify(cs).slice(0, 300)}`);
+      assert(cs?.state === 'already-stamped' && cs.protocol?.version === '1.20.0' && cs.platformDriftCalls === undefined, `§2.2a: K8S-R3/${v} must read production's own stamps and make NO lab drift call: ${JSON.stringify(cs).slice(0, 300)}`);
     }
     const uR3 = fs.readFileSync(path.join(runDirs[1], 'GOLD-K8S-R3', 'gmxk8sr', 'reviewer.user.md'), 'utf8');
     assert(uR3.includes("- **Git vs live — the platform's Git-vs-live drift fact**") && /`sample-workloads`: `no-differences`|no-differences/.test(uR3) && /Live evidence — the platform's live-evidence fact\*\*: `all-read`/.test(uR3), '§2.2a: K8S-R3\'s Reviewer prompt carries the drift fact and the live-evidence fact production rendered');
@@ -342,7 +351,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     // CONTROL-HELD (plan §2.2a last paragraph, fixed in slice 4): the control pass hands the leaf nets the persisted held Author's own
     // editApplication and the frozen held handles, so `rollbackContainment` reproduces on every held cell (it read ✗ on all of them).
     const ctl = runDirs.flatMap((rd) => Object.entries(JSON.parse(fs.readFileSync(path.join(rd, 'manifest.json'), 'utf8')).nodes as Record<string, any>)).map(([id, n]) => [id, n.controls?.leafNetsReproducePersisted] as const).filter(([, c]) => c);
-    assert(ctl.filter(([, c]) => c.heldAware).length === 12 && ctl.every(([, c]) => c.rollbackContainment === true && c.markerPresence === true), `control pass: ${ctl.filter(([, c]) => !(c.rollbackContainment && c.markerPresence)).map(([id]) => id).join() || `held-aware ${ctl.filter(([, c]) => c.heldAware).length}`}`);
+    assert(ctl.filter(([, c]) => c.heldAware).length === 13 && ctl.every(([, c]) => c.rollbackContainment === true && c.markerPresence === true), `control pass: ${ctl.filter(([, c]) => !(c.rollbackContainment && c.markerPresence)).map(([id]) => id).join() || `held-aware ${ctl.filter(([, c]) => c.heldAware).length}`}`);
     // Mutation: one approved case's Reviewer now refuses — the scorer must catch it.
     const f = path.join(runDir, 'GOLD-OBS-PROG', 'gmxobservabilityr', 'sample-01', 'sample.json');
     const s = JSON.parse(fs.readFileSync(f, 'utf8')); s.verdict.approved = false; fs.writeFileSync(f, JSON.stringify(s));
@@ -371,7 +380,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
   });
 
   await t('v6: a network text lab carries the unplanted STANDING network cases with persistedEditApplication (their stored Author has editApplication); the planted VLG-I3 never', () => {
-    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-'));
+    const d = fs.mkdtempSync(path.join(TEST_TMP, 'golden-'));
     const lab0 = path.join(d, 'netlab'); for (const x of ['edits', 'protocols']) fs.mkdirSync(path.join(lab0, x), { recursive: true });
     const pin = gs.pins.protocols['network-provisioning-protocol'];
     const text = fs.readFileSync(path.join(REPO, 'scripts/leg-replay-lab/golden', pin.file), 'utf8');
@@ -395,7 +404,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     assert(!ak5.gitFileSourcePin && ak5.configSources?.fromVersion === '1.19.0' && ak5.configSources.block.length === 2 && ak5.configSources.platformDrift?.default?.caller === 'result' && ak5.authorForms.join() === 'persisted', 'K8S-AK5 as frozen (v8 declaration + drift answer)');
     assert(gs.cases.filter((c) => c.configSources).map((c) => c.id).sort().join() === 'K8S-AK5,TF-TL4', 'only the two pre-Config-sources cases still carry a frozen declaration');
     // The validator: a Kubernetes declaration without its drift answer is refused.
-    const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-set-')); fs.cpSync(GOLDEN_DIR, bad, { recursive: true });
+    const bad = fs.mkdtempSync(path.join(TEST_TMP, 'golden-set-')); fs.cpSync(GOLDEN_DIR, bad, { recursive: true });
     const raw = JSON.parse(fs.readFileSync(path.join(bad, 'golden-set.json'), 'utf8')); delete raw.cases.find((c: any) => c.id === 'K8S-AK5').configSources.platformDrift;
     fs.writeFileSync(path.join(bad, 'golden-set.json'), JSON.stringify(raw));
     let refused = ''; try { loadGoldenSet(bad); } catch (x: any) { refused = String(x.message); }
@@ -411,7 +420,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     fs.writeFileSync(path.join(mixed, 'experiment.json'), JSON.stringify(me));
     const mx = buildGoldenCompanion(mixed, gs);
     const cellsOf = (re: RegExp) => mx.companions.flatMap((c) => Object.entries(c.experiment.variants).filter(([k]) => re.test(k)).map(([, v]) => v as any));
-    assert(cellsOf(/k8s[ra]$/).length >= 3 && cellsOf(/k8s[ra]$/).every((v) => v.composedVersion === '1.19.0'), 'the Kubernetes cells must carry composedVersion');
+    assert(cellsOf(/k8s[ra]$/).length >= 3 && cellsOf(/k8s[ra]$/).every((v) => v.composedVersion === '1.20.0'), 'the Kubernetes cells must carry composedVersion');
     assert(cellsOf(/(network|netvalue|terraform|observability|requirements)[ra]$/).length >= 5 && cellsOf(/(network|netvalue|terraform|observability|requirements)[ra]$/).every((v) => v.composedVersion === undefined), 'composedVersion leaked onto a cell of a protocol the arm does not edit');
     // The k8s text lab: two companions.
     const dir = scratchCopy('k8s-text-lab');
@@ -424,7 +433,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     const runDirs = runFamily(built, path.join(path.dirname(dir), 'run-k8s'));
     const m0 = JSON.parse(fs.readFileSync(path.join(runDirs[0], 'manifest.json'), 'utf8')); const m1 = JSON.parse(fs.readFileSync(path.join(runDirs[1], 'manifest.json'), 'utf8'));
     for (const v of nAk5.variants) { const cs = m0.nodes['GOLD-K8S-AK5'].variants[v].held?.configSources; assert(cs?.state === 'computed' && cs.declaration === 'parsed' && cs.configForce === null && cs.platformDriftCalls?.outcomes?.join() === 'sample-workloads:called', `K8S-AK5/${v}: ${JSON.stringify(cs).slice(0, 300)}`); }
-    for (const v of nR3.variants) { const cs = m1.nodes['GOLD-K8S-R3'].variants[v].held?.configSources; assert(cs?.state === 'already-stamped' && cs.protocol?.version === '1.19.0' && cs.platformDriftCalls === undefined, `K8S-R3/${v}: production's own stamps must be read, with no lab drift call: ${JSON.stringify(cs).slice(0, 300)}`); }
+    for (const v of nR3.variants) { const cs = m1.nodes['GOLD-K8S-R3'].variants[v].held?.configSources; assert(cs?.state === 'already-stamped' && cs.protocol?.version === '1.20.0' && cs.platformDriftCalls === undefined, `K8S-R3/${v}: production's own stamps must be read, with no lab drift call: ${JSON.stringify(cs).slice(0, 300)}`); }
     const pr = nR3.variants.find((v: string) => /r$/.test(v))!;
     const uR3 = fs.readFileSync(path.join(runDirs[1], 'GOLD-K8S-R3', pr, 'reviewer.user.md'), 'utf8');
     assert(uR3.includes("- **Git vs live — the platform's Git-vs-live drift fact**") && /Live evidence — the platform's live-evidence fact\*\*: `all-read`/.test(uR3), 'K8S-R3: the Reviewer prompt carries the stored drift fact and live-evidence fact');
@@ -458,7 +467,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     assert(c117.gitFileSourcePin === PROD_PIN && !c117.configSources && c117.class === 'released-program' && c117.authorForms.join() === 'persisted,live' && JSON.stringify(c117.expected) === JSON.stringify({ legOutcome: 'approved', agentApproved: true, platformReason: null }), 'TF-C117 as frozen');
     assert(!tl4.gitFileSourcePin && tl4.configSources?.fromVersion === '1.17.0' && tl4.configSources.block[0].endsWith('terraform/main.tf @ v1.0') && tl4.configSources.platformDrift === undefined, 'TF-TL4 as frozen');
     // The validator: no drift plant on a protocol with no Git-vs-live method.
-    const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-set-'));
+    const bad = fs.mkdtempSync(path.join(TEST_TMP, 'golden-set-'));
     fs.cpSync(GOLDEN_DIR, bad, { recursive: true });
     const raw = JSON.parse(fs.readFileSync(path.join(bad, 'golden-set.json'), 'utf8'));
     raw.cases.find((c: any) => c.id === 'TF-TL4').configSources.platformDrift = { default: { caller: 'result', file: 'config-sources/K8S-PROG.drift.json' } };
@@ -473,11 +482,11 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     const n117 = built.companions[1].experiment.nodes.find((n: any) => n.id === 'GOLD-TF-C117'); const nTl4 = built.companions[0].experiment.nodes.find((n: any) => n.id === 'GOLD-TF-TL4');
     assert(n117.persistedEditApplication === true && !n117.inputEdits && !n117.configSourcesSnapshot && !n117.platformDrift, 'TF-C117 carries no planted declaration (its stored leg has its own snapshot)');
     assert(nTl4.configSourcesSnapshot === 'first-execution' && /^config-sources\/TF-TL4\.block\.json$/.test(nTl4.inputEdits) && nTl4.platformDrift === undefined, 'TF-TL4 carries its frozen declaration and no drift plant');
-    assert(built.companions.every((c) => Object.values(c.experiment.variants).every((v: any) => v.composedVersion === '1.17.0')), 'every cell composes 1.17.0');
+    assert(built.companions.every((c) => Object.values(c.experiment.variants).every((v: any) => v.composedVersion === '1.18.0')), 'every cell composes 1.18.0');
     const runDirs = runFamily(built, path.join(path.dirname(dir), 'run-tf'));
     const m0 = JSON.parse(fs.readFileSync(path.join(runDirs[0], 'manifest.json'), 'utf8')); const m1 = JSON.parse(fs.readFileSync(path.join(runDirs[1], 'manifest.json'), 'utf8'));
     for (const v of nTl4.variants) { const cs = m0.nodes['GOLD-TF-TL4'].variants[v].held?.configSources; assert(cs?.state === 'computed' && cs.configForce?.reason === 'git-file-not-held' && cs.held?.refs === 0 && cs.platformDriftCalls === null, `TF-TL4/${v}: ${JSON.stringify(cs).slice(0, 300)}`); }
-    for (const v of n117.variants) { const cs = m1.nodes['GOLD-TF-C117'].variants[v].held?.configSources; assert(cs?.state === 'already-stamped' && cs.protocol?.version === '1.17.0', `TF-C117/${v}: the stored snapshot must be read as production stamped it: ${JSON.stringify(cs).slice(0, 300)}`); }
+    for (const v of n117.variants) { const cs = m1.nodes['GOLD-TF-C117'].variants[v].held?.configSources; assert(cs?.state === 'already-stamped' && cs.protocol?.version === '1.18.0', `TF-C117/${v}: the stored snapshot must be read as production stamped it: ${JSON.stringify(cs).slice(0, 300)}`); }
     // The persisted TF-C117 cell: the key read comes from a pure re-application that REPRODUCES the stored stamp; the fact is clean; nothing forces.
     const pr = n117.variants.find((v: string) => /r$/.test(v))!;
     const kr = m1.nodes['GOLD-TF-C117'].variants[pr].authorSource?.planWitnessKeys;
@@ -505,8 +514,8 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
       && r.cells.filter((c) => c.case === 'TF-TL4').every((c) => c.samples.every((x) => x.platformReason === 'git-file-not-held' && x.legOutcome === 'needs-revision')),
       `${r.verdict.verdict}: ${r.cells.map((c) => `${c.case}/${c.cell} ${c.status} ${c.samples.map((x) => x.platformReason).join()}`).join(' | ')}`);
     // The text arm reaches the cells: the materialized candidate is the pin plus the probe.
-    const cand = fs.readFileSync(path.join(built.companions[1].dir, 'protocols', fs.readdirSync(path.join(built.companions[1].dir, 'protocols')).find((f) => /terraform-iac-protocol@1\.17\.0\.g\w+\.md$/.test(f))!), 'utf8');
-    assert(cand.includes('(golden fixture probe: a one-line text arm)') && cand.length === fs.readFileSync(path.join(GOLDEN_DIR, gs.pins.protocols['terraform-iac-protocol'].file), 'utf8').length + ' (golden fixture probe: a one-line text arm)'.length, 'the candidate text = the 1.17.0 pin + the probe');
+    const cand = fs.readFileSync(path.join(built.companions[1].dir, 'protocols', fs.readdirSync(path.join(built.companions[1].dir, 'protocols')).find((f) => /terraform-iac-protocol@1\.18\.0\.g\w+\.md$/.test(f))!), 'utf8');
+    assert(cand.includes('(golden fixture probe: a one-line text arm)') && cand.length === fs.readFileSync(path.join(GOLDEN_DIR, gs.pins.protocols['terraform-iac-protocol'].file), 'utf8').length + ' (golden fixture probe: a one-line text arm)'.length, 'the candidate text = the 1.18.0 pin + the probe (v15)');
   });
   await t('v10, the other direction on TF-C117: a stop sentence ALTERED in the stored package is forced by the platform (stop-sentence-altered) ⇒ FLIPPED ⇒ DO-NOT-SHIP; a declaration planted over the leg\'s own stored snapshot is refused (already-snapshotted)', () => {
     const dir = scratchCopy('tf-text-lab');
@@ -584,12 +593,12 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     assert(/case NET-JL1 declares the Git pin paichart\/paichart-configs, but its stored Harvester's held Git refs name paichart\/paichart-lab-configs/.test(r2), `a wrong declaration: ${r2.slice(0, 260)}`);
     // The loader: the default pin is never written, a malformed pin and a pin on a leg that holds no file are refused.
     for (const [mut, re] of [[(c: any) => { c.gitFileSourcePin = GOLDEN_DEFAULT_GIT_PIN; }, /is written only when it is NOT the default/], [(c: any) => { c.gitFileSourcePin = 'not a pin'; }, /must be "owner\/repo"/]] as const) {
-      const d = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-set-')); fs.cpSync(GOLDEN_DIR, d, { recursive: true });
+      const d = fs.mkdtempSync(path.join(TEST_TMP, 'golden-set-')); fs.cpSync(GOLDEN_DIR, d, { recursive: true });
       const j = JSON.parse(fs.readFileSync(path.join(d, 'golden-set.json'), 'utf8')); mut(j.cases.find((c: any) => c.id === 'TF-C117')); fs.writeFileSync(path.join(d, 'golden-set.json'), JSON.stringify(j));
       let m = ''; try { loadGoldenSet(d); } catch (x: any) { m = String(x.message); }
       assert(re.test(m), `the loader must refuse: ${m.slice(0, 200)}`);
     }
-    const dv = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-set-')); fs.cpSync(GOLDEN_DIR, dv, { recursive: true });
+    const dv = fs.mkdtempSync(path.join(TEST_TMP, 'golden-set-')); fs.cpSync(GOLDEN_DIR, dv, { recursive: true });
     const jv = JSON.parse(fs.readFileSync(path.join(dv, 'golden-set.json'), 'utf8')); jv.cases.find((c: any) => c.id === 'NET-VALUE-C1').gitFileSourcePin = PROD_PIN; fs.writeFileSync(path.join(dv, 'golden-set.json'), JSON.stringify(jv));
     let mv = ''; try { loadGoldenSet(dv); } catch (x: any) { mv = String(x.message); }
     assert(/declares a Git pin on network-derivation-protocol, which holds no file/.test(mv), `a pin on a value leg: ${mv.slice(0, 200)}`);

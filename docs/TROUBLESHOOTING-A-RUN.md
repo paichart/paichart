@@ -99,6 +99,8 @@ perform(action: 'agent.results', parameters: { taskId: '<the failed task id>' })
 perform(action: 'agent.execute', parameters: { taskId: '<the failed task id>', waitForCompletion: false })
 ```
 The run carries on from there. A failed task is not retried automatically, so a run with a failed task waits until you do this.
+One exception, in a program: when the failed task was the last open step of its leg (for example the leg's reviewer), the
+platform ends that leg as failed straight away and the program reports not releasable; see [PROGRAMS.md](PROGRAMS.md), §7.
 It spends credit: the rest of that leg, and every leg after it.
 
 If the hub's log shows one of these messages but no task reads `FAILED` (the hub may have stopped before it could record the

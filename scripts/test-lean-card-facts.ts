@@ -75,6 +75,24 @@ test('F4b (H-3): a program parent renders its tier-inapplicable fact as benign, 
   );
 });
 
+test('F4c (FRESH-INSTALL (n), 2026-11-29): a program harness\'s own tier-inapplicable fact with NO disposition prints the program-tier wording, never the leg ABSENT token', () => {
+  expectEq(
+    leanFactsLine({ derivationContainment: { checked: false, reason: 'program-tier', tier: 'program', applicable: false } }),
+    "**Facts:** derivationContainment: NOT checked (program-tier) | containmentDisposition: not computed at program tier (each leg's card carries its own)"
+  );
+});
+
+test('F4d (G2 pin, 2026-11-29): the LEG-tier ABSENT token is byte-identical — a leg fact (no tier) and a non-program tier both still print it', () => {
+  expectEq(
+    leanFactsLine({ derivationContainment: { checked: false, reason: 'no-child-stage' } }),
+    '**Facts:** derivationContainment: NOT checked (no-child-stage) | containmentDisposition: ABSENT ⇒ treat as blocking'
+  );
+  expectEq(
+    leanFactsLine({ derivationContainment: { checked: false, reason: 'program-tier', tier: 'program' } }),
+    '**Facts:** derivationContainment: NOT checked (program-tier) | containmentDisposition: ABSENT ⇒ treat as blocking'
+  );
+});
+
 test('F4: checked:false renders NOT checked with reason', () => {
   expectEq(
     leanFactsLine({ derivationContainment: { checked: false, reason: 'no-derived-values-block' } }),

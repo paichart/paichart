@@ -171,13 +171,30 @@ export const SCOPE_SELF_CHECK = `\n\n---\n\n## Scope Self-Check (escape hatch)\n
 // Axis 5: object-aware `## Constraints` block for durable, system-authority guardrail reinforcement.
 // Mirrors §8's shape handling (build-agent-prompt-body.ts:263-269) but placed in the SYSTEM prompt
 // (kept ALSO in §8 — DOUBLE: redundancy-for-recall is the mechanism). TWO DELIBERATE §8-vs-tail
-// divergences — do NOT "fix" to byte-match §8: (1) the tail SANITIZES (BC61 <>-strip + 500-cap),
-// §8 renders raw → the double is same-SEMANTIC, not byte-identical; (2) the tail suppresses an empty
-// `## Constraints` header, §8 always emits it. The empty-return guard is LOAD-BEARING — it keeps the
+// divergences — do NOT "fix" to byte-match §8: (1) the tail SANITIZES (BC61: tag-like `<` neutralised,
+// visible cap), §8 renders raw → the double is same-SEMANTIC, not byte-identical; (2) the tail suppresses an
+// empty `## Constraints` header, §8 always emits it. The empty-return guard is LOAD-BEARING — it keeps the
 // 13 injection goldens byte-stable when constraints are absent (test:system-prompt-injections).
+//
+// CF9 (2026-11-30, register CONSTRAINTS-TAIL-STRIPS-ANGLE-BRACKETS): the old sanitize deleted EVERY `<`/`>`
+// and cut silently at 500 chars, so the system copy of a rule read differently from the §8 copy — the
+// Pipeline Harness's `>= 70 … < 50 escalate` became `= 70 … 50 escalate`, and Node C's 706-char "Held Edits
+// Are The Package" lost its definitions mid-sentence. BC61's intent (no tag-shaped markup in system-authority
+// text) needs only a tag OPENER neutralised: a `<` followed (after any invisible format
+// characters) by a letter, `_`, `:`, `/`, `!` or `?` becomes `‹`.
+// Comparison signs (`>= 70`, `< 50`) and placeholders' closing `>` are left as written. A value over the cap
+// is cut VISIBLY.
+export const CONSTRAINT_TAIL_CAP = 2000;
+export const CONSTRAINT_TRUNCATION_MARKER = ' … [truncated]';
+// sec-ops CF9 review (GO-WITH-CHANGES 88): also any XML name start (`\p{L}`, `_`, `:`) and invisible format
+// characters (`\p{Cf}`: zero-width space/joiner, BOM) between the `<` and the name, so `<\u200Bsystem>` and `<Σ>` are caught.
+const TAG_OPENER = /<(?=\p{Cf}*[\p{L}_:/!?])/gu;
 export function renderConstraintsBlock(constraints: unknown): string {
   if (!constraints) return '';
-  const sanitize = (s: unknown) => String(s ?? '').replace(/[<>]/g, '').slice(0, 500);
+  const sanitize = (s: unknown) => {
+    const t = String(s ?? '').replace(TAG_OPENER, '‹');
+    return t.length > CONSTRAINT_TAIL_CAP ? t.slice(0, CONSTRAINT_TAIL_CAP) + CONSTRAINT_TRUNCATION_MARKER : t;
+  };
   const lines: string[] = [];
   if (Array.isArray(constraints)) {
     for (const c of constraints) lines.push(`• ${sanitize(c)}`);

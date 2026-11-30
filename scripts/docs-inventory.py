@@ -290,8 +290,12 @@ def user_docs_check(pub_root, rows, broken, counts, configs_root=None):
 
 
 def self_test():
+    # GOLDEN-SET-TEST-TMP-LEAK (2026-11-30): every scratch folder lives under one parent, removed when the process exits.
+    import atexit, shutil
+    scratch = tempfile.mkdtemp(prefix='docs-inventory-test-')
+    atexit.register(shutil.rmtree, scratch, True)
     def repo(files):
-        d = tempfile.mkdtemp()
+        d = tempfile.mkdtemp(dir=scratch)
         for p, t in files.items():
             os.makedirs(os.path.dirname(os.path.join(d, p)) or d, exist_ok=True)
             open(os.path.join(d, p), 'w').write(t)
@@ -331,7 +335,7 @@ def self_test():
     good = repo({'README.md': 'Docs: [index](docs/README.md).\n', 'docs/README.md': '[Install](INSTALL.md) [Ops](ops/RUN.md)\n', 'docs/INSTALL.md': 'See `lib/x.ts` and https://github.com/paichart/paichart/blob/main/lib/x.ts and `~/.claude/CLAUDE.md` (a home-directory file)\n', 'docs/ops/RUN.md': 'run\n', 'lib/x.ts': 'x\n'})
     r2, b2, c2 = measure(good, priv)
     cases.append(('a clean user-docs set is green', user_docs_check(good, r2, b2, c2, None) == []))
-    base = os.path.join(tempfile.mkdtemp(), 'b.json')
+    base = os.path.join(tempfile.mkdtemp(dir=scratch), 'b.json')
     json.dump({'counts': c}, open(base, 'w'))
     more = dict(c, private_only_refs=c['private_only_refs'] + 1)
     import io, contextlib

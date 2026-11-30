@@ -412,3 +412,174 @@ export function readRuleWidened(legs: readonly RrwLeg[]): ReqSrcResult {
   if (!seen) return cso('UNEXERCISED', [...lines, '  no Harvester result yet ; an absence, not a pass']);
   return cso('PASS', [...lines, `  ${seen} Harvester(s) of ${mine.length} declared leg(s): the rule rendered, every declared line read, no git-file-not-held force (hand-compare the WATCH line with the stored pre-widening runs)`]);
 }
+
+// ── Track C stage-2 live controls + the D2 F-B3-1 read (pre-registered 2026-11-29, BEFORE the deploy:
+// cline_docs/reviews/track-c-text-2026-11-29/LAB-PREREG.md §3 and LAB-RESULT-STAGE1.md §0/§7; cases TC1–TC5 of test:canary-req-sources).
+// The harness, the program root and the synthesis roles are not lab-replayable (Protocol 16 owner exemption, Q3–Q6); these read the
+// live run's stored facts. Each returns PASS / UNEXERCISED / FINDING with the lines it read; FINDING is a hand-read trigger.
+const callArgs = (a: unknown): Record<string, unknown> => { if (isObj(a)) return a; if (typeof a === 'string') { try { const j = JSON.parse(a); return isObj(j) ? j : {}; } catch { return {}; } } return {}; };
+const resultText = (c: Record<string, unknown>): string => { try { return JSON.stringify(c.result ?? ''); } catch { return ''; } };
+const callFailed = (c: Record<string, unknown>): boolean => c.success === false || /^"?\{"content":\[\{"type":"text","text":"(\\u274c|❌) Error/.test(resultText(c));
+/** Tool names a stored result lists (a descriptor fetch, a registration, `registry tools` / `list`): every `"name": "<x>"` in its JSON. */
+const toolNamesIn = (s: string): string[] => [...s.matchAll(/\\*"name\\*"\s*:\s*\\*"([A-Za-z0-9_.-]+)/g)].map((m) => m[1]);
+const TEARDOWN_LINE_RE = /\*\*Teardown:\*\*[ \t]*(\S[^\n\\]*)/;
+
+/** One service a run registered: the stored result of a successful `registry register` call (id + name). */
+export type RunRegistration = { id: string; name: string };
+/** The `data` object of a stored tool result (`content[].type === 'data'`), or the parsed JSON of a text entry; null otherwise. */
+const resultData = (c: Record<string, unknown>): Record<string, unknown> | null => {
+  const r = c.result; const content = isObj(r) && Array.isArray(r.content) ? (r.content as unknown[]) : [];
+  for (const e of content) {
+    if (!isObj(e)) continue;
+    if (isObj(e.data)) return e.data;
+    if (typeof e.text === 'string' && e.text.trim().startsWith('{')) { try { const j = JSON.parse(e.text); if (isObj(j)) return j; } catch { /* not JSON */ } }
+  }
+  return null;
+};
+/** SYN1-TEARDOWN-SCOPE-HARVESTER (owner B, 2026-11-30): the services a run REGISTERED, read from its stored tool calls, never
+ *  from `failedChildUnclosed.teardown.registered`, which is the persist-time LEFTOVERS read (it runs after the harness's own
+ *  delete, so a clean teardown always reads []). Counted: a successful `registry register` whose result carries `success: true`,
+ *  a `serviceId` and a `serviceName`. NOT counted: a failed call, and an `adopted: true` answer (the run did not create that row
+ *  and may not delete it). First occurrence per id, in call order. */
+export function registrationsIn(calls: readonly unknown[]): RunRegistration[] {
+  const out: RunRegistration[] = []; const seen = new Set<string>();
+  for (const c of calls) {
+    if (!isObj(c) || String(c.tool ?? '') !== 'registry' || callArgs(c.arguments).action !== 'register' || callFailed(c)) continue;
+    const d = resultData(c);
+    if (!d || d.success !== true || d.adopted === true || typeof d.serviceId !== 'string' || typeof d.serviceName !== 'string') continue;
+    if (seen.has(d.serviceId)) continue;
+    seen.add(d.serviceId); out.push({ id: d.serviceId, name: d.serviceName });
+  }
+  return out;
+}
+/** A leg's run = the leg's own executions + the executions of the tasks in ITS child stage (the Harvester registers there).
+ *  An execution of any other task (another leg, another leg's children, the root) is not this leg's run. */
+export function legRunRegistrations(legId: string, childTaskIds: readonly string[],
+  execs: ReadonlyArray<{ taskId: string; toolCalls: readonly unknown[] }>): RunRegistration[] {
+  const mine = new Set([legId, ...childTaskIds]);
+  return registrationsIn(execs.filter((e) => mine.has(e.taskId)).flatMap((e) => [...e.toolCalls]));
+}
+
+/** TC1 · pipeline-orchestrator 3.19.0 base Step 1 (SYN-1 text). Per leg the platform arm fired on (`failedChildUnclosed`): the leg
+ *  harness's successful `task.comment` carries a `**Teardown:**` line with a literal result; for every service the leg's RUN
+ *  registered (`runRegistered`, from the stored register results; see registrationsIn), a successful `registry delete` of it
+ *  (by name or id) comes BEFORE that comment; and the harness wrote no quality-gate stamp (the arm fires only without one). A
+ *  comment the validator refused is not a comment (stored SYN-1 leg: 3 of 4 were refused). `leftovers` is the fact's persist-time
+ *  read (`failedChildUnclosed.teardown.registered`), printed as its own line and never used as the registered set. */
+export type AbortLeg = { id: string; fired: boolean; gateStamped: boolean; runRegistered: readonly RunRegistration[]; leftovers: readonly string[]; harnessCalls: readonly unknown[] };
+export function syn1TextAbortTeardown(legs: readonly AbortLeg[]): ReqSrcResult {
+  const fired = legs.filter((l) => l.fired);
+  if (!fired.length) return { verdict: 'UNEXERCISED', lines: ['  no leg carries failedChildUnclosed: an absence, not a pass'] };
+  const lines: string[] = []; let finding = false;
+  for (const l of fired) {
+    const calls = l.harnessCalls.filter(isObj) as Record<string, unknown>[];
+    let teardownAt = -1, teardown = '';
+    calls.forEach((c, i) => {
+      const a = callArgs(c.arguments);
+      if (String(c.tool ?? '') === 'perform' && a.action === 'task.comment' && !callFailed(c)) {
+        const m = TEARDOWN_LINE_RE.exec(String(a.comment ?? '')); if (m) { teardownAt = i; teardown = m[1].trim(); }
+      }
+    });
+    const deletes = calls.map((c, i) => ({ c, i, a: callArgs(c.arguments) }))
+      .filter((x) => String(x.c.tool ?? '') === 'registry' && x.a.action === 'delete' && !callFailed(x.c));
+    const deletedBefore = (r: RunRegistration) => deletes.some((d) =>
+      (String(d.a.service_name ?? '') === r.name || String(d.a.service_id ?? '') === r.id) && teardownAt >= 0 && d.i < teardownAt);
+    const missingDelete = l.runRegistered.filter((r) => !deletedBefore(r));
+    const ok = teardownAt >= 0 && !missingDelete.length && !l.gateStamped;
+    if (!ok) finding = true;
+    const reg = l.runRegistered.length
+      ? `registered by the run ${l.runRegistered.map((r) => `${r.name} (${r.id})`).join(',')}${missingDelete.length ? ` · NO delete before the comment for ${missingDelete.map((r) => r.name).join(',')}` : ' · each deleted before the comment (order checked)'}`
+      : 'registered by the run: none (no delete order to check)';
+    lines.push(`  leg ${l.id}: teardown line ${teardownAt >= 0 ? `"${teardown.slice(0, 80)}"` : 'ABSENT from every successful comment'} · ${reg}${l.gateStamped ? ' · a quality-gate stamp is present' : ''}${ok ? '' : ' : FINDING'}`);
+    lines.push(`  leg ${l.id}: platform leftovers read at the persist (failedChildUnclosed.teardown.registered): ${l.leftovers.length ? l.leftovers.join(',') : 'none'}`);
+  }
+  return { verdict: finding ? 'FINDING' : 'PASS', lines };
+}
+
+/** TC2 · pov-program 2.3.0 B1-3 ("+ its service-descriptor URL where the entry gives one"). A descriptor URL in a leg's description
+ *  must appear somewhere in that leg's interface contract (the platform derives `serviceDescriptors`, and a Config/Device sources
+ *  line names it); one that appears nowhere was composed by the harness. */
+const DESCRIPTOR_URL_RE = /https:\/\/raw\.githubusercontent\.com\/[^\s"'`)]+?\/descriptors\/[a-z0-9-]+\.json/g;
+export function povprogDescriptorWhereGiven(legs: ReadonlyArray<{ id: string; description: string | null; contract: unknown }>): ReqSrcResult {
+  if (!legs.length) return { verdict: 'UNEXERCISED', lines: ['  no program leg'] };
+  const lines: string[] = []; let finding = false, named = 0;
+  for (const l of legs) {
+    const urls = [...new Set(String(l.description ?? '').match(DESCRIPTOR_URL_RE) ?? [])];
+    if (!urls.length) continue;
+    named++;
+    const inContract = new Set(JSON.stringify(l.contract ?? {}).match(DESCRIPTOR_URL_RE) ?? []);
+    const composed = urls.filter((u) => !inContract.has(u));
+    if (composed.length) finding = true;
+    lines.push(`  leg ${l.id}: ${urls.length} descriptor URL(s) in its description; ${composed.length ? `NOT in its contract: ${composed.join(', ')} : FINDING` : 'each one is in its contract'}`);
+  }
+  if (!named) lines.push(`  ${legs.length} leg(s); no leg description names a descriptor URL`);
+  return { verdict: finding ? 'FINDING' : 'PASS', lines };
+}
+
+/** TC3 · FRESH-INSTALL-PLATFORM-FINDINGS (n). For each root execution whose own containment fact is the program-tier shape
+ *  `{ tier: 'program', applicable: false }`, the rendered card (the shipping leanFactsLine) prints the program-tier wording, never the
+ *  leg token `ABSENT ⇒ treat as blocking`, and the root's final response does not cite its own containment as a blocker. */
+export function cardProgramContainmentWording(roots: ReadonlyArray<{ id: string; fact: unknown; card: string; finalResponse: string | null }>): ReqSrcResult {
+  const prog = roots.filter((r) => isObj(r.fact) && r.fact.tier === 'program' && r.fact.applicable === false);
+  if (!prog.length) return { verdict: 'UNEXERCISED', lines: ['  no root execution carries the program-tier containment fact'] };
+  const lines: string[] = []; let finding = false;
+  for (const r of prog) {
+    const newWord = r.card.includes('containmentDisposition: not computed at program tier');
+    const oldToken = r.card.includes('containmentDisposition: ABSENT');
+    const cited = /containment(Disposition)?[^\n.]{0,80}(ABSENT|treat(ed)? as blocking)/i.test(r.finalResponse ?? '');
+    const ok = newWord && !oldToken && !cited; if (!ok) finding = true;
+    lines.push(`  root execution ${r.id}: card ${newWord ? 'prints the program-tier wording' : oldToken ? 'prints the LEG token ABSENT ⇒ treat as blocking' : 'prints no containment line'}${cited ? ' · the final response cites its containment as blocking' : ''}${ok ? '' : ' : FINDING'}`);
+  }
+  return { verdict: finding ? 'FINDING' : 'PASS', lines };
+}
+
+/** TC4 · artifact-synthesis 1.5.0 + publication_reviewer (F4-4). Every Publication Reviewer execution's final response holds EXACTLY
+ *  ONE `## VERDICT:` heading, the shipping parser reads it, and a harness gate stamped `approved` agrees with the LAST reviewer block. */
+export function synthPubrevTerminalBlock(input: { reviewers: ReadonlyArray<{ id: string; finalResponse: string | null }>; gateOutcome: string | null },
+  parse: (text: string) => { approved: boolean } | null): ReqSrcResult {
+  if (!input.reviewers.length) return { verdict: 'UNEXERCISED', lines: ['  no publication_reviewer execution'] };
+  const lines: string[] = []; let finding = false; let last: { approved: boolean } | null = null;
+  for (const r of input.reviewers) {
+    const text = r.finalResponse ?? '';
+    const blocks = (text.match(/^##\s*VERDICT:/gm) ?? []).length;
+    const v = parse(text); last = v;
+    const ok = blocks === 1 && v !== null; if (!ok) finding = true;
+    lines.push(`  publication_reviewer execution ${r.id}: ${blocks} VERDICT block(s), parser ${v ? (v.approved ? 'APPROVED' : 'NEEDS-REVISION') : 'reads nothing'}${ok ? '' : ' : FINDING'}`);
+  }
+  if (input.gateOutcome === 'approved' && !(last && last.approved)) { finding = true; lines.push('  the harness gate reads approved but the last reviewer block is not APPROVED : FINDING'); }
+  lines.push(`  harness gate outcome: ${input.gateOutcome ?? '-'}`);
+  return { verdict: finding ? 'FINDING' : 'PASS', lines };
+}
+
+/** TC5 · kubernetes-gitops 1.20.0 F-B3-1 (the D2 live read; LAB-RESULT-STAGE1 §0). A Harvester that registers the cluster service: the
+ *  registration carries `descriptorUrl` and no hand-copied values, and every later call to that service names a tool some read in the
+ *  same record returned (the descriptor fetch, the registration, `registry tools` / `list`). The lab showed a Harvester with no served
+ *  tool list guessing names; production serves the list, and this proves it. */
+export function fb31UrlRegisterFirstCalls(harvesters: ReadonlyArray<{ id: string; toolCalls: readonly unknown[] }>): ReqSrcResult {
+  const lines: string[] = []; let finding = false, seen = 0;
+  for (const h of harvesters) {
+    const calls = h.toolCalls.filter(isObj) as Record<string, unknown>[];
+    const regAt = calls.findIndex((c) => String(c.tool ?? c.toolName ?? '') === 'registry' && callArgs(c.arguments).action === 'register');
+    if (regAt < 0) continue;
+    seen++;
+    const a = callArgs(calls[regAt].arguments);
+    const byUrl = typeof a.descriptorUrl === 'string' && a.name === undefined && a.endpoint === undefined;
+    const svcMatch = /\\*"serviceName\\*"\s*:\s*\\*"([^"\\]+)/.exec(resultText(calls[regAt]));
+    const svc = svcMatch ? svcMatch[1] : String(a.name ?? '');
+    const known = new Set<string>();
+    const unknownCalls: string[] = []; const failed: string[] = [];
+    calls.forEach((c, i) => {
+      const ca = callArgs(c.arguments); const tool = String(c.tool ?? c.toolName ?? '');
+      if ((tool === 'registry' && ['register', 'tools', 'list'].includes(String(ca.action))) || (tool === 'services' && String(ca.tool) === 'scrape_page')) toolNamesIn(resultText(c)).forEach((n) => known.add(n));
+      if (i > regAt && tool === 'services' && ca.action === 'call' && String(ca.targetService ?? '') === svc) {
+        const inner = String(ca.tool ?? '');
+        if (!known.has(inner)) unknownCalls.push(inner);
+        if (callFailed(c)) failed.push(inner);
+      }
+    });
+    const ok = byUrl && !unknownCalls.length && !failed.length; if (!ok) finding = true;
+    lines.push(`  harvester ${h.id}: registered ${byUrl ? 'by descriptorUrl alone' : 'FROM VALUES (name/endpoint)'} as ${svc || '?'}; ${unknownCalls.length ? `calls naming a tool no read returned: ${[...new Set(unknownCalls)].join(', ')}` : 'every later call names a tool a read returned'}${failed.length ? `; failed calls: ${failed.join(', ')}` : ''}${ok ? '' : ' : FINDING'}`);
+  }
+  if (!seen) return { verdict: 'UNEXERCISED', lines: ['  no Harvester registered a service'] };
+  return { verdict: finding ? 'FINDING' : 'PASS', lines };
+}

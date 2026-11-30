@@ -18,7 +18,11 @@
  * (a label-first sentence read `obs-otelcol` as stating `otelcol`). Pinned to the text by `test:domain-carry-pins` OBS-CS #6.
  */
 export const GIT_ONLY_STATEMENT_SENTENCES: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
-  'observability-config-protocol': Object.freeze({ '1.12.0': 'For the file {label} this package relies on the Git file only' }),
+  // 1.13.0 (Track C text, 2026-11-29): the Author's sentence is unchanged; the row exists because the table is keyed on the EXACT version.
+  'observability-config-protocol': Object.freeze({
+    '1.12.0': 'For the file {label} this package relies on the Git file only',
+    '1.13.0': 'For the file {label} this package relies on the Git file only',
+  }),
 });
 
 /** The sentence for a protocol (canonical long name) at an exact text version, or null when none is registered. */

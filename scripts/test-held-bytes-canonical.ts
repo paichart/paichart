@@ -74,15 +74,16 @@ test('vector file equals its generator\'s output (code review CR-N6) — or the 
   const { spawnSync } = require('child_process') as typeof import('child_process');
   const os = require('os') as typeof import('os');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'heldvec-'));
-  const gen = path.join(__dirname, 'fixtures', 'held-bytes', 'gen-legacy-python-text.py');
-  fs.copyFileSync(gen, path.join(tmp, 'gen.py'));
-  const r = spawnSync('python3', ['-I', path.join(tmp, 'gen.py')], { encoding: 'utf8' });
-  if (r.error || r.status === null) { console.log('   ⚪ SKIPPED: python3 not available — the generator check did NOT run'); return; }
-  ok(r.status === 0, `generator failed: ${r.stderr}`);
-  const regenerated = fs.readFileSync(path.join(tmp, 'decode-vectors.json'), 'utf8');
-  const committed = fs.readFileSync(path.join(__dirname, 'fixtures', 'held-bytes', 'decode-vectors.json'), 'utf8');
-  fs.rmSync(tmp, { recursive: true, force: true });
-  ok(regenerated === committed, 'decode-vectors.json differs from the generator output — regenerate it, never hand-edit');
+  try { // GOLDEN-SET-TEST-TMP-LEAK: removed on every path (skip, a failed generator, a mismatch)
+    const gen = path.join(__dirname, 'fixtures', 'held-bytes', 'gen-legacy-python-text.py');
+    fs.copyFileSync(gen, path.join(tmp, 'gen.py'));
+    const r = spawnSync('python3', ['-I', path.join(tmp, 'gen.py')], { encoding: 'utf8' });
+    if (r.error || r.status === null) { console.log('   ⚪ SKIPPED: python3 not available — the generator check did NOT run'); return; }
+    ok(r.status === 0, `generator failed: ${r.stderr}`);
+    const regenerated = fs.readFileSync(path.join(tmp, 'decode-vectors.json'), 'utf8');
+    const committed = fs.readFileSync(path.join(__dirname, 'fixtures', 'held-bytes', 'decode-vectors.json'), 'utf8');
+    ok(regenerated === committed, 'decode-vectors.json differs from the generator output — regenerate it, never hand-edit');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
 // ── operator decode: ACCEPT ────────────────────────────────────────────────────────────────────────────────────────

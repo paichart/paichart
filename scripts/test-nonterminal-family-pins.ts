@@ -80,13 +80,18 @@ test('NTF-F19.2: degraded = PIPELINE promised a deliverable (deliverableSourceTa
 test('NTF-F19.3: expectedPredecessors/totalDependencies keeps its raw all-edges meaning (Protocol 10 — no silent redefinition)', () => {
   assert(chainerSrc.includes('totalDependencies: dependencies.length'), 'totalDependencies redefined — must stay the raw edge count');
 });
-test('NTF-F20.1: terminal persist completes an ESCALATED program leg only with Program:-prefix + all-children-terminal guards', () => {
+test('NTF-F20.1: terminal persist completes an ESCALATED program leg only with the harness-owned-leg + all-children-terminal guards', () => {
   const idx = persistSrc.indexOf('programLegCompletion');
   assert(idx > 0, 'program-leg block missing');
   // Window widened 2600 → 3200 (COMPLETE-THEN-FAIL Q1(a), 2026-10-05: the duplicate-halt arm gained a 3-line gate
   // comment that pushed the escalated guard past the old window — a layout move, not a behaviour change).
-  const win = persistSrc.slice(idx - 200, idx + 3200);
-  assert(win.includes(`startsWith('Program: ')`), 'stage-prefix discriminator missing (standalone pipelines must stay IN_PROGRESS)');
+  // 2026-11-29 (Bug Class 87): the discriminator is ownership (`isProgramLeg` from child-stage-settled.ts), no longer the
+  // stage-name prefix, which also matched a program ROOT. Window 3200 → 4400 for the ownership comment block.
+  const win = persistSrc.slice(idx - 200, idx + 4400);
+  assert(win.includes('await isProgramLeg(tx, { id: task.id, type: currentTaskType?.type })') && win.includes('(await programLeg())'),
+    'harness-owned-leg discriminator missing (standalone pipelines and program ROOTS must stay IN_PROGRESS)');
+  const persistCode = persistSrc.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  assert(!persistCode.includes(`startsWith('Program: ')`), 'the stage-name leg test is back (Bug Class 87)');
   assert(win.includes(`outcome === 'escalated'`), 'escalated-outcome guard missing');
   // Anchored on the escalated branch itself, not a fixed window from the block start (a comment edit
   // pushed the old 2,600-char window past the count — RWF 2026-09-26).
@@ -96,7 +101,9 @@ test('NTF-F20.1: terminal persist completes an ESCALATED program leg only with P
     'all-children-settled guard missing (never complete a mid-flight leg) — must read the shared predicate in-tx');
 });
 test('NTF-F17.1: terminal persist marks a duplicate-halted program leg executionStatus=FAILED (not COMPLETED)', () => {
-  const idx = persistSrc.indexOf('legMeta.duplicateHalt');
+  // 2026-11-29 (Bug Class 87): anchored on the BRANCH — the first mention is now the in-memory precondition
+  // that gates the lazy ownership read.
+  const idx = persistSrc.indexOf("if (legMeta.duplicateHalt && currentTaskType?.status !== 'COMPLETED')");
   assert(idx > 0, 'duplicateHalt branch missing');
   const win = persistSrc.slice(idx, idx + 300);
   assert(win.includes(`executionStatus: 'FAILED'`), 'duplicate-halt must join the F16 can-never-run taxonomy (FAILED), not COMPLETED');
@@ -161,7 +168,9 @@ test('NTF-R4L2.3: both FAILED branches (truncation + F17 duplicate-halt) walk th
   // dead-end exemption block that precedes it, so a first-occurrence anchor measured the wrong code.
   const truncIdx = persistSrc.indexOf('    input.truncationStalled &&\n    !deadEndExempt');
   const truncWin = persistSrc.slice(truncIdx, truncIdx + 1200);
-  assert(truncWin.includes('coneStageIdToMark = isProgramLeg ?'), 'truncation cone must be program-legs-only (standalone = leg-mark-only)');
+  // 2026-11-29 (Bug Class 87): the leg answer is the lazy ownership read, held as r4Leg.
+  assert(truncWin.includes('const r4Leg = await programLeg();') && truncWin.includes('coneStageIdToMark = r4Leg ?'),
+    'truncation cone must be program-legs-only (standalone = leg-mark-only)');
   // COMPLETE-THEN-FAIL Q1(a) (2026-10-05): the arm is now gated on the fresh status (no FAILED onto a COMPLETED leg).
   const dupIdx = persistSrc.indexOf("if (legMeta.duplicateHalt && currentTaskType?.status !== 'COMPLETED')");
   assert(dupIdx > 0, 'F17 duplicate-halt arm (status-gated since Q1(a)) not found');
@@ -246,7 +255,11 @@ test('NTF-SDE.2: the fact is derived caller-side and mode-gated (same shape as t
   const coreSrc = read('lib/services/execution-core.ts');
   assert(/const synthesizeDeadEnd\s*=/.test(coreSrc), 'caller-side derivation missing');
   const i = coreSrc.indexOf('const synthesizeDeadEnd');
-  assert(coreSrc.slice(i, i + 400).includes(`'SYNTHESIZE'`),
+  // SYN-1 fold #9 (2026-11-29): the mode gate is the ONE hoisted `resolvedSynthesize`, shared with truncationStalled
+  // and the failed-child-unclosed gate.
+  assert(/const resolvedSynthesize = \(resultJson as \{ resolvedMode\?: unknown \}\)\.resolvedMode === 'SYNTHESIZE';/.test(coreSrc),
+    'the hoisted resolvedSynthesize derivation is missing or changed');
+  assert(coreSrc.slice(i, i + 200).includes('&& resolvedSynthesize'),
     'mode gate missing — an empty ORCHESTRATE is harmless and an empty CREATE is the other disjunct');
   assert(coreSrc.includes('synthesizeDeadEnd,'), 'derived fact never passed to the persist input');
 });
@@ -268,13 +281,24 @@ test('NTF-PFB.1: pre-flight-bail branch exists (6th family member) — cannotRun
   assert(win.includes('cannotRunPersistedAt'), 'persist stamp missing');
 });
 
-test('NTF-PFB.2: cone reason four-way includes UPSTREAM_PRE_FLIGHT_BAIL (E6 — bail must not mislabel as duplicate-halt)', () => {
-  assert(persistSrc.includes(`'UPSTREAM_PRE_FLIGHT_BAIL'`), 'cone reasonCode missing');
-  assert(persistSrc.includes('isPreFlightBail'), 'branch flag missing — deriving from input facts is impossible for this member');
-  assert(
-    persistSrc.indexOf(`'UPSTREAM_PRE_FLIGHT_BAIL'`) < persistSrc.indexOf(`'UPSTREAM_DUPLICATE_HALT'`),
-    'pre-flight-bail must be checked BEFORE the duplicate-halt fallback'
-  );
+test('NTF-PFB.2: the bail branch sets its OWN cone reason UPSTREAM_PRE_FLIGHT_BAIL (E6 — bail must not mislabel as duplicate-halt)', () => {
+  // SYN-1 fold #6 (2026-11-29): the E6 flag became the general rule — every cone-setting branch assigns `coneReason`
+  // beside `programLegCompletion`, so no label is derived from input facts afterwards (order pin: test:failed-child-unclosed F11).
+  const idx = persistSrc.indexOf('PRE_FLIGHT_BAIL terminalization');
+  const win = persistSrc.slice(idx, idx + 3200);
+  assert(win.includes(`coneReason = { reasonCode: 'UPSTREAM_PRE_FLIGHT_BAIL'`), 'the bail branch does not set its own cone reason');
+  assert(!persistSrc.includes('const isTruncation = input.truncationStalled'), 'the input-derived cone-label ternary is back');
+});
+
+test('NTF-SYN1.1: the 9th member (FAILED_CHILD_UNCLOSED) sits after pre-flight bail, before the task write, gated on BOTH programLegCompletion fields + !deadEndExempt', () => {
+  const bail = persistSrc.indexOf('PRE_FLIGHT_BAIL terminalization');
+  const arm = persistSrc.indexOf('SYN-1 FAILED_CHILD_UNCLOSED (2026-11-29)');
+  const write = persistSrc.indexOf("  await tx.task.update({\n    where: { id: task.id },\n    data: {\n      executionStatus: 'SUCCESS',");
+  assert(bail > 0 && arm > bail && write > arm, 'branch position wrong');
+  const g = persistSrc.slice(arm, write);
+  assert(g.includes('!programLegCompletion.status &&') && g.includes('!programLegCompletion.executionStatus &&') && g.includes('!deadEndExempt &&'),
+    'must yield to every sibling and to the RWF A3 decline');
+  assert(g.includes('reasonCode: UPSTREAM_FAILED_CHILD_UNCLOSED') && g.includes('FAILED_CHILD_UNCLOSED_TERMINALIZED'), 'cone code / log code missing');
 });
 
 test('NTF-HNO.4: P8 mode inference widened — stage.create alone classifies CREATE (the inverted-detector fix)', () => {

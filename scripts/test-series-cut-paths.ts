@@ -50,6 +50,17 @@ test('the Config sources READ RULE (an agent read surface: a paragraph in a Harv
   if (!fs.existsSync(path.join(root, f))) throw new Error(`${f} moved: re-point this pin`);
   if (!CUT.test(f)) throw new Error(`not covered: ${f}`);
 });
+test('the shared system-prompt tail and its hub guidance are covered — every agent reads them (CF9, 2026-11-30: the constraints fix would have shipped unflagged)', () => {
+  for (const f of ['lib/services/execution-system-prompt.ts', 'lib/services/execution-hub-guidance.ts']) {
+    if (!fs.existsSync(path.join(root, f))) throw new Error(`${f} moved: re-point this pin`);
+    if (!CUT.test(f)) throw new Error(`not covered: ${f}`);
+  }
+});
+test('the SYN-1 FAILED_CHILD_UNCLOSED fact + comment producer is covered (2026-11-29)', () => {
+  const f = 'lib/services/failed-child-unclosed.ts';
+  if (!fs.existsSync(path.join(root, f))) throw new Error(`${f} moved: re-point this pin`);
+  if (!CUT.test(f)) throw new Error(`not covered: ${f}`);
+});
 test('NEGATIVE CONTROL: an unrelated file is not a cut path (the pattern is not a match-everything)', () => {
   for (const f of ['lib/utils/graph.ts', 'components/Button.tsx', 'cline_docs/x.md', 'lib/agents/harness/held-bytes']) if (CUT.test(f)) throw new Error(`matched ${f}`);
 });

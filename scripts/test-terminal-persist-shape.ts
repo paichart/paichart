@@ -91,6 +91,25 @@ interface MockFixture {
   /** PLATFORM-HELD-BYTES WI-6: make one held createMany throw a REAL Prisma error shape. */
   /** `nth` (ref only, 1-based): throw on that heldFileRef.createMany call only — DB-P2-4 fails ONE of two batches. */
   heldThrow?: { on: 'ref' | 'refusal'; err: unknown; nth?: number };
+  /** Bug Class 87 (2026-11-29): the in-tx ownership read (harnessOwnedTaskIds) answers "owned" for the leg. */
+  harnessOwned?: boolean;
+  /** SYN-1 (2026-11-29): the failed-child-unclosed branch's reads. */
+  failedChildren?: Array<{ id: string; title: string; casualty: boolean; failedDependencyTaskId: string | null; dependencyStatus: string | null; dependencyExecutionStatus: string | null }>;
+  dispatchedTaskIds?: string[];
+  unsettledCount?: number;
+  coneRows?: Array<{ id: string; title: string }>;
+  teardownRows?: Array<{ id: string; name: string; status: string }>;
+}
+
+/** Which shared raw read a tagged-template `$queryRaw` is (by a fragment only that SQL carries). */
+function sqlKind(args: any[]): 'ownership' | 'cone' | 'failedChildren' | 'dispatch' | 'teardown' | 'other' {
+  const sql = Array.isArray(args[0]) ? (args[0] as string[]).join('?') : String(args[0]?.raw ?? args[0]);
+  if (sql.includes("p.metadata->>'pipelineStageId' = c.stage_id")) return 'ownership';
+  if (sql.includes('WITH RECURSIVE cone')) return 'cone';
+  if (sql.includes("(c.metadata -> 'blockedByUpstreamFailure') IS NOT NULL AS casualty")) return 'failedChildren';
+  if (sql.includes("'mcp-direct'")) return 'dispatch';
+  if (sql.includes("configuration->>'provisionedByRunScope'")) return 'teardown';
+  return 'other';
 }
 
 function makeMockTx(fixture: MockFixture, calls: RecordedCall[]) {
@@ -167,6 +186,7 @@ function makeMockTx(fixture: MockFixture, calls: RecordedCall[]) {
     },
     task: {
       update: (args: any) => { calls.push({ op: 'task.update', args }); return Promise.resolve({}); },
+      count: (args: any) => { calls.push({ op: 'task.count', args }); return Promise.resolve(fixture.unsettledCount ?? 0); },
       // COMPLETE-THEN-FAIL O4: the status-predicated writes. `applied` records which one the row lock admits, so a
       // pin can assert the OUTCOME (FAILED vs NULL) and not just the statement text.
       updateMany: (args: any) => {
@@ -193,6 +213,7 @@ function makeMockTx(fixture: MockFixture, calls: RecordedCall[]) {
     // comment carries {{HARNESS_REPORT_MD_ID}}; the persist now rewrites it alongside the
     // pipeline-index.json substitution. One fixture comment with the token exercises the path.
     comment: {
+      create: (args: any) => { calls.push({ op: 'comment.create', args }); return Promise.resolve({}); },
       findMany: (args: any) => {
         calls.push({ op: 'comment.findMany', args });
         return Promise.resolve([{ id: 'cmt1', text: '📄 Final deliverable: fetch(id: "artifact-{{HARNESS_REPORT_MD_ID}}")' }]);
@@ -226,10 +247,24 @@ function makeMockTx(fixture: MockFixture, calls: RecordedCall[]) {
         return fixture.heldThrow?.on === 'refusal' ? Promise.reject(fixture.heldThrow.err) : Promise.resolve({ count: args.data.length });
       },
     },
-    $executeRaw: (...args: any[]) => { calls.push({ op: '$executeRaw', args: String(args[0]?.raw ?? args[0]).slice(0, 60) }); return Promise.resolve(1); },
+    $executeRaw: (...args: any[]) => {
+      // `sql` + `values` (SYN-1, 2026-11-29) are extra fields; `args` keeps its old 60-char shape for the existing pins.
+      const sql = Array.isArray(args[0]) ? (args[0] as string[]).join('?') : String(args[0]?.raw ?? args[0]);
+      calls.push({ op: '$executeRaw', args: String(args[0]?.raw ?? args[0]).slice(0, 60), sql, values: args.slice(1) } as RecordedCall);
+      return Promise.resolve(1);
+    },
     // rollUpAndDeleteExecutions' DELETE … RETURNING (BC-#2). args[1] = the executionIds bound into ANY(${…}).
     // Returns the "deleted rows" the rollup increments from (fixture.rollupRows).
-    $queryRaw: (...args: any[]) => { calls.push({ op: '$queryRaw', args }); return Promise.resolve(fixture.rollupRows ?? []); },
+    $queryRaw: (...args: any[]) => {
+      const kind = sqlKind(args);
+      calls.push({ op: '$queryRaw', args, kind } as RecordedCall);
+      if (kind === 'ownership') return Promise.resolve(fixture.harnessOwned ? (args[1] as string[]).map((id) => ({ id })) : []);
+      if (kind === 'cone') return Promise.resolve(fixture.coneRows ?? []);
+      if (kind === 'failedChildren') return Promise.resolve(fixture.failedChildren ?? []);
+      if (kind === 'dispatch') return Promise.resolve((fixture.dispatchedTaskIds ?? []).map((taskId) => ({ taskId })));
+      if (kind === 'teardown') return Promise.resolve(fixture.teardownRows ?? []);
+      return Promise.resolve(fixture.rollupRows ?? []);
+    },
   };
   return tx;
 }
@@ -281,6 +316,7 @@ function successInput(overrides: Partial<TerminalSuccessInput> = {}): TerminalSu
     truncationStalled: false,
     harnessNoOutput: false,
     synthesizeDeadEnd: false,
+    resolvedSynthesize: false,
     prune: false,
     fireReactors: false,
     logger: { info: () => {}, warn: () => {}, error: () => {} },
@@ -775,12 +811,80 @@ await test('CTF Q1(a): a COMPLETED program leg with a stale duplicateHalt ⇒ no
   let coneTouched = false;
   // Build review PH-F9: the control carries a stage id, so the cone WALK is asserted too — the gate must not have
   // disabled the walk where the halt applies. markForwardConeBlocked's recursive CTE is a tx.$queryRaw.
-  const tx2 = makeMockTx({ taskRow: { type: 'PIPELINE', status: 'IN_PROGRESS', metadata: { duplicateHalt: { at: 'x' } }, stageId: 'cmstageP0000000000000001', stage: { name: 'Program: X' } } }, calls2);
+  // Bug Class 87: the leg is a program leg because it is harness-owned (the fixture's ownership answer), not because of
+  // its stage name — so the cone assertion below keys on the CONE read, not on any $queryRaw (the ownership read is one).
+  const tx2 = makeMockTx({ harnessOwned: true, taskRow: { type: 'PIPELINE', status: 'IN_PROGRESS', metadata: { duplicateHalt: { at: 'x' } }, stageId: 'cmstageP0000000000000001', stage: { name: 'Program: X' } } }, calls2);
   await runTerminalSuccessTx(tx2, successInput({ task: { id: 'cmtask000000000000000001', type: 'PIPELINE', metadata: {}, povId: 'p', title: 'Leg' } }));
   coneTouched = calls2.filter(c => c.op === 'task.update').pop()!.args.data.executionStatus === 'FAILED';
   assert(coneTouched, 'control: an IN_PROGRESS duplicate-halted leg is still marked FAILED');
-  assert(calls2.some(c => c.op === '$queryRaw'), 'control: the forward-cone walk ran (markForwardConeBlocked)');
-  assert(!calls.some(c => c.op === '$queryRaw'), 'the COMPLETED leg ran no cone walk');
+  assert(calls2.some(c => c.op === '$queryRaw' && (c as any).kind === 'cone'), 'control: the forward-cone walk ran (markForwardConeBlocked)');
+  assert(!calls.some(c => c.op === '$queryRaw'), 'the COMPLETED leg ran no cone walk (and no ownership read: lazy)');
+  // BC87 control: the same IN_PROGRESS halt on a task that is NOT harness-owned (a root in a "Program: X" stage) is not a
+  // program leg, so F17 does not fire — the same as the roots that sit in correctly named stages — and no cone is walked.
+  // The stage name no longer makes it a leg (RULING-pipeline-harness.md 1a).
+  const calls3: RecordedCall[] = [];
+  await runTerminalSuccessTx(makeMockTx({ harnessOwned: false, taskRow: { type: 'PIPELINE', status: 'IN_PROGRESS', metadata: { duplicateHalt: { at: 'x' } }, stageId: 'cmstageP0000000000000001', stage: { name: 'Program: X' } } }, calls3),
+    successInput({ task: { id: 'cmtask000000000000000001', type: 'PIPELINE', metadata: {}, povId: 'p', title: 'Root' } }));
+  assert(calls3.some(c => (c as any).kind === 'ownership'), 'BC87: the ownership read decided');
+  assert(!calls3.some(c => (c as any).kind === 'cone'), 'BC87: an unowned task in a "Program: " stage walks no cone');
+  assertEq(calls3.filter(c => c.op === 'task.update').pop()!.args.data.executionStatus, 'SUCCESS', 'BC87: F17 is a program-LEG branch; a root is not FAILED by it');
+});
+
+// ── SYN-1 FAILED_CHILD_UNCLOSED (2026-11-29) — statement order + the null-merge condition (S15, mock half) ─────────
+const FCU_ROW = { type: 'PIPELINE', status: 'IN_PROGRESS', metadata: { pipelineStageId: 'cmstageC0000000000000001', keepMe: 'preserved' },
+  stageId: 'cmstageP0000000000000001', title: 'Leg', stage: { name: 'Leg home' } };
+const FCU_FAILED = [{ id: 'cmchildF0000000000000001', title: 'Author', casualty: false, failedDependencyTaskId: null, dependencyStatus: null, dependencyExecutionStatus: null }];
+const fcuInput = (o: Partial<TerminalSuccessInput> = {}) => successInput({
+  task: { id: 'cmtask000000000000000001', type: 'PIPELINE', metadata: {}, povId: 'p', title: 'Leg' }, resolvedSynthesize: true, ...o });
+
+await test('SYN-1 write order: task.update (NO metadata) → cone walk → teardown read → ONE || merge → comment rendered from the fact', async () => {
+  const calls: RecordedCall[] = [];
+  await runTerminalSuccessTx(makeMockTx({ harnessOwned: true, taskRow: FCU_ROW, failedChildren: FCU_FAILED,
+    coneRows: [{ id: 'cmnodeC00000000000000001', title: 'Node C' }], teardownRows: [] }, calls), fcuInput());
+  const seq = calls.map((c) => (c.op === '$queryRaw' ? `$queryRaw:${(c as any).kind}` : c.op));
+  const after = seq.slice(seq.indexOf('agentArtifact.findMany')); // from the post-artifact region (the cone's per-row read is also a findUnique)
+  // The decision reads, in order: ownership (lazy), FAILED children, dispatch fact, the shared unsettled count LAST.
+  const iO = after.indexOf('$queryRaw:ownership'), iF = after.indexOf('$queryRaw:failedChildren'),
+    iD = after.indexOf('$queryRaw:dispatch'), iC = after.indexOf('task.count'), iU = after.indexOf('task.update');
+  assert(iO > 0 && iO < iF && iF < iD && iD < iC && iC < iU, `decision-read order wrong: ${after.join(' > ')}`);
+  const tail = after.slice(iU);
+  const iCone = tail.indexOf('$queryRaw:cone'), iTd = tail.indexOf('$queryRaw:teardown'), iMerge = tail.indexOf('$executeRaw'),
+    iCmt = tail.lastIndexOf('comment.create');
+  assert(iCone > 0 && iCone < iTd && iTd < iMerge && iMerge < iCmt, `write order wrong: ${tail.join(' > ')}`);
+  const tu = calls.find((c) => c.op === 'task.update')!;
+  assertEq(tu.args.data.executionStatus, 'FAILED', 'leg executionStatus FAILED');
+  assert(!('status' in tu.args.data), 'leg status untouched (stays IN_PROGRESS, like R4/HNO/bail)');
+  assert(!('metadata' in tu.args.data), 'S15: legFailureMetaMerge stays NULL — the {...legMeta} spread must not also write metadata (BC19)');
+  const merge = calls.filter((c) => c.op === '$executeRaw') as any[];
+  assertEq(merge.length, 1, 'exactly ONE || merge on this branch');
+  assert(merge[0].sql.includes("jsonb_build_object('failedChildUnclosed'"), 'the merge writes the failedChildUnclosed key');
+  const fact = JSON.parse(merge[0].values[0]);
+  assertEq(fact.coneTaskIds, ['cmnodeC00000000000000001'], 'coneTaskIds come from the walk\'s return');
+  assertEq(fact.failedChildTaskIds, ['cmchildF0000000000000001'], 'ids only');
+  assert(!JSON.stringify(fact).includes('Author'), 'no title in the stored fact (X2)');
+  const cmt = calls.filter((c) => c.op === 'comment.create').pop()!;
+  assert(cmt.args.data.text.startsWith('⛔ **SYNTHESIZE ended unclosed with a FAILED child**'), 'state-named heading (fold #1)');
+  assert(cmt.args.data.text.includes('1 same-stage dependent(s) blocked') && cmt.args.data.text.includes('Author'), 'comment rendered from the fact + in-tx titles');
+});
+
+await test('SYN-1 declines with no FAILED child: one decision read (failedChildren), no dispatch/count, no writes beyond SUCCESS', async () => {
+  const calls: RecordedCall[] = [];
+  await runTerminalSuccessTx(makeMockTx({ harnessOwned: true, taskRow: FCU_ROW, failedChildren: [] }, calls), fcuInput());
+  assert(!calls.some((c) => (c as any).kind === 'dispatch') && !calls.some((c) => c.op === 'task.count'), 'no further reads after an empty FAILED list');
+  assertEq(calls.filter((c) => c.op === 'task.update').pop()!.args.data.executionStatus, 'SUCCESS', 'SUCCESS unchanged');
+});
+
+await test('SYN-1 zero new statements when an in-memory conjunct fails (gate stamped / not SYNTHESIZE / COMPLETED / unlinked)', async () => {
+  for (const [label, row, inp] of [
+    ['gate stamped', { ...FCU_ROW, metadata: { ...FCU_ROW.metadata, qualityGate: { outcome: 'needs-revision' } } }, fcuInput()],
+    ['not SYNTHESIZE', FCU_ROW, fcuInput({ resolvedSynthesize: false })],
+    ['COMPLETED', { ...FCU_ROW, status: 'COMPLETED' }, fcuInput()],
+    ['no child stage link', { ...FCU_ROW, metadata: { keepMe: 'preserved' } }, fcuInput()],
+  ] as const) {
+    const calls: RecordedCall[] = [];
+    await runTerminalSuccessTx(makeMockTx({ harnessOwned: true, taskRow: row as any, failedChildren: FCU_FAILED }, calls), inp);
+    assert(!calls.some((c) => c.op === '$queryRaw'), `${label}: issued a raw read (ownership or FAILED-children) on a declined in-memory conjunct`);
+  }
 });
 
 await test('CTF Q1(b): the can-never-run CAS carries the COMPLETED guard UNCONDITIONALLY', () => {

@@ -1,0 +1,7 @@
+{
+  "//": "test:canary-check-compiles — type-checks the operator script scripts/canary-check.ts under the config ts-node uses for scripts/ (no --transpile-only). report:canary runs --transpile-only, and test:canary-req-sources reaches only the logic module, so a type error in the script itself surfaced only when ts-node type-checked it on production (TS2345 at :654, 2026-11-29; register CANARY-SCRIPT-NOT-TYPECHECKED).",
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true, "incremental": false },
+  "include": [],
+  "files": ["./canary-check.ts"]
+}

@@ -134,40 +134,29 @@ test('the clause ships NO worked values — a shape example must not seed a valu
     'the placeholder illustration is gone; without it "one fenced block per command" is under-specified');
 });
 
-test('network (f2): a VALUE-PRODUCING package validates by printed literal, never by restated conclusion', () => {
-  // X29 (2026-09-28, Program Run 4 FABRIC). A package that changes no device has nothing to validate
-  // except its derived value, so it restated the design's derivation — which clause (f) forbids.
-  // Measured: 5 of 8 value-producing network packages did so, 4 were refused; 0 config-change packages
-  // ever were. The two that wrote re-runnable commands + the literal text they print were both
-  // approved. (f2) names that shape. Pinned per PROPERTY, and scoped to the network body: this is the
-  // only domain whose legs publish a derived value without changing anything (R4 derive/consume split).
+test('network (f2): a package that changes no device points to the value lane; the observed/applied carve-out survives', () => {
+  // X29 (2026-09-28, Program Run 4 FABRIC) wrote a ~2.6K paragraph for VALUE-PRODUCING network packages (validate by printed
+  // literal, never by restated conclusion). The value lane (network-derivation, 2026-10-02) took that work: 1 use in 33 np legs
+  // since, none after 2026-10-04 (obligation audit A7). Owner 2026-11-28 decision 12: CUT (f2) to a one-sentence pointer to the
+  // value lane (network-provisioning 1.28.0, Track C). Pinned per PROPERTY, and scoped to the network body.
   const start = SEED.indexOf('const PIPELINE_PROVISIONING_PROTOCOL = `');
   const end = SEED.indexOf('\nconst ', start + 10);
   const body = SEED.slice(start, end);
-  assert(body.includes('(f2) **A VALUE-PRODUCING package — one that changes no device'),
-    'the (f2) scope condition is gone — without a condition the agent can evaluate from its own design, ' +
-    'the rule either reaches config-change packages or reaches nothing');
-  assert(body.includes('The expected output is what the command PRINTS, never a sentence saying what it proves'),
-    'the printed-literal rule is gone — Run 4 put "/27 is the tightest valid cover" inside an expected-output block');
-  assert(body.includes('a step that is a description of arithmetic rather than a command is not a validation step'),
-    'the pseudo-command exclusion is gone — "Step 1 — Containment: enumerate the span" is not re-runnable');
-  assert(body.includes('plus these commands and the text they print ARE the computation shown'),
-    'the show-the-computation reconciliation is gone — the requirements template demands the deliverable "show the computation", ' +
-    'and Run 4\'s Author brief demanded both full arithmetic and no narrative; without this sentence the two layers contradict');
-  assert(body.includes('Any package that changes a device: (b) applies unchanged'),
-    'the config-change exit is gone — (f2) must leave ordinary config-change packages exactly as they were');
+  assert(body.includes('(f2) **A package that changes no device belongs to the value lane**'),
+    'the (f2) pointer is gone — a standalone network leg that changes no device has no rule left');
+  assert(body.includes("network-derivation protocol's work"),
+    'the (f2) pointer no longer names the value lane it points to');
+  assert(!body.includes('A VALUE-PRODUCING package'),
+    'the cut (f2) paragraph is back — the value lane owns value-producing work since 2026-10-02');
   assert(body.includes('is a claim, not a conclusion, and belongs in the package'),
     'the observed/applied carve-out is gone — without it a contract "must report" obligation collides with (f) ' +
     '(2026-09-26: a marker interpretation was blocked together with the restated derivation it sat beside)');
-  assert(body.includes('is the shape (f2) REQUIRES — accept it'),
-    'the reviewer half is gone — a permission addressed only to the Author is read by the Reviewer as nothing');
-  // WARNINGS-INVISIBLE batch 2 (network 1.21.0): the sentence now also forbids LABELLING an observed/applied report as a
-  // restated conclusion ("never label or block it as one") — same property, widened to the new warning.
+  // WARNINGS-INVISIBLE batch 2 (network 1.21.0): the Reviewer half of the carve-out.
   assert(body.includes('never label or block it as one'),
     'the reviewer is no longer told an observed/applied report is not a conclusion (neither a block nor a restated-conclusion label)');
   // (f) itself must survive — (f2) sharpens it, never replaces it.
   assert(body.includes('Do NOT restate, summarize, or carry forward the design\'s containment CONCLUSION'),
-    'clause (f) is gone — (f2) is a clarification of (f) and is meaningless without it');
+    'clause (f) is gone — the (f2) pointer leans on (f) and is meaningless without it');
   for (const other of ['PIPELINE_KUBERNETES_GITOPS_PROTOCOL', 'PIPELINE_TERRAFORM_IAC_PROTOCOL', 'PIPELINE_OBSERVABILITY_CONFIG_PROTOCOL']) {
     const s = SEED.indexOf(`const ${other} = \``);
     const e = SEED.indexOf('\nconst ', s + 10);
@@ -250,18 +239,11 @@ test('mode 7: every protocol the shape clause defers to DEFINES its shape or SAY
 const { ROLE_GUIDANCE_LIBRARY } = require('../lib/services/agentTemplateBuilder/pAIchartUniversalTemplate') as { ROLE_GUIDANCE_LIBRARY: Record<string, string> };
 const norm = (s: string) => s.replace(/\\`/g, '`').replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
 const ROLE_TEXT = Object.values(ROLE_GUIDANCE_LIBRARY).map(norm).join('\n');
-const KNOWN_STALE_ROLE_QUOTES: Record<string, Record<string, string>> = {
-  PIPELINE_KUBERNETES_GITOPS_PROTOCOL: {
-    "specify the COMPARISON to perform instead of the output to expect, per your active protocol's comparison shape":
-      'A1 (Steve, 2026-10-04): k8s 1.14.0 left byte-identical through pattern (h) batch 3, which made this config_change_author ' +
-      'grant conditional; the conclusion k8s draws (no shape here, the literal stands) still holds. FILED in OPEN-REGISTER ' +
-      '"DECIDED Group A". RE-FILED 2026-10-18 (held-k8s SYNTHESIS v3 R8): k8s 1.17.0 (step 2) and 1.18.0 (step 3) are L-K-lab-gated, ' +
-      'and fixing an Author sentence inside them confounds those labs. RE-HOMED 2026-10-19 (K8S-CLOSEOUT): a protocol text change is ' +
-      'Protocol 16 work, so it rides the NEXT lab-gated kubernetes-gitops text batch with the L-K2 carry-forwards (cause-witness wording, ' +
-      'Architect spec quote) — fix there, then DELETE this entry.',
-  },
-};
+// Emptied 2026-11-29 (Track C text, kubernetes-gitops 1.20.0, audit F-B3-2): k8s no longer quotes the retired
+// config_change_author grant — it states that the role defers to the protocol. Kept as the named, counted mechanism.
+const KNOWN_STALE_ROLE_QUOTES: Record<string, Record<string, string>> = {};
 
+const ROLE_QUOTE_RE = /guidance[^"\n]{0,200}"([^"\n]{30,})"/g;
 test('a role sentence a protocol QUOTES still exists in the role (or is a named, counted exception)', () => {
   let quotes = 0, suppressed = 0;
   const stale: string[] = [], unused: string[] = [];
@@ -269,7 +251,7 @@ test('a role sentence a protocol QUOTES still exists in the role (or is a named,
     if (!/PROTOCOL$/.test(name)) continue;
     const allowed = KNOWN_STALE_ROLE_QUOTES[name] ?? {};
     const seen = new Set<string>();
-    for (const m of body.matchAll(/guidance[^"\n]{0,200}"([^"\n]{30,})"/g)) {
+    for (const m of body.matchAll(ROLE_QUOTE_RE)) {
       const q = norm(m[1]);
       quotes++;
       seen.add(q);
@@ -283,7 +265,10 @@ test('a role sentence a protocol QUOTES still exists in the role (or is a named,
     }
   }
   console.log(`   (${quotes} quoted role sentence(s); ${suppressed} named stale-quote exception(s) — see KNOWN_STALE_ROLE_QUOTES)`);
-  assert(quotes > 0, 'no quoted role sentence found at all — the extraction regex is blind (k8s quotes its role at HEAD)');
+  // Non-vacuity: since kubernetes-gitops 1.20.0 (2026-11-29, F-B3-2) NO protocol quotes its role (state a property, never quote a
+  // role), so the corpus count is legitimately 0. Prove instead that the extractor still SEES a quote, on a planted fixture.
+  const planted = 'That guidance permits you to "specify the COMPARISON to perform instead of the output to expect" here.';
+  assert([...planted.matchAll(ROLE_QUOTE_RE)].length === 1, 'the extraction regex no longer sees a planted role quote — it is blind');
   assert(stale.length === 0, `protocol quotes a role sentence the role no longer contains:\n   ${stale.join('\n   ')}`);
   assert(unused.length === 0, `stale exception(s):\n   ${unused.join('\n   ')}`);
 });

@@ -125,6 +125,7 @@ FROM tasks t, LATERAL (VALUES
   ('R4 truncationStall', t.metadata ? 'truncationStall'),
   ('HARNESS_NO_OUTPUT harnessNoOutput', t.metadata ? 'harnessNoOutput'),
   ('REACTOR_BUDGET_EXHAUSTED', t.metadata ? 'reactorBudgetExhausted'),
+  ('SYN-1 failedChildUnclosed', t.metadata ? 'failedChildUnclosed'),
   ('programReleasable=true', t.metadata->>'programReleasable' = 'true'),
   ('programReleasable=false', t.metadata->>'programReleasable' = 'false'),
   ('qualityGate.verdictMismatch', t.metadata->'qualityGate'->>'verdictMismatch' = 'true'),
@@ -1189,6 +1190,34 @@ SELECT '⚪ K13 suppliedMatched (all time): matched / mismatched / excluded-expo
   count(*) FILTER (WHERE NOT exposed AND s->>'suppliedMatched' = 'false')::text || ' / ' ||
   count(*) FILTER (WHERE exposed AND created_at >= coalesce((SELECT f FROM floor), 'infinity'))::text AS value
 FROM x;
+
+\echo
+\echo ============ SYN-1 FAILED_CHILD_UNCLOSED — the 9th non-terminal-family member (2026-11-29; cline_docs/reviews/syn1-platform-arm-2026-11-29/) ============
+-- A program LEG (harness-owned — Bug Class 87, never the stage name) at rest IN_PROGRESS / executionStatus SUCCESS over a
+-- SETTLED child stage that holds a FAILED child: the program cannot settle it (Guard 4 never passes) and nothing re-enters it.
+-- 🔴 (a) no gate stamp and no failedChildUnclosed: 0 by construction once the arm is live (the full-conjunct replay is
+--    population-query.sql in the review dir; this line drops the mode/dispatch conjuncts, so a non-zero is READ, not trusted).
+-- 🔴 (b) the STALE-GATE shape (fold #15, EF F10): a gate is present but not escalated — the arm declines by design, so this
+--    line is how the uncovered shape surfaces. Its trigger: the first live instance ⇒ a design question, not a bug fix.
+-- ⚪ the arm's input population (legs IN_PROGRESS with a FAILED child in their child stage) and the arm's own fires.
+WITH legs AS (
+  SELECT t.id, t.status, t."executionStatus" es, t.metadata m, t.metadata->>'pipelineStageId' cs FROM tasks t
+  WHERE t.type = 'PIPELINE' AND jsonb_typeof(t.metadata->'pipelineStageId') = 'string'
+    AND EXISTS (SELECT 1 FROM tasks p WHERE p.type = 'PIPELINE' AND p.id <> t.id AND p.metadata->>'pipelineStageId' = t.stage_id)),
+f AS (SELECT l.*,
+    EXISTS (SELECT 1 FROM tasks c WHERE c.stage_id = l.cs AND c.status <> 'COMPLETED' AND c."executionStatus" = 'FAILED') has_failed,
+    NOT EXISTS (SELECT 1 FROM tasks c WHERE c.stage_id = l.cs AND ((c.status <> 'COMPLETED' AND c."executionStatus" IS DISTINCT FROM 'FAILED')
+      OR EXISTS (SELECT 1 FROM agent_executions x WHERE x."taskId" = c.id AND x.status IN ('PENDING', 'RUNNING')))) settled
+  FROM legs l)
+SELECT '⚪ control: program legs IN_PROGRESS with a FAILED child in their child stage (the arm''s input)' AS line,
+  count(*) FILTER (WHERE status <> 'COMPLETED' AND has_failed)::text AS value FROM f
+UNION ALL SELECT '⚪ control: failedChildUnclosed fires (lifetime)', count(*) FILTER (WHERE m ? 'failedChildUnclosed')::text FROM f
+UNION ALL SELECT '🔴 (a) program leg IN_PROGRESS + SUCCESS, settled child stage with a FAILED child, no gate, no failedChildUnclosed',
+  count(*) FILTER (WHERE status <> 'COMPLETED' AND es = 'SUCCESS' AND has_failed AND settled
+    AND m->'qualityGate'->>'outcome' IS NULL AND NOT (m ? 'failedChildUnclosed'))::text FROM f
+UNION ALL SELECT '🔴 (b) STALE-GATE shape (arm declines by design): same, but a non-escalated gate is present — first instance ⇒ design question',
+  count(*) FILTER (WHERE status <> 'COMPLETED' AND es = 'SUCCESS' AND has_failed AND settled
+    AND m->'qualityGate'->>'outcome' IS NOT NULL AND m->'qualityGate'->>'outcome' <> 'escalated')::text FROM f;
 SQL
 )
 ssh "$PROD" "cd /var/www/paichart-app/current && source .env.production && psql \"\$DATABASE_URL\" -X -q -v ON_ERROR_STOP=1" <<<"$SQL"

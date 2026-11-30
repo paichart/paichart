@@ -14,9 +14,9 @@
  * vacuous pass is the failure mode this guards against). Each member must carry every family sentence below.
  * Reads RENDERED text (PROTOCOLS), so interpolated constants count.
  *
- * COUNTED EXCEPTION — shrinks, never grows: terraform-iac + kubernetes-gitops lack the JSON-array sentence until the final
- * text release (CLOSE-OUT-PLAN Track C, Protocol 16). A listed protocol that GAINS the sentence fails until the exception
- * is deleted. Record: cline_docs/reviews/protocol-obligation-audit-2026-11-28/AUDIT.md (F-N1).
+ * COUNTED EXCEPTION — shrinks, never grows. The first one (terraform-iac + kubernetes-gitops lacked the JSON-array sentence)
+ * was removed by the Track C text (2026-11-29, record cline_docs/reviews/track-c-text-2026-11-29/DRAFT.md). A listed protocol that
+ * GAINS a sentence fails until its exception is deleted. Record: cline_docs/reviews/protocol-obligation-audit-2026-11-28/AUDIT.md (F-N1).
  */
 const seed = require('./seed-protocol-prompts') as { PROTOCOLS: Array<{ name: string; promptText: string; status?: string }> };
 
@@ -31,10 +31,9 @@ const FAMILY: Array<[string, string]> = [
   ['the absent case', 'Omit the block if your package applies no chained value'],
 ];
 
-const KNOWN_MISSING: Record<string, string[]> = {
-  'terraform-iac-protocol': ['array'],
-  'kubernetes-gitops-protocol': ['array'],
-};
+// Emptied 2026-11-29 (Track C text, terraform-iac 1.18.0 + kubernetes-gitops 1.20.0 gained the JSON-array sentence). Kept as the
+// mechanism: a future exception is added here, named and counted, and removed by its fix.
+const KNOWN_MISSING: Record<string, string[]> = {};
 
 let failed = 0;
 const fail = (m: string) => { console.log(`❌ ${m}`); failed++; };

@@ -846,12 +846,14 @@ components/workflows/index.ts
 data/geographical-default.json
 dev-server.js
 docker-compose.self-host.yml
+docs/CHANGELOG.md
 docs/CONNECTING-YOUR-SERVICES.md
 docs/FIRST-RUN.md
 docs/GATES.md
 docs/GLOSSARY.md
 docs/HOW-IT-WORKS.md
 docs/INSTALL.md
+docs/KNOWN-LIMITATIONS.md
 docs/KUBERNETES-SERVICE.md
 docs/NETWORK-SERVICE.md
 docs/OAUTH-SETUP.md
@@ -1314,6 +1316,7 @@ lib/services/execution-selection.ts
 lib/services/execution-system-prompt.ts
 lib/services/execution-terminal-persist.ts
 lib/services/executionOwnership.ts
+lib/services/failed-child-unclosed.ts
 lib/services/file-source-compare-run.ts
 lib/services/geographicalService.ts
 lib/services/harness-dispatch-fact.ts
@@ -1598,6 +1601,7 @@ scripts/fixtures/apply-block-placeholder/neg-tf-prose-cmuuygth6.json
 scripts/fixtures/apply-block-placeholder/pos-tf-desired-cmrmjpdt1.json
 scripts/fixtures/apply-block-placeholder/pos-tf-rollback-cmrmnhxhm.json
 scripts/fixtures/authoritative-read-stub.ts
+scripts/fixtures/canary-track-c-stage2.json
 scripts/fixtures/canary/arch-text-2.json
 scripts/fixtures/canary/cst-tf-facts.json
 scripts/fixtures/canary/k8s-drift-record.json
@@ -1923,6 +1927,7 @@ scripts/test-execution-selection-coverage.ts
 scripts/test-execution-timeout-unit.ts
 scripts/test-express-setup.ts
 scripts/test-f16-frozen-cone-behavioral.ts
+scripts/test-failed-child-unclosed.ts
 scripts/test-failed-persist-cas.ts
 scripts/test-fallback-invariants.ts
 scripts/test-field-leakage-fix.ts
@@ -1969,6 +1974,7 @@ scripts/test-injection-patterns.ts
 scripts/test-jwt-key-age.ts
 scripts/test-keep-best-selection.ts
 scripts/test-lean-card-facts.ts
+scripts/test-leg-detection.ts
 scripts/test-leg-replay-lab.ts
 scripts/test-live-evidence.ts
 scripts/test-llm-call-options.ts
@@ -2129,6 +2135,7 @@ scripts/test-workflow-error-aggregation.ts
 scripts/test-workflow-schema-alignment.ts
 scripts/test-wrap-with-schema-coverage.ts
 scripts/time-bomb-scan.sh
+scripts/tsconfig.canary-check.json
 scripts/tsconfig.json
 scripts/validate-api-schemas.ts
 scripts/validate-id-format.ts

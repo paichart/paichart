@@ -736,7 +736,8 @@ test('OBS-QUOTE #2 (C2): the Prometheus row is VALUES not layout, and a reflow i
 
 test('OBS-QUOTE #3 (C2b): no "verbatim from get_prometheus_config" label survives; the Architect example reads "values from" [q3]', () => {
   assert(!/verbatim from \\?`get_prometheus_config/.test(OBS), 'a "verbatim from `get_prometheus_config`" label survives — it contradicts the Prometheus row');
-  assert(OBS_ARCHITECT.includes('(e.g. "values from `get_prometheus_config`")'), 'the Architect example label is not "values from"');
+  // 1.13.0 (F4-1): the label names the observable, not the rig tool.
+  assert(OBS_ARCHITECT.includes('(e.g. "values from the running-config read")'), 'the Architect example label is not "values from"');
 });
 
 test('OBS-QUOTE #4 (measure coupling): the excerpt form C1 prescribes reads benign to quoteFidelity; an unmarked verbatim cut escalates [q4]', () => {

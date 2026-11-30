@@ -87,7 +87,7 @@ export async function countScheduledChildren(client: SettledClient, stageId: str
  * stage is some PIPELINE task's `metadata.pipelineStageId`, the same link retrigger Guard 3 walks. This
  * covers a pipeline's children AND a program's legs (a leg is a child of the program root's stage), and
  * excludes a standalone or root harness. Used by reaped-task-persist.ts, where the reason it matters is
- * written out.
+ * written out, and (via isProgramLeg below) by every program-leg detection site.
  */
 type OwnershipClient = Pick<PrismaClient | Prisma.TransactionClient, '$queryRaw'>;
 
@@ -101,4 +101,72 @@ export async function harnessOwnedTaskIds(client: OwnershipClient, taskIds: stri
                     WHERE p.type = 'PIPELINE' AND p.id <> c.id
                       AND p.metadata->>'pipelineStageId' = c.stage_id)`;
   return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * Bug Class 87 (2026-11-29, SYN-1 fold #17): THE definition of a "program LEG" — a PIPELINE task that is
+ * harness-owned (its stage is another PIPELINE task's `metadata.pipelineStageId`, the link retrigger Guard 3
+ * walks and `harnessOwnedTaskIds` encodes). Ownership is the property that makes a hang possible: someone is
+ * waiting on its Guard 4.
+ *
+ * NOT the stage name. Until 2026-11-29 three sites read `stage.name.startsWith('Program: ')`, which is true of
+ * a program ROOT that a person put in a "Program: …" stage (27 of 848 prod PIPELINE tasks, 0 false negatives;
+ * cline_docs/reviews/syn1-platform-arm-2026-11-29/RULING-pipeline-harness.md §1). On a root that test let F20
+ * COMPLETE an escalated root and the budget/reap paths cone-mark one. NOT the protocol stamp either (105
+ * harness-owned legs carry none). `scripts/test-leg-detection.ts` pins that no leg detection reads the name.
+ *
+ * Pure half — for a caller that already holds the ownership set (reaped-task-persist reads it in batch).
+ */
+export function isProgramLegRow(type: string | null | undefined, harnessOwned: boolean): boolean {
+  return type === 'PIPELINE' && harnessOwned;
+}
+
+/** Single-task in-tx form. The SAME SQL as `harnessOwnedTaskIds` (it calls it), so the two cannot drift. */
+export async function isHarnessOwnedTask(client: OwnershipClient, taskId: string): Promise<boolean> {
+  return (await harnessOwnedTaskIds(client, [taskId])).has(taskId);
+}
+
+/** Async form: one ownership read, and only for a PIPELINE task (a non-PIPELINE task issues no statement). */
+export async function isProgramLeg(client: OwnershipClient, task: { id: string; type: string | null | undefined }): Promise<boolean> {
+  if (task.type !== 'PIPELINE') return false;
+  return isProgramLegRow(task.type, await isHarnessOwnedTask(client, task.id));
+}
+
+/** One FAILED, not-COMPLETED child of a stage, as `listFailedChildren` reads it (SYN-1). */
+export interface FailedChildRow {
+  id: string;
+  /** For the platform COMMENT only (user-controlled text — never stored in the fact). */
+  title: string;
+  /**
+   * The child carries `metadata.blockedByUpstreamFailure` (a frozen-cone casualty). ⚠️ That key is a PLATFORM_RUN_KEYS
+   * member, so it is MCP-writable: an agent could write it. Only the COMMENT's grouping (root vs casualty) rests on it —
+   * never whether the arm fires, which reads the FAILED column alone.
+   */
+  casualty: boolean;
+  /** `blockedByUpstreamFailure.failedDependencyTaskId`, and that task's CURRENT state (same statement, a join). */
+  failedDependencyTaskId: string | null;
+  dependencyStatus: string | null;
+  dependencyExecutionStatus: string | null;
+}
+
+/**
+ * SYN-1 (2026-11-29): the FAILED, not-COMPLETED children of `stageId` — arm 1's FAILED half, the column base SYNTHESIZE
+ * Step 1 reads ("any child FAILED ⇒ do not synthesize"). `$queryRaw` so it selects the casualty boolean and the named
+ * dependency's state instead of hauling each child's whole metadata (contracts, snapshots). `ORDER BY id` keeps the
+ * fact's arrays and the comment's "first 5" stable. Settledness is NOT re-derived here: callers read
+ * `countUnsettledChildren` (the one definition), LAST, as the check closest to commit.
+ */
+export async function listFailedChildren(client: OwnershipClient, stageId: string): Promise<FailedChildRow[]> {
+  return client.$queryRaw<FailedChildRow[]>`
+    SELECT c.id, c.title,
+           (c.metadata -> 'blockedByUpstreamFailure') IS NOT NULL AS casualty,
+           c.metadata -> 'blockedByUpstreamFailure' ->> 'failedDependencyTaskId' AS "failedDependencyTaskId",
+           d.status::text AS "dependencyStatus",
+           d."executionStatus"::text AS "dependencyExecutionStatus"
+      FROM tasks c
+      LEFT JOIN tasks d ON d.id = c.metadata -> 'blockedByUpstreamFailure' ->> 'failedDependencyTaskId'
+     WHERE c.stage_id = ${stageId}
+       AND c.status <> 'COMPLETED'
+       AND c."executionStatus" = 'FAILED'
+     ORDER BY c.id`;
 }

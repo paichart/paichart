@@ -178,6 +178,7 @@ A program never hangs silently and never applies anything.
 | Situation | What the program does | Evidence |
 |---|---|---|
 | A leg can never run (it has lost its contract) | that leg and everything after it are marked failed, with the cause; healthy legs are kept; the program stops and names the leg; not releasable | VT-02 |
+| A leg's last open step fails (for example a provider error on its reviewer) | that leg is ended as failed with the failed step named, the steps that depend on it are marked, and the program reports not releasable instead of waiting | live control 2026-11-29 |
 | A leg's reviewer returns `needs-revision` | not releasable, whatever the score. Fixing the cause does not make this program releasable (§9) | VT-04 |
 | A leg's result goes missing | the coverage check blocks release: a count that looks complete cannot hide a missing result | VT-05 |
 | Hostile content in what a leg read (an injected instruction, a secret) | the design step refuses or stops, and release is blocked; the content is not obeyed and not leaked | VT-07 |

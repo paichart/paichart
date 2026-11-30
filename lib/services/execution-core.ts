@@ -635,9 +635,11 @@ export async function runExecutionCore(input: ExecutionCoreInput, observers: Exe
     // are excluded: an ORCHESTRATE truncation is harmless (children still running retrigger normally),
     // and a CREATE truncation either throws at the content guard or self-heals — marking either FAILED
     // would kill a healthy pipeline.
+    // SYN-1 fold #9 (2026-11-29): ONE hoisted expression for "this run resolved SYNTHESIZE" — truncationStalled,
+    // synthesizeDeadEnd and the failed-child-unclosed gate are all built from it, so the three cannot drift.
+    const resolvedSynthesize = (resultJson as { resolvedMode?: unknown }).resolvedMode === 'SYNTHESIZE';
     const truncationStalled =
-      executionDegradation?.errorCategory === 'TRUNCATED_NO_OUTPUT' &&
-      (resultJson as { resolvedMode?: unknown }).resolvedMode === 'SYNTHESIZE';
+      executionDegradation?.errorCategory === 'TRUNCATED_NO_OUTPUT' && resolvedSynthesize;
 
     // SYNTHESIZE dead-end (2026-09-14). The SECOND provable "nothing is in flight" shape, and the
     // reason HARNESS_NO_OUTPUT Layer 2 did not fire on prod execution cmu0yl664006kyx0e3olnguqe.
@@ -649,8 +651,7 @@ export async function runExecutionCore(input: ExecutionCoreInput, observers: Exe
     // assumptions). Mode-gated for the same reason: an empty ORCHESTRATE is harmless (children still
     // running will retrigger) and an empty CREATE is the case the ABSENT-link conjunct already covers.
     const synthesizeDeadEnd =
-      (harnessNoOutput || harnessCreateIncomplete) &&
-      (resultJson as { resolvedMode?: unknown }).resolvedMode === 'SYNTHESIZE';
+      (harnessNoOutput || harnessCreateIncomplete) && resolvedSynthesize;
 
     // Derivation-containment fact (2026-07-17, pipeline-harness-specialist GO-WITH-CHANGES@85):
     // MECHANICAL check that a harness's derived values (e.g. a covering CIDR) don't swallow any
@@ -857,6 +858,9 @@ export async function runExecutionCore(input: ExecutionCoreInput, observers: Exe
       supersededById: selfSupersession?.supersededById ?? null,
       truncationStalled,
       synthesizeDeadEnd,
+      // SYN-1: the persist conjoins it with fresh in-tx facts (program leg, not completed, no gate, a settled child
+      // stage with a FAILED child, nothing dispatched this run) before terminalizing — see runTerminalSuccessTx.
+      resolvedSynthesize,
       // HARNESS_NO_OUTPUT Layer 2 (2026-07-17): quality-layer facts; persist conjoins with
       // FRESH in-tx task-row facts (status !== COMPLETED, !metadata.pipelineStageId) + the
       // F17/F20 gates. Either fact qualifies — the in-tx conjunction is what makes it safe.

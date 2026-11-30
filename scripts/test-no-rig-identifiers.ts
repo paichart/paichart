@@ -257,13 +257,8 @@ console.log(`✅ role guidance names no service (${ROLE_GUIDANCE_SERVICE_NAMES.l
  * other hit fails, and a listed hit that disappears fails too, so the exception is deleted with the text that owed it.
  * Record: cline_docs/reviews/protocol-obligation-audit-2026-11-28/AUDIT.md (F4-1).
  */
-const KNOWN_RIG_HITS: Record<string, number> = {
-  'PIPELINE_OBSERVABILITY_CONFIG_PROTOCOL|get_prometheus_config': 2,
-  'PIPELINE_OBSERVABILITY_CONFIG_PROTOCOL|get_grafana_dashboard': 1,
-  'PIPELINE_OBSERVABILITY_CONFIG_PROTOCOL|get_grafana_datasources': 1,
-  'PIPELINE_OBSERVABILITY_CONFIG_PROTOCOL|query_metric': 1,
-  'PIPELINE_OBSERVABILITY_CONFIG_PROTOCOL|truncatedTo50': 1,
-};
+// Emptied 2026-11-29 (Track C text, observability-config 1.13.0 names the observable, audit F4-1). Kept as the named, counted mechanism.
+const KNOWN_RIG_HITS: Record<string, number> = {};
 const allHits = [...scanSeed(), ...scanRoleGuidance(), ...scanFormCorrection()];
 const seen: Record<string, number> = {};
 for (const h of allHits) { const k = `${h.owner}|${h.id}`; seen[k] = (seen[k] ?? 0) + 1; }

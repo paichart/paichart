@@ -220,6 +220,10 @@ export const AUDIT_STRIP_KEYS = [
   // Config sources STEP 2 (2026-11-15): the same snapshot for a Config-sources leg (kubernetes-gitops from 1.19.0), written ONLY by the
   // platform at the leg's first execution. Same reason: a client-writable copy would let an agent re-declare which Git file is held.
   'configSourcesSnapshot',
+  // SYN-1 (2026-11-29): written ONLY by the engine (runTerminalSuccessTx, the failed-child-unclosed branch) when a program
+  // leg's SYNTHESIZE ended unclosed over a settled child stage with a FAILED child. A forged copy would counterfeit a
+  // terminalization record on exactly the runs forensics reads (the deadEndExempt / reactorBudgetExhausted precedent).
+  'failedChildUnclosed',
 ] as const;
 
 /** The error code of the create-surface strip's warn (one per removed key; the KEY NAME and the surface — never a value). */

@@ -1,9 +1,9 @@
 {
   "base": {
     "name": "observability-config-protocol",
-    "version": "1.12.0",
-    "sha256": "4d62c5232e2fa71bbb0be9371fe0b84371aefd0ae8d59074cd8d8b1b11071078",
-    "chars": 54799
+    "version": "1.13.0",
+    "sha256": "ca6c26e49d5b8118c5505162b87f7a8e80b602635ed4141410b05983f605f1cd",
+    "chars": 54891
   },
   "roles": {
     "config_change_author": {
@@ -109,8 +109,8 @@
     "version": "1.0.0",
     "sha256": "bd6179d6cd136abe360472336b01e7528dde51ca036c95d3201f70b477f110c3",
     "chars": 254,
-    "baseSha256": "4d62c5232e2fa71bbb0be9371fe0b84371aefd0ae8d59074cd8d8b1b11071078",
-    "deltaChars": -54545,
+    "baseSha256": "ca6c26e49d5b8118c5505162b87f7a8e80b602635ed4141410b05983f605f1cd",
+    "deltaChars": -54637,
     "templates": {
       "Observability Held State Harvester": {
         "sha256": "da0782abd5f78a16d8f82f7f644e04c32335405aae15cd99d6303f80711122af",

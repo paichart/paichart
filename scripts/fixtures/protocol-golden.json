@@ -1,40 +1,40 @@
 {
   "protocols": {
     "pipeline-orchestrator-protocol": {
-      "sha256": "e1ee0f72b757fb2e01b87eda6984d7392a17ba36f81d51d560d8c83ef61f12dd",
-      "chars": 41946
+      "sha256": "7dbad5a6b9b6aad77ad7a8ee5df03f0da0708053cb722bf6c0f8b741fdbe6fc0",
+      "chars": 42594
     },
     "artifact-synthesis-protocol": {
-      "sha256": "254665394309623ad155c862e94827fed28e99cb6e1859fd5b1855c3c7293969",
-      "chars": 30736
+      "sha256": "b55bb83de36c5f5f374cf0ef8db64da0a8db86b8f0a47cdac3d021fc872087f6",
+      "chars": 31756
     },
     "network-provisioning-protocol": {
-      "sha256": "fb22f5bb92a129862b838b93f83ed73c51d573b491b041e6e0f356c75a04fe15",
-      "chars": 67673
+      "sha256": "9c29dabc6921774556c7eb2bfff2ad2e05e4591051fc32a00c74424b46fc16f6",
+      "chars": 65573
     },
     "kubernetes-gitops-protocol": {
-      "sha256": "5f51e83c18488297130acf6647da6de0fb109ad8ab6f9edf4ec1a5ad30e0c57a",
-      "chars": 61218
+      "sha256": "51458b89f9d963ee113313d9e45ffd3d27fefd792dd05c5c8c08f96f8da5d30f",
+      "chars": 63256
     },
     "terraform-iac-protocol": {
-      "sha256": "ed8bdb991631143cccccc933fae34bda130f1b8ac4b73b24ce846dbe80e14fca",
-      "chars": 60109
+      "sha256": "f62e1530429b737ab1706037ee623dc817a9cb7a4f67256a7ba12dc25e046edb",
+      "chars": 60321
     },
     "observability-config-protocol": {
-      "sha256": "4d62c5232e2fa71bbb0be9371fe0b84371aefd0ae8d59074cd8d8b1b11071078",
-      "chars": 54799
+      "sha256": "ca6c26e49d5b8118c5505162b87f7a8e80b602635ed4141410b05983f605f1cd",
+      "chars": 54891
     },
     "pov-program-protocol": {
-      "sha256": "aa7c48b33af1d0abd49b2c1a8365067272260b56867337da1d98ca8df3e8b0cc",
-      "chars": 66747
+      "sha256": "292690ddba99bb3cfa81c5b4e06da37286c907ec31e7050c239983f61118b6ad",
+      "chars": 66735
     },
     "value-chain-program-protocol": {
       "sha256": "d566d008b93283cd77479cdecd3301119bf2a0c54cc5dc4ea7d2f4150532817e",
       "chars": 546
     },
     "network-derivation-protocol": {
-      "sha256": "68864acc56521b0c3cb3a7e763840ad36397b7f71ce7eae8956b2b463708b4d3",
-      "chars": 26979
+      "sha256": "068b51b1e61fa846a966f3902e96fb00966b121e8b82a1370a92ff2883413b19",
+      "chars": 26900
     },
     "requirements-authoring-protocol": {
       "sha256": "bda2ad1b351189fda3e48bdc67ce384cc98e58ec685ab22c49123ee52cae3b3a",
@@ -135,8 +135,8 @@
       "chars": 4760
     },
     "publication_reviewer": {
-      "sha256": "b036914834db4cd6de93946678b6831cba2299e702eb482f0bcd7ca02ba64bc4",
-      "chars": 3218
+      "sha256": "f3c7ac206f0f746c8ec2fe853313023282a579a1445323ea66dc2150c7204014",
+      "chars": 4124
     },
     "research_analyst": {
       "sha256": "39eba2c897bbdeaeee9b68f74e5e972407d7ee9adeb78284a2e5c4a65371371a",

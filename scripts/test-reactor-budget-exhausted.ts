@@ -6,7 +6,8 @@
  *   warns roots at 80%, and calls the terminalization handler on exhaustion (not a bare skip).
  * Part 2 — the handler against a real database (skipped without DATABASE_URL):
  *   H1 standalone harness → FAILED + keyed stamp + comment, NO cone
- *   H2 program LEG → FAILED + its same-stage forward cone marked
+ *   H2 program LEG (harness-owned, stage NOT named "Program: …") → FAILED + its same-stage forward cone marked
+ *   H2b a program ROOT in a "Program: …" stage → FAILED, NO cone (Bug Class 87)
  *   H3 a live (PENDING) harness execution → nothing written (a rescue run must never be FAILED + coned)
  *   H4 a newer harness execution than the one Guard 8 counted → 'stale', nothing written
  *   H5 second call → idempotent (one comment)
@@ -98,7 +99,10 @@ function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
         assert(d?.executionStatus !== 'FAILED', 'a standalone pipeline must NOT walk the cone');
       });
       await test('H2 program LEG at budget → FAILED and its same-stage forward cone marked', async () => {
-        const s = await stage('Program: fixture');
+        // Bug Class 87: a leg is harness-owned (a root's pipelineStageId names its stage), and the stage is
+        // deliberately NOT named "Program: …" — the name is no longer read.
+        const s = await stage('Leg home (not a Program stage)');
+        await harnessIn((await stage('root home')).id, { metadata: { pipelineStageId: s.id } });
         const h = await harnessIn(s.id); const e = await exec(h.id, 'SUCCESS');
         const dep = await prisma.task.create({ data: { title: 'node-c', povId: pov.id, stageId: s.id, type: 'ACTION' as any } });
         await prisma.taskDependency.create({ data: { taskId: dep.id, dependsOnId: h.id } });
@@ -107,6 +111,16 @@ function assert(cond: unknown, msg: string) { if (!cond) throw new Error(msg); }
         const d = await prisma.task.findUnique({ where: { id: dep.id }, select: { executionStatus: true, metadata: true } });
         assert(d?.executionStatus === 'FAILED', 'the leg\'s forward cone must be marked FAILED');
         assert((d?.metadata as any)?.blockedByUpstreamFailure, 'cone task missing blockedByUpstreamFailure');
+      });
+      await test('H2b (BC87) a program ROOT in a person-named "Program: …" stage → FAILED, leg-mark only (NO cone)', async () => {
+        const s = await stage('Program: person-named');
+        const h = await harnessIn(s.id); const e = await exec(h.id, 'SUCCESS');
+        const dep = await prisma.task.create({ data: { title: 'same-stage', povId: pov.id, stageId: s.id, type: 'ACTION' as any } });
+        await prisma.taskDependency.create({ data: { taskId: dep.id, dependsOnId: h.id } });
+        const r = await call(h.id, e.id);
+        assert(r === 'terminalized', `expected terminalized, got ${r}`);
+        const d = await prisma.task.findUnique({ where: { id: dep.id }, select: { executionStatus: true } });
+        assert(d?.executionStatus !== 'FAILED', 'a ROOT is leg-mark only — the stage name must not make it a leg');
       });
       await test('H3 a live (PENDING) harness execution → nothing written (rescue run is never FAILED)', async () => {
         const s = await stage('Pipeline: live');

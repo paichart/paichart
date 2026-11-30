@@ -316,5 +316,19 @@ test('CTF-SEAM-6 (PLATFORM-HELD-BYTES Stage A): the capture halves sit where the
   assert(catchBodies.every((c) => !/\bthrow\b/.test(c)), 'no catch in the helper rethrows');
 });
 
+test('SYN-1-SEAM (fold #9, AE F3/F5): ONE hoisted resolvedSynthesize builds truncationStalled + synthesizeDeadEnd and is passed to the persist; the anchored caller passes false', () => {
+  const m = coreSrc.match(/const resolvedSynthesize = \(resultJson as \{ resolvedMode\?: unknown \}\)\.resolvedMode === 'SYNTHESIZE';/);
+  assert(!!m, 'the hoisted resolvedSynthesize derivation is missing');
+  assert((coreSrc.match(/resolvedMode === 'SYNTHESIZE'/g) ?? []).length === 1, 'a second resolvedMode === SYNTHESIZE derivation in the core (the three gates must share one)');
+  const hoist = coreSrc.indexOf('const resolvedSynthesize');
+  const ts = coreSrc.indexOf('const truncationStalled'), sd = coreSrc.indexOf('const synthesizeDeadEnd');
+  assert(hoist > 0 && hoist < ts && ts < sd, 'resolvedSynthesize must be declared before both gates built from it');
+  assert(/const truncationStalled =\s*executionDegradation\?\.errorCategory === 'TRUNCATED_NO_OUTPUT' && resolvedSynthesize;/.test(coreSrc), 'truncationStalled not built from resolvedSynthesize');
+  assert(/const synthesizeDeadEnd =\s*\(harnessNoOutput \|\| harnessCreateIncomplete\) && resolvedSynthesize;/.test(coreSrc), 'synthesizeDeadEnd not built from resolvedSynthesize');
+  const call = coreSrc.slice(coreSrc.indexOf('await persistTerminalSuccess(prisma, {'));
+  assert(/\n\s*resolvedSynthesize,\n/.test(call.slice(0, 3000)), 'resolvedSynthesize not passed at the persist call site');
+  assert(/resolvedSynthesize: false,/.test(anchoredSrc), 'the anchored caller must pass resolvedSynthesize: false (its task is COMPLETED by construction)');
+});
+
 console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

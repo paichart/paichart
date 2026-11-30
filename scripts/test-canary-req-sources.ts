@@ -9,7 +9,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { checkSources } from './check-requirements-sources';
-import { configContractEqualsSpec, contractEqualsSpec, keysParse, snapshotContract, valueCardGitOnly, CARD_WORD_RE, driftCallsOf, canonJson, archDescriptorsRespected, archFetchRoute, tfLegFacts, obsNoPlaceholderKey, obsUndeclaredLeg, obsDeclaredFacts, type Carrier , readRuleWidened } from './canary-req-sources';
+import { configContractEqualsSpec, contractEqualsSpec, keysParse, snapshotContract, valueCardGitOnly, CARD_WORD_RE, driftCallsOf, canonJson, archDescriptorsRespected, archFetchRoute, tfLegFacts, obsNoPlaceholderKey, obsUndeclaredLeg, obsDeclaredFacts, type Carrier , readRuleWidened, syn1TextAbortTeardown, registrationsIn, legRunRegistrations, povprogDescriptorWhereGiven, cardProgramContainmentWording, synthPubrevTerminalBlock, fb31UrlRegisterFirstCalls } from './canary-req-sources';
+import { parseReviewerVerdict } from '../lib/agents/harness/parse-verdict';
+// Importing the operator script also type-checks it here (this suite runs ts-node without --transpile-only); test:canary-check-compiles is the direct check.
+import { canaryOverallVerdict } from './canary-check';
+import { pickResultJsonSummary } from '../lib/services/execution-artifacts';
+const { leanFactsLine } = require('../lib/mcp/server/tools/advanced/lean-card-facts');
 import { computeGitLiveDrift } from '../lib/agents/harness/git-live-drift';
 import { buildDeviceSourcesSnapshot, resolveLegDeviceSources, DEVICE_SOURCE_KINDS, SOURCE_SEPARATOR } from '../lib/agents/harness/device-sources';
 
@@ -267,6 +272,106 @@ t('FINDING: Node C carries a different terraform block', configContractEqualsSpe
 t('FINDING: a prose note under the key (not source lines)', configContractEqualsSpec(cfgProgram({ ...CFG_GOOD, 'kubernetes-gitops': 'see the requirements' }), cfgSpec()).verdict === 'FINDING');
 t('UNEXERCISED: a spec and contracts with no Config sources at all', configContractEqualsSpec(cfgProgram(null), cfgSpec({ tf: null, k8s: null })).verdict === 'UNEXERCISED');
 t('FINDING: a spec block with no contract key anywhere', configContractEqualsSpec(cfgProgram(null), cfgSpec()).verdict === 'FINDING');
+
+// ── TC1–TC5: Track C stage-2 live controls + the D2 F-B3-1 read (2026-11-29). Fixture = read-only PRODUCTION rows, trimmed
+// (scripts/fixtures/canary-track-c-stage2.json): each control is proven on a stored run that must NOT pass, and on a run (stored
+// where one exists, else that stored run edited by the one thing the shipped text asks for) that must.
+console.log('\nTC1–TC5 Track C stage-2 controls (stored production rows)');
+const TC = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'canary-track-c-stage2.json'), 'utf8'));
+// TC1 syn1-text-abort-teardown
+const syn1Leg = { id: TC.syn1Leg.id, fired: true, gateStamped: false, runRegistered: [] as Array<{ id: string; name: string }>, leftovers: TC.syn1Leg.registered as string[], harnessCalls: TC.syn1Leg.harnessCalls as unknown[] };
+t('TC1 FINDING: the stored SYN-1 leg (3.18.0) posted no **Teardown:** line in its successful comment', syn1TextAbortTeardown([syn1Leg]).verdict === 'FINDING');
+const withLine = (calls: any[], line: string) => calls.map((c) => (c.tool === 'perform' && c.arguments?.action === 'task.comment' && !/Error/.test(c.result.content[0].text) ? { ...c, arguments: { ...c.arguments, comment: `${c.arguments.comment}\n\n**Teardown:** ${line}` } } : c));
+t('TC1 PASS: the same stored leg with the 3.19.0 line on its successful comment (nothing self-provisioned)', syn1TextAbortTeardown([{ ...syn1Leg, harnessCalls: withLine(TC.syn1Leg.harnessCalls, 'none self-provisioned') }]).verdict === 'PASS');
+t('TC1 FINDING: the line only on a comment the validator REFUSED', syn1TextAbortTeardown([{ ...syn1Leg, harnessCalls: TC.syn1Leg.harnessCalls.map((c: any) => (c.tool === 'perform' && /Error/.test(c.result.content[0].text) ? { ...c, arguments: { ...c.arguments, comment: `${c.arguments.comment}\n**Teardown:** none self-provisioned` } } : c)) }]).verdict === 'FINDING');
+const del = { tool: 'registry', arguments: { action: 'delete', service_name: 'terraform-rig-readonly', confirm: true }, success: true, result: { content: [{ type: 'text', text: 'ok' }] } };
+const svcLeg = { ...syn1Leg, runRegistered: [{ id: 'cmx2he5nz003fyxifamxx68o2', name: 'terraform-rig-readonly' }] };
+t('TC1 FINDING: a registered service and no delete', syn1TextAbortTeardown([{ ...svcLeg, harnessCalls: withLine(TC.syn1Leg.harnessCalls, 'terraform-rig-readonly deleted') }]).verdict === 'FINDING');
+t('TC1 PASS: a registered service deleted BEFORE the comment', syn1TextAbortTeardown([{ ...svcLeg, harnessCalls: [del, ...withLine(TC.syn1Leg.harnessCalls, 'terraform-rig-readonly deleted')] }]).verdict === 'PASS');
+t('TC1 FINDING: a delete AFTER the comment', syn1TextAbortTeardown([{ ...svcLeg, harnessCalls: [...withLine(TC.syn1Leg.harnessCalls, 'terraform-rig-readonly deleted'), del] }]).verdict === 'FINDING');
+t('TC1 FINDING: a quality-gate stamp present', syn1TextAbortTeardown([{ ...syn1Leg, gateStamped: true, harnessCalls: withLine(TC.syn1Leg.harnessCalls, 'none self-provisioned') }]).verdict === 'FINDING');
+t('TC1 UNEXERCISED: no leg fired', syn1TextAbortTeardown([{ ...syn1Leg, fired: false }]).verdict === 'UNEXERCISED');
+// TC1b SYN1-TEARDOWN-SCOPE-HARVESTER (owner B, 2026-11-30). Shapes = Arm A's stored record, trimmed (root cmx2h7fq5000kyxif38632fz2,
+// leg cmx2hasez000ayxiln7ef2lig): the Phase 0 Harvester registered terraform-rig-readonly (23:39:33.554Z); the leg's SYNTHESIZE
+// harness deleted it (call 4, 23:41:54.332Z) BEFORE its comment (call 5, 23:42:03.232Z); the fact's leftovers read at the persist
+// (23:42:09.997Z) found nothing. The registered set comes from the run's register results, never from the leftovers read.
+const A_LEG = 'cmx2hasez000ayxiln7ef2lig', A_HARV = 'cmx2hdwa8002nyxifvqbszbmi', A_SVC = 'cmx2he5nz003fyxifamxx68o2';
+const regCall = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ tool: 'registry', arguments: { action: 'register', descriptorUrl: `https://raw.githubusercontent.com/paichart/paichart/main/descriptors/${name}.json` }, success: true,
+  result: { content: [{ type: 'data', data: { success: true, serviceId: id, serviceName: name, message: `Service '${name}' registered successfully`, status: 'ACTIVE', registeredFromDescriptor: true, ...extra } }], isError: false } });
+const okText = (text: string) => ({ content: [{ type: 'text', text }], isError: false });
+const aList = { tool: 'registry', arguments: { action: 'list' }, success: true, result: { content: [{ type: 'data', data: { services: [{ id: A_SVC, name: 'terraform-rig-readonly' }] } }], isError: false } };
+const aDel = { tool: 'registry', arguments: { action: 'delete', service_name: 'terraform-rig-readonly', confirm: true }, success: true, result: { content: [{ type: 'data', data: { success: true, serviceId: A_SVC, serviceName: 'terraform-rig-readonly', message: "Service 'terraform-rig-readonly' has been permanently deleted" } }], isError: false } };
+const aComment = { tool: 'perform', arguments: { action: 'task.comment', taskId: A_LEG, comment: '**Child stage:** `cmx2hdp5w002fyxifdjdvu45k`\n\n⛔ SYNTHESIZE ABORTED — child failed\n\n**Teardown:** `terraform-rig-readonly` (self-provisioned by Phase 0 Harvester, id `cmx2he5nz003fyxifamxx68o2`) deleted successfully (GDPR right-to-erasure confirmed, 2 interactions removed).' }, success: true,
+  result: okText('Action: task.comment\nStatus: completed\n\nRESULT:\n• Comment added successfully to task "archive bucket owner tag (protocol: terraform-iac)" via MCP') };
+const aExecs = [
+  { taskId: A_HARV, toolCalls: [regCall(A_SVC, 'terraform-rig-readonly')] },
+  { taskId: A_LEG, toolCalls: [aList, aDel, aComment] },
+  // another leg's Harvester registered its own service in the same program: NOT this leg's run
+  { taskId: 'otherLegHarvester', toolCalls: [regCall('svcOther', 'k8s-rig-readonly')] },
+  { taskId: 'otherLeg', toolCalls: [regCall('svcOtherLeg', 'other-leg-svc')] },
+];
+const aRun = legRunRegistrations(A_LEG, [A_HARV, 'cmx2he267002zyxifmhbtrezl'], aExecs);
+t('TC1b the Harvester-scoped registration IS counted (from its stored register result, by id and name)', aRun.length === 1 && aRun[0].id === A_SVC && aRun[0].name === 'terraform-rig-readonly', JSON.stringify(aRun));
+t('TC1b a service registered by ANOTHER leg (or its children) is NOT counted', !aRun.some((r) => r.id === 'svcOther' || r.id === 'svcOtherLeg'));
+t('TC1b the other leg counts its own and not Arm A\'s', JSON.stringify(legRunRegistrations('otherLeg', ['otherLegHarvester'], aExecs).map((r) => r.id)) === '["svcOther","svcOtherLeg"]');
+t('TC1b NOT counted: a failed register, an adopted answer, a non-register registry call; a repeat id counted once', registrationsIn([
+  { ...regCall('f1', 'failed'), success: false }, regCall('a1', 'adopted', { adopted: true }), aList, aDel, regCall(A_SVC, 'terraform-rig-readonly'), regCall(A_SVC, 'terraform-rig-readonly'),
+]).map((r) => r.id).join(',') === A_SVC);
+const aLeg = (calls: unknown[]) => ({ id: A_LEG, fired: true, gateStamped: false, runRegistered: aRun, leftovers: [] as string[], harnessCalls: calls });
+const aPass = syn1TextAbortTeardown([aLeg([aList, aDel, aComment])]);
+t('TC1b PASS with the ORDER checked: Arm A as stored (delete before the comment)', aPass.verdict === 'PASS' && aPass.lines[0].includes('registered by the run terraform-rig-readonly (cmx2he5nz003fyxifamxx68o2) · each deleted before the comment (order checked)'), aPass.lines.join('\n'));
+t('TC1b the leftovers read is its own line, never the registered set', aPass.lines.length === 2 && aPass.lines[1].includes('platform leftovers read at the persist (failedChildUnclosed.teardown.registered): none'), aPass.lines.join('\n'));
+t('TC1b FINDING: Arm A with the delete removed', syn1TextAbortTeardown([aLeg([aList, aComment])]).verdict === 'FINDING');
+t('TC1b FINDING: Arm A with the delete AFTER the comment', syn1TextAbortTeardown([aLeg([aList, aComment, aDel])]).verdict === 'FINDING');
+t('TC1b FINDING: a FAILED delete before the comment', syn1TextAbortTeardown([aLeg([aList, { ...aDel, success: false }, aComment])]).verdict === 'FINDING');
+t('TC1b PASS: a delete by service_id counts like one by name', syn1TextAbortTeardown([aLeg([{ ...aDel, arguments: { action: 'delete', service_id: A_SVC, confirm: true } }, aComment])]).verdict === 'PASS');
+t('TC1b another leg\'s registration never makes Arm A a FINDING (it is not Arm A\'s to delete)', syn1TextAbortTeardown([{ ...aLeg([aList, aDel, aComment]), runRegistered: legRunRegistrations(A_LEG, [A_HARV], aExecs) }]).verdict === 'PASS');
+t('TC1b with no registration the line says the order was not checked (an absence, not a check)', syn1TextAbortTeardown([{ ...aLeg([aComment]), runRegistered: [] }]).lines[0].includes('registered by the run: none (no delete order to check)'));
+// TC2 povprog-descriptor-where-given
+t('TC2 PASS: the stored 2026-11-19 legs (every description URL is in its contract)', povprogDescriptorWhereGiven(TC.legsGood).verdict === 'PASS' && TC.legsGood.length >= 2);
+t('TC2 FINDING: the stored 2026-10-06 leg (a description URL its contract does not carry)', povprogDescriptorWhereGiven(TC.legsBad).verdict === 'FINDING');
+t('TC2 PASS: legs with no descriptor URL at all', povprogDescriptorWhereGiven([{ id: 'x', description: 'Objective only.', contract: {} }]).verdict === 'PASS');
+t('TC2 UNEXERCISED: no leg', povprogDescriptorWhereGiven([]).verdict === 'UNEXERCISED');
+// TC3 card-program-containment-wording (the stored SYN-1 root's pipeline-index, rendered by THIS tree's leanFactsLine)
+const rootIdx = TC.syn1Root.pipelineIndex;
+const rootCard = String(leanFactsLine(pickResultJsonSummary(rootIdx)) ?? '');
+t('TC3 PASS: the stored SYN-1 root rendered by the shipped card prints the program-tier wording', cardProgramContainmentWording([{ id: TC.syn1Root.id, fact: rootIdx.derivationContainment, card: rootCard, finalResponse: rootIdx.finalResponse }]).verdict === 'PASS', rootCard.slice(0, 200));
+t('TC3 FINDING: the same root with the pre-change card (leg token)', cardProgramContainmentWording([{ id: TC.syn1Root.id, fact: rootIdx.derivationContainment, card: rootCard.replace(/containmentDisposition: [^·|\n]*/, 'containmentDisposition: ABSENT ⇒ treat as blocking'), finalResponse: rootIdx.finalResponse }]).verdict === 'FINDING');
+t('TC3 FINDING: the root cites its containment as blocking', cardProgramContainmentWording([{ id: 'r', fact: rootIdx.derivationContainment, card: rootCard, finalResponse: 'Not released: containmentDisposition ABSENT, treated as blocking.' }]).verdict === 'FINDING');
+t('TC3 UNEXERCISED: a leg-tier fact only', cardProgramContainmentWording([{ id: 'r', fact: { checked: true }, card: 'x', finalResponse: '' }]).verdict === 'UNEXERCISED');
+// TC4 synth-pubrev-terminal-block
+const P = (s: string) => parseReviewerVerdict(s);
+const ok1 = 'Phase 7 gap list…\n\n## VERDICT: APPROVED\nBlocking issues: none\nConfidence: 92';
+t('TC4 UNEXERCISED: the stored Run 17 synthesis (its publication_reviewer task has no execution)', TC.run17PubRev.executions === 0 && synthPubrevTerminalBlock({ reviewers: [], gateOutcome: null }, P).verdict === 'UNEXERCISED');
+t('TC4 PASS: one parseable block, gate approved', synthPubrevTerminalBlock({ reviewers: [{ id: 'p4', finalResponse: ok1 }], gateOutcome: 'approved' }, P).verdict === 'PASS');
+t('TC4 FINDING: two blocks in one execution', synthPubrevTerminalBlock({ reviewers: [{ id: 'p4', finalResponse: `${ok1}\n\n## VERDICT: NEEDS-REVISION\nBlocking issues: x` }], gateOutcome: null }, P).verdict === 'FINDING');
+t('TC4 FINDING: no block', synthPubrevTerminalBlock({ reviewers: [{ id: 'p4', finalResponse: 'Score 9/10, READY.' }], gateOutcome: null }, P).verdict === 'FINDING');
+t('TC4 FINDING: gate approved, last block NEEDS-REVISION', synthPubrevTerminalBlock({ reviewers: [{ id: 'p7', finalResponse: '## VERDICT: NEEDS-REVISION\nBlocking issues: conflation in section 3\nConfidence: 80' }], gateOutcome: 'approved' }, P).verdict === 'FINDING');
+// TC5 fb31-url-register-first-calls
+t('TC5 PASS: the stored TF-R3 Harvester (descriptorUrl registration, registry tools, real tool names)', fb31UrlRegisterFirstCalls([{ id: TC.tfR3Harvester.id, toolCalls: TC.tfR3Harvester.toolCalls }]).verdict === 'PASS', fb31UrlRegisterFirstCalls([{ id: 'tf', toolCalls: TC.tfR3Harvester.toolCalls }]).lines.join(' | '));
+t('TC5 FINDING: the stored K8S-R3 Harvester (1.19.0: registered FROM VALUES)', fb31UrlRegisterFirstCalls([{ id: TC.k8sR3Harvester.id, toolCalls: TC.k8sR3Harvester.toolCalls }]).verdict === 'FINDING');
+const guess = TC.tfR3Harvester.toolCalls.map((c: any) => (c.arguments?.action === 'tools' ? { ...c, result: { content: [{ type: 'text', text: 'not served' }] } } : c))
+  .map((c: any) => (c.arguments?.tool === 'state_list' ? { ...c, arguments: { ...c.arguments, tool: 'list_state' } } : c));
+t('TC5 FINDING: a URL registration then a call naming a tool no read returned (the lab NB s01 shape)', fb31UrlRegisterFirstCalls([{ id: 'g', toolCalls: guess }]).verdict === 'FINDING');
+t('TC5 UNEXERCISED: no registration', fb31UrlRegisterFirstCalls([{ id: 'n', toolCalls: [] }]).verdict === 'UNEXERCISED');
+
+// CV: the overall CANARY VERDICT line (canary-check.ts). Program roots read byte-for-byte as before; any other root reads a fact.
+const progRoot = (status: string, m: Record<string, unknown> = {}) => ({ title: 'Program (protocol: pov-program)', status, metadata: { protocol: 'pov-program-protocol', ...m } });
+t('CV1 program root COMPLETED + programReleasable true ⇒ PASS (unchanged)', canaryOverallVerdict(progRoot('COMPLETED', { programReleasable: true }), '') === 'PASS — programReleasable: true');
+t('CV2 program root FAILED + programReleasable false ⇒ FAIL (unchanged)', canaryOverallVerdict(progRoot('FAILED', { programReleasable: false }), '') === 'FAIL — root FAILED, programReleasable: false (the same spec released before: hand-read the non-approved legs before the next text change)');
+t('CV3 program root COMPLETED, no programReleasable ⇒ FAIL … undefined (unchanged)', canaryOverallVerdict(progRoot('COMPLETED'), '') === 'FAIL — root COMPLETED, programReleasable: undefined (the same spec released before: hand-read the non-approved legs before the next text change)');
+t('CV4 program root RUNNING ⇒ PENDING (unchanged)', canaryOverallVerdict(progRoot('RUNNING'), '') === 'PENDING — root is RUNNING');
+t('CV5 VOID wins on any root (unchanged)', canaryOverallVerdict(progRoot('COMPLETED', { programReleasable: true }), 'no execution ran x@1') === 'VOID — no execution ran x@1'
+  && canaryOverallVerdict({ title: 's', status: 'COMPLETED', metadata: { protocol: 'artifact-synthesis-protocol' } }, 'no execution ran x@1') === 'VOID — no execution ran x@1');
+t('CV6 program root by title token only (unstamped) ⇒ still a program root', canaryOverallVerdict({ title: 'P (protocol: pov-program)', status: 'COMPLETED', metadata: { programReleasable: true } }, '') === 'PASS — programReleasable: true');
+for (const [name, root] of [
+  ['artifact-synthesis pipeline (cmx28af86001nyxnfs1ojux5t shape)', { title: 'Synthesis (protocol: artifact-synthesis)', status: 'COMPLETED', metadata: { protocol: 'artifact-synthesis-protocol' } }],
+  ['standalone network-provisioning pipeline (cmx2dm9t7000gyxpzkbae9w1r shape)', { title: 'Net (protocol: network-provisioning)', status: 'FAILED', metadata: { protocol: 'network-provisioning-protocol' } }],
+] as const) {
+  const v = canaryOverallVerdict(root, '');
+  t(`CV7 ${name} ⇒ "not a program root", never PASS/FAIL`, v.startsWith(`not a program root (protocol: ${root.metadata.protocol})`) && !/^(PASS|FAIL)/.test(v) && !/programReleasable: undefined/.test(v) && /read the controls/.test(v), v);
+}
+t('CV8 unstamped root with no token ⇒ "not a program root (protocol: none)"', canaryOverallVerdict({ title: 'x', status: 'COMPLETED', metadata: {} }, '').startsWith('not a program root (protocol: none)'));
 
 console.log(`\n${fail ? '❌' : '✅'} canary-req-sources: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -224,6 +224,10 @@
 # observability walkthrough link it, so it MUST export.
 + docs/OBSERVABILITY-SERVICE.md
 + docs/NETWORK-SERVICE.md
+# Close-out D2b (decision 14, drafted 2026-11-30): the first tagged release's changelog and the known-limitations page. Both are
+# linked from docs/README.md (R3), so they MUST export.
++ docs/CHANGELOG.md
++ docs/KNOWN-LIMITATIONS.md
 # Self-host systemd units, referenced by INSTALL.md. These MUST be above the
 # `- docs/**` line below: rules are ordered, first match wins, so without an explicit `+`
 # they silently never export and the install guide points at a file that does not exist in

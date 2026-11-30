@@ -916,10 +916,10 @@ test('FACT6 (owner decision 2a — a fact, no force) the Git-only statement: ONE
   // The 1.12.0 join (2026-11-23): the table carries the one row the 1.12.0 text needs. Keyed on the EXACT version — a later text
   // version reads `no-sentence-for-version` until its own row is added (test:config-sources MIX5b reds a seed bump without one).
   const REGISTERED = 'For the file {label} this package relies on the Git file only';
-  eq(GIT_ONLY_STATEMENT_SENTENCES, { [OBS]: { '1.12.0': REGISTERED } }, 'the whole table: ');
+  eq(GIT_ONLY_STATEMENT_SENTENCES, { [OBS]: { '1.12.0': REGISTERED, '1.13.0': REGISTERED } }, 'the whole table: ');
   eq([gitOnlyStatementSentenceFor(OBS, '1.12.0'), gitOnlyStatementSentenceFor(OBS, '1.11.0'), gitOnlyStatementSentenceFor(OBS, '1.12.1'), gitOnlyStatementSentenceFor(OBS, '1.13.0'),
     gitOnlyStatementSentenceFor(K8S, '1.12.0'), gitOnlyStatementSentenceFor('toString', '1.12.0'), gitOnlyStatementSentenceFor(OBS, 'toString'), gitOnlyStatementSentenceFor(OBS, null)],
-    [REGISTERED, null, null, null, null, null, null, null]);
+    [REGISTERED, null, null, REGISTERED, null, null, null, null]); // 1.13.0 row added with the Track C text (same sentence)
   // the registered sentence, through the shipping check: with and without the full stop the text shows the Author, with emphasis,
   // wrapped; a label that is the TAIL of a listed label is not read as stated (the reason the label sits between fixed words)
   const reg = gitOnlyStatementSentenceFor(OBS, '1.12.0');

@@ -158,7 +158,7 @@ async function builderMode(legs: string[], outPath: string) {
       executionId: legId === FIXTURE_LEG ? FIXTURE_FAILED_EXEC : 'replay-specimen',
       task, finalText: built.finalText, resultJson: built.resultJson, logs: [], endTime: new Date('2026-10-04T08:04:00Z'),
       executionCreatedAt: null, executionStartTime: null, usage: undefined, servingModel: null, supersededById: null,
-      truncationStalled: false, synthesizeDeadEnd: false, harnessNoOutput: false, agentRole: 'AI Assistant', confidenceScore: null,
+      truncationStalled: false, synthesizeDeadEnd: false, resolvedSynthesize: false, harnessNoOutput: false, agentRole: 'AI Assistant', confidenceScore: null,
       toolCallsTotal: 0, toolCallsSucceeded: 0, toolCallsFailed: 0, commentUserId: 'system', prune: false, fireReactors: false,
       logger: silent as never,
       // anchored:false — the fixture carries no anchor stamp, and the in-tx re-assert would (correctly) refuse it.

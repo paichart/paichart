@@ -64,7 +64,11 @@ import { appendReviewerWarningsSection, appendApplyBlockPlaceholderSection, appe
 import { selectExecutionsToDelete, PRUNE_ON_COMPLETE_RETENTION } from './execution-retention';
 import { markForwardConeBlocked } from './mark-forward-cone';
 import { sliceSurrogateSafe, stringifyWellFormed } from '@/lib/utils/surrogate-safe';
-import { countUnsettledChildren } from './child-stage-settled';
+import { countUnsettledChildren, isProgramLeg, listFailedChildren } from './child-stage-settled';
+import {
+  buildFailedChildUnclosedFact, readRunScopedServices, renderFailedChildUnclosedComment,
+  UPSTREAM_FAILED_CHILD_UNCLOSED, FAILED_CHILD_UNCLOSED_TERMINALIZED, FAILED_CHILD_UNCLOSED_CONE_PHRASE,
+} from './failed-child-unclosed';
 import { childTasksDispatchedBy, maybeSelfCheckLostWakeup } from './harness-dispatch-fact';
 import { errorFacts, insertHeldPackageRows, type HeldCaptureBatch, type HeldPackageRefRow, type HeldRefWrite } from './held-bytes-store';
 
@@ -226,6 +230,11 @@ export interface TerminalSuccessInput {
    *  caller-side beside `truncationStalled`. The SECOND provable nothing-in-flight shape — see the
    *  HARNESS_NO_OUTPUT branch, whose ABSENT-link conjunct proves it only for a CREATE. */
   synthesizeDeadEnd: boolean;
+  /** SYN-1 (2026-11-29, fold #9): `resultJson.resolvedMode === 'SYNTHESIZE'` — the ONE hoisted expression in
+   *  execution-core that `truncationStalled` and `synthesizeDeadEnd` are also built from. It means "this run RESOLVED
+   *  SYNTHESIZE", not "SYNTHESIZE finished". Required, so every constructor states it; the anchored caller passes
+   *  `false` (its task is COMPLETED by construction). Gates the failed-child-unclosed branch. */
+  resolvedSynthesize: boolean;
   /** resolveAgentRole output — the completion-comment Role line. */
   agentRole: string;
   confidenceScore: number | null;
@@ -923,7 +932,8 @@ export async function runTerminalSuccessTx(
     // status/stageId/title added for R4 Layer 2: status distinguishes a truncation-stalled
     // SYNTHESIZE (still IN_PROGRESS) from one that called task.complete then truncated a trailing
     // turn (COMPLETED — untouched); stageId/title feed the shared forward-cone walk.
-    select: { type: true, metadata: true, status: true, stageId: true, title: true, stage: { select: { name: true } } },
+    // (stage.name dropped 2026-11-29, Bug Class 87: leg detection reads ownership, not the stage's display name.)
+    select: { type: true, metadata: true, status: true, stageId: true, title: true },
   });
   const isPipelineTask = currentTaskType?.type === 'PIPELINE';
 
@@ -940,7 +950,7 @@ export async function runTerminalSuccessTx(
   // F17/F20 program-leg terminalization (2026-07-16, non-terminal-family panel — see
   // cline_docs/reviews/nonterminal-family-2026-07-16/synthesis.md). The "never auto-complete
   // PIPELINE" rule below exists because a harness exits after CREATE before children run —
-  // but a PROGRAM LEG (PIPELINE task living in a `Program: `-prefixed stage) whose run ends
+  // but a PROGRAM LEG (a harness-owned PIPELINE task — Bug Class 87, never the stage name) whose run ends
   // in a settled-non-terminal outcome would hang its parent program forever (T4e live):
   //  - F20 escalation-as-outcome: qualityGate.outcome='escalated' stamped + ALL children
   //    terminal ⇒ the leg's work is DONE with a terminal verdict → status=COMPLETED (the
@@ -960,11 +970,22 @@ export async function runTerminalSuccessTx(
   let coneStageIdToMark: string | null = null;
   let legFailureMetaMerge: Record<string, unknown> | null = null;
   let legFailureComment: string | null = null;
-  // E6 (2026-07-18): the pre-flight-bail branch sets neither input fact, so the cone-reason
-  // derivation below needs the branch's own flag — falling through to the duplicate-halt
-  // label mislabeled the attribution the program SYNTHESIZE reads.
-  let isPreFlightBail = false;
-  const isProgramLeg = isPipelineTask && !!currentTaskType?.stage?.name?.startsWith('Program: ');
+  // E6 (2026-07-18) → SYN-1 fold #6 (2026-11-29): the cone label is set BY THE BRANCH THAT FIRES, beside the line that
+  // sets `programLegCompletion` — no longer derived from input facts afterwards (the E6 lesson: a branch that sets
+  // neither input fact fell through to the duplicate-halt label). Structural, so a new member cannot mislabel the cone.
+  let coneReason: { reasonCode: string; reasonPhrase: string } | null = null;
+  // SYN-1: the failed-child-unclosed branch's in-tx reads, carried to the tail (cone walk → fact → comment).
+  let failedChildUnclosedPending: { childStageId: string; failed: Awaited<ReturnType<typeof listFailedChildren>> } | null = null;
+  // Bug Class 87 (2026-11-29, SYN-1 fold #17): a program LEG is a harness-owned PIPELINE task — the shared
+  // definition in child-stage-settled.ts (`isProgramLeg`), never `stage.name.startsWith('Program: ')`, which also
+  // matched a program ROOT in a person-named "Program: …" stage (F20 could COMPLETE an escalated root). Read
+  // LAZILY and at most once: one indexed ownership read, issued only when a branch below needs the answer, so a
+  // persist that reaches no such branch issues zero new statements.
+  let programLegMemo: boolean | null = null;
+  const programLeg = async (): Promise<boolean> => {
+    if (programLegMemo === null) programLegMemo = await isProgramLeg(tx, { id: task.id, type: currentTaskType?.type });
+    return programLegMemo;
+  };
   const legMeta = (currentTaskType?.metadata as Record<string, unknown> | null) ?? {};
 
   // F17/F20 program-leg outcomes are computed FIRST so an escalated leg with a stamped terminal
@@ -974,8 +995,13 @@ export async function runTerminalSuccessTx(
   // not be marked FAILED (es-r4v/db-r4v F1). duplicate-halt is CREATE-mode so it never co-occurs
   // with a SYNTHESIZE truncation, but the ordering + the `!programLegCompletion` gate below make it
   // safe regardless.
-  if (isProgramLeg) {
-    const legGate = legMeta.qualityGate as Record<string, unknown> | undefined;
+  const legGateFresh = legMeta.qualityGate as Record<string, unknown> | undefined;
+  if (
+    isPipelineTask &&
+    ((legMeta.duplicateHalt && currentTaskType?.status !== 'COMPLETED') || legGateFresh?.outcome === 'escalated') &&
+    (await programLeg())
+  ) {
+    const legGate = legGateFresh;
     // COMPLETE-THEN-FAIL Q1(a) (DB-DB-1, Steve 2026-10-05): gated on the fresh status like its F20/R4/HNO/bail
     // siblings. A COMPLETED leg carrying a STALE duplicateHalt was written FAILED by its own SUCCESS persist and its
     // dependents cone-marked (prod cmu7or3ix0022yx4z9xukqs58, 2026-09-19) — the O4 rule: no FAILED onto COMPLETED.
@@ -985,6 +1011,7 @@ export async function runTerminalSuccessTx(
       // walk — a duplicate-halted leg with same-stage dependents had the identical one-node-downstream
       // re-hang R4 fixes for truncation. Mark the cone here too (shared helper).
       coneStageIdToMark = currentTaskType?.stageId ?? null;
+      coneReason = { reasonCode: 'UPSTREAM_DUPLICATE_HALT', reasonPhrase: 'was halted as a duplicate and produced no deliverable' };
       logger.warn(
         { executionId, taskId: task.id, errorCode: 'PROGRAM_LEG_DUPLICATE_HALT' },
         'Program leg duplicate-halted — marked executionStatus=FAILED + forward cone so the program can escalate (F17 + cone-gap fold)'
@@ -1073,9 +1100,11 @@ export async function runTerminalSuccessTx(
       `instead of hanging. Re-executing the task retries the synthesis.`;
     // Cone only for program legs — a standalone pipeline's SYNTHESIZE has no program Guard 4 to
     // unblock and truncation is recoverable (human re-execute), so leg-mark-only keeps recovery clean.
-    coneStageIdToMark = isProgramLeg ? (currentTaskType?.stageId ?? null) : null;
+    const r4Leg = await programLeg();
+    coneStageIdToMark = r4Leg ? (currentTaskType?.stageId ?? null) : null;
+    coneReason = { reasonCode: 'UPSTREAM_TRUNCATION_STALL', reasonPhrase: 'produced no deliverable (truncated at the output-token ceiling)' };
     logger.warn(
-      { executionId, taskId: task.id, isProgramLeg, errorCode: 'TRUNCATION_STALL_TERMINALIZED' },
+      { executionId, taskId: task.id, isProgramLeg: r4Leg, errorCode: 'TRUNCATION_STALL_TERMINALIZED' },
       'Pipeline SYNTHESIZE truncated with no deliverable after retry — marked executionStatus=FAILED so the pipeline/program can escalate (R4 Layer 2)'
     );
   }
@@ -1119,6 +1148,7 @@ export async function runTerminalSuccessTx(
     !programLegCompletion.executionStatus
   ) {
     programLegCompletion = { executionStatus: 'FAILED' };
+    const hnoLeg = await programLeg();
     legFailureMetaMerge = {
       ...legMeta,
       harnessNoOutput: { executionId, errorCategory: 'HARNESS_NO_OUTPUT', at: endTime.toISOString() },
@@ -1136,7 +1166,7 @@ export async function runTerminalSuccessTx(
         : `This pipeline run produced no deliverable text and never linked a child stage ` +
           `(\`metadata.pipelineStageId\` absent) — nothing is in flight. `) +
       `Marked \`executionStatus: FAILED\` ` +
-      (isProgramLeg
+      (hnoLeg
         ? `so the owning program can escalate instead of hanging.`
         : `so the false SUCCESS basis is removed and this is visible as a failure rather than a ` +
           `silent stall — re-execute to retry.`) +
@@ -1146,9 +1176,17 @@ export async function runTerminalSuccessTx(
       `⚠️ **Before re-executing**: if this run created a stage (look for an unlinked ` +
       `\`Pipeline: …\` stage with zero child tasks), DELETE that orphan stage first — a re-run ` +
       `resolves CREATE again and would mint another orphan alongside it.`;
-    coneStageIdToMark = isProgramLeg ? (currentTaskType?.stageId ?? null) : null;
+    coneStageIdToMark = hnoLeg ? (currentTaskType?.stageId ?? null) : null;
+    coneReason = {
+      reasonCode: 'UPSTREAM_HARNESS_NO_OUTPUT',
+      // Same reasonCode, two phrasings — "never linked a child stage" is FALSE of the SYNTHESIZE shape (the link is
+      // present; the cascades are spent). A cone explanation that is wrong about WHY is worse than a coarse one.
+      reasonPhrase: input.synthesizeDeadEnd
+        ? 'produced no output at SYNTHESIZE, with every child already terminal (no cascade left to fire)'
+        : 'produced no output and never linked a child stage (nothing in flight)',
+    };
     logger.warn(
-      { executionId, taskId: task.id, isProgramLeg, errorCode: 'HARNESS_NO_OUTPUT_TERMINALIZED' },
+      { executionId, taskId: task.id, isProgramLeg: hnoLeg, errorCode: 'HARNESS_NO_OUTPUT_TERMINALIZED' },
       'Pipeline harness produced no output and no stage link — marked executionStatus=FAILED so the pipeline/program can escalate (HARNESS_NO_OUTPUT Layer 2)'
     );
   }
@@ -1175,7 +1213,6 @@ export async function runTerminalSuccessTx(
     !programLegCompletion.executionStatus
   ) {
     programLegCompletion = { executionStatus: 'FAILED' };
-    isPreFlightBail = true;
     legFailureMetaMerge = {
       ...legMeta,
       ...(legFailureMetaMerge ?? {}),
@@ -1186,11 +1223,62 @@ export async function runTerminalSuccessTx(
       `This pipeline stamped \`cannotRun\`/\`escalated\` in its own pre-flight and never created a ` +
       `child stage — nothing is or will be in flight. Marked \`executionStatus: FAILED\` in the ` +
       `terminal transaction so the owning program can escalate with attribution instead of hanging.`;
-    coneStageIdToMark = isProgramLeg ? (currentTaskType?.stageId ?? null) : null;
+    const bailLeg = await programLeg();
+    coneStageIdToMark = bailLeg ? (currentTaskType?.stageId ?? null) : null;
+    coneReason = { reasonCode: 'UPSTREAM_PRE_FLIGHT_BAIL', reasonPhrase: 'bailed in its own pre-flight (stamped cannotRun/escalated with no child stage — it can never run)' };
     logger.warn(
-      { executionId, taskId: task.id, isProgramLeg, errorCode: 'PRE_FLIGHT_BAIL_TERMINALIZED' },
+      { executionId, taskId: task.id, isProgramLeg: bailLeg, errorCode: 'PRE_FLIGHT_BAIL_TERMINALIZED' },
       'Pipeline bailed in pre-flight (cannotRun/escalated stamped, no child stage) — marked executionStatus=FAILED so the pipeline/program can escalate'
     );
+  }
+
+  // SYN-1 FAILED_CHILD_UNCLOSED (2026-11-29) — the NINTH non-terminal-family member (ARCHITECTURE.md Invariant 5).
+  // A program LEG whose SYNTHESIZE ended UNCLOSED — not completed, no `qualityGate` stamp — over a SETTLED child stage
+  // holding a FAILED child, with no child dispatched by this run. Base Step 1 parks it ("any child FAILED ⇒ do not
+  // synthesize … Leave your status IN_PROGRESS"), so without this the leg reads unsettled to its program forever.
+  // Design + panel: cline_docs/reviews/syn1-platform-arm-2026-11-29/ (SYNTHESIS.md binding). Disjoint or loser-by-design:
+  //   F17 (CREATE, no child stage) · F20 (needs `escalated`; any outcome declines here) · R4 / HNO (fire first; then
+  //   programLegCompletion is set) · RWF A3 decline (`!deadEndExempt` — no duplicate reads) · pre-flight bail (needs NO
+  //   link; this needs one).
+  // m3 / reExecutionExit (pipelineProtocolValidator.ts: "ANY future 'SYNTHESIZE did not close itself' check must exempt
+  // [reExecutionExit]"): met twice — an in-flight re-run makes the stage unsettled, and one that settled during this run
+  // is in `childTasksDispatchedBy` (the same server-written fact). So this cannot FAIL a leg whose re-run will wake it.
+  // Every in-memory conjunct is evaluated BEFORE the first query (the zero-new-statements precondition, DB D5). New
+  // reads happen only on a program-leg SYNTHESIZE that ended unclosed and ungated: listFailedChildren first; the dispatch
+  // fact and `countUnsettledChildren` (the ONE settled definition, called LAST — closest to commit) only if it is ≥1.
+  // A decline stamps nothing (AE F9): each decline case has a future wakeup — unsettled ⇒ the child's own cascade;
+  // dispatched this run ⇒ the post-commit lost-wakeup self-check. The execution row stays SUCCESS (K4/§L, AE F10).
+  // Not covered, by design (fold #15): a FAILED child with an OPEN same-stage dependent (the stage never settles, so
+  // SYNTHESIZE never resolves); a STALE gate from an earlier pass (any outcome declines — MI-13 counts that shape).
+  if (
+    isPipelineTask &&
+    input.resolvedSynthesize &&
+    currentTaskType?.status !== 'COMPLETED' &&
+    legGateFresh?.outcome == null &&
+    deadEndChildStageId &&
+    !deadEndExempt &&
+    !programLegCompletion.status &&
+    !programLegCompletion.executionStatus &&
+    (await programLeg())
+  ) {
+    const failed = await listFailedChildren(tx, deadEndChildStageId);
+    if (
+      failed.length > 0 &&
+      (await childTasksDispatchedBy(tx, { executionId, childStageId: deadEndChildStageId })).length === 0 &&
+      (await countUnsettledChildren(tx, deadEndChildStageId)) === 0
+    ) {
+      programLegCompletion = { executionStatus: 'FAILED' };
+      // legFailureMetaMerge stays NULL on this branch (AE/DB P1 condition 1): the fact is ONE atomic `||` merge after the
+      // cone walk — the `{...legMeta}` spread below must not also write `metadata` (BC19 lost update). Pinned by S15.
+      failedChildUnclosedPending = { childStageId: deadEndChildStageId, failed };
+      coneStageIdToMark = currentTaskType?.stageId ?? null;
+      coneReason = { reasonCode: UPSTREAM_FAILED_CHILD_UNCLOSED, reasonPhrase: FAILED_CHILD_UNCLOSED_CONE_PHRASE };
+      logger.warn(
+        { executionId, taskId: task.id, childStageId: deadEndChildStageId, failedChildren: failed.length,
+          casualties: failed.filter((f) => f.casualty).length, errorCode: FAILED_CHILD_UNCLOSED_TERMINALIZED },
+        'Program leg SYNTHESIZE ended unclosed with a FAILED child over a settled child stage — marked executionStatus=FAILED + forward cone so the program can escalate (SYN-1)'
+      );
+    }
   }
 
   await tx.task.update({
@@ -1240,36 +1328,36 @@ export async function runTerminalSuccessTx(
       data: { taskId: task.id, userId: input.commentUserId, text: legFailureComment, createdAt: endTime },
     });
   }
+  let coneTaskIds: string[] = [];
   if (coneStageIdToMark) {
-    // Four-way reason (2026-07-18, was three-way): truncation > harness-no-output >
-    // pre-flight-bail > duplicate-halt. Branch order above guarantees truncation set the
-    // completion first when both facts are true, so deriving from the inputs here stays
-    // faithful to which branch fired. isPreFlightBail is the branch's own flag (E6:
-    // deriving it from inputs is impossible — the bail sets neither input fact, and
-    // falling through to the duplicate-halt label mislabeled the cone attribution).
-    const isTruncation = input.truncationStalled;
-    const isHarnessNoOutput = !isTruncation && input.harnessNoOutput;
-    await markForwardConeBlocked(tx, task.id, coneStageIdToMark, {
-      reasonCode: isTruncation ? 'UPSTREAM_TRUNCATION_STALL'
-        : isHarnessNoOutput ? 'UPSTREAM_HARNESS_NO_OUTPUT'
-        : isPreFlightBail ? 'UPSTREAM_PRE_FLIGHT_BAIL'
-        : 'UPSTREAM_DUPLICATE_HALT',
-      reasonPhrase: isTruncation
-        ? 'produced no deliverable (truncated at the output-token ceiling)'
-        : isHarnessNoOutput
-        // Same reasonCode, two phrasings — the 4-way taxonomy is a CONSUMED contract and a 5th
-        // member has a cost, but "never linked a child stage" is FALSE of the SYNTHESIZE shape
-        // (the link is present; the cascades are spent). A cone explanation that is wrong about
-        // WHY is worse than a coarse one.
-        ? (input.synthesizeDeadEnd
-            ? 'produced no output at SYNTHESIZE, with every child already terminal (no cascade left to fire)'
-            : 'produced no output and never linked a child stage (nothing in flight)')
-        : isPreFlightBail
-        ? 'bailed in its own pre-flight (stamped cannotRun/escalated with no child stage — it can never run)'
-        : 'was halted as a duplicate and produced no deliverable',
+    // The label is the firing branch's own (`coneReason`, set beside `programLegCompletion` — SYN-1 fold #6). Every
+    // branch that sets `coneStageIdToMark` sets it, so the fallback below is unreachable; it keeps the old default.
+    const reason = coneReason ?? { reasonCode: 'UPSTREAM_DUPLICATE_HALT', reasonPhrase: 'was halted as a duplicate and produced no deliverable' };
+    coneTaskIds = await markForwardConeBlocked(tx, task.id, coneStageIdToMark, {
+      reasonCode: reason.reasonCode,
+      reasonPhrase: reason.reasonPhrase,
       failedTitle: currentTaskType?.title ?? '',
       commentUserId: input.commentUserId,
       now: endTime,
+    });
+  }
+
+  // SYN-1 write order, THIS branch only (fold #2, X3 — database-manager: the leg row is already locked by the task update,
+  // so the late `||` takes no new lock; order stays execution → leg → cone ascending id): task update → cone walk (above)
+  // → teardown READ → ONE `||` merge carrying `coneTaskIds` → the comment rendered FROM that fact. Siblings keep theirs.
+  if (failedChildUnclosedPending) {
+    const registered = await readRunScopedServices(tx, task.id);
+    const fact = buildFailedChildUnclosedFact({
+      executionId, childStageId: failedChildUnclosedPending.childStageId, at: endTime.toISOString(),
+      failed: failedChildUnclosedPending.failed, coneTaskIds, registered,
+    });
+    await tx.$executeRaw`
+      UPDATE tasks
+      SET metadata = COALESCE(metadata::jsonb, '{}'::jsonb) || jsonb_build_object('failedChildUnclosed', ${JSON.stringify(fact)}::jsonb)
+      WHERE id = ${task.id}`;
+    const titles = new Map(failedChildUnclosedPending.failed.map((f) => [f.id, f.title] as [string, string]));
+    await tx.comment.create({
+      data: { taskId: task.id, userId: input.commentUserId, text: renderFailedChildUnclosedComment(fact, titles, task.id), createdAt: endTime },
     });
   }
 

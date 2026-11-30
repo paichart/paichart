@@ -380,10 +380,12 @@ export function oaSelfTest(opts: { mutate?: OAMutation } = {}): { ok: boolean; f
   { // the lab's on-disk shape: the fact lives in editApplication.json, not sample.json
     const os = require('os') as typeof import('os');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-'));
-    fs.writeFileSync(path.join(tmp, 'sample.json'), JSON.stringify({ costUsd: 0 }));
-    fs.writeFileSync(path.join(tmp, 'editApplication.json'), JSON.stringify({ fact: { state: 'applied', applied: 2, total: 2, candidateDigest8: 'aaaa1111' }, refusals: [] }));
-    const disk = scoreOAAuthor(m === 'digest-blind' ? JSON.parse(fs.readFileSync(path.join(tmp, 'sample.json'), 'utf8')) : sampleWithEditApplication(tmp), literal, { ports: P, expectApplied: '2/2', expectDigest8: 'aaaa1111' }, m);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    let disk: ReturnType<typeof scoreOAAuthor>;
+    try { // GOLDEN-SET-TEST-TMP-LEAK: removed on a throw too
+      fs.writeFileSync(path.join(tmp, 'sample.json'), JSON.stringify({ costUsd: 0 }));
+      fs.writeFileSync(path.join(tmp, 'editApplication.json'), JSON.stringify({ fact: { state: 'applied', applied: 2, total: 2, candidateDigest8: 'aaaa1111' }, refusals: [] }));
+      disk = scoreOAAuthor(m === 'digest-blind' ? JSON.parse(fs.readFileSync(path.join(tmp, 'sample.json'), 'utf8')) : sampleWithEditApplication(tmp), literal, { ports: P, expectApplied: '2/2', expectDigest8: 'aaaa1111' }, m);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     if (disk.editOk !== true) failures.push(`EDIT: the on-disk editApplication.json fact was not read (${disk.applied} ${disk.digest8})`);
   }
   if (blockEvidence(literal, '4318', m)) failures.push('EVIDENCE: a literal with no listener block read as evidenced');

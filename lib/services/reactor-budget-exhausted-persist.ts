@@ -26,7 +26,7 @@ import { prisma } from '@/lib/prisma';
 import { mcpLogger } from '@/lib/logger';
 import { withSerializationRetry } from '@/lib/database/serialization-retry';
 import { markForwardConeBlocked } from './mark-forward-cone';
-import { ACTIVE_EXECUTION_STATUSES } from './child-stage-settled';
+import { ACTIVE_EXECUTION_STATUSES, isProgramLeg } from './child-stage-settled';
 
 const log = mcpLogger.child({ module: 'ReactorBudgetExhausted' });
 
@@ -79,7 +79,7 @@ export async function handleReactorBudgetExhausted(input: BudgetExhaustedInput):
       // Row is locked by the CAS above, so this read-then-merge cannot lose a concurrent write.
       const harness = await tx.task.findUnique({
         where: { id: input.harnessTaskId },
-        select: { metadata: true, stageId: true, title: true, stage: { select: { name: true } } },
+        select: { metadata: true, stageId: true, title: true, type: true },
       });
       const meta = (harness?.metadata as Record<string, unknown> | null) ?? {};
       await tx.task.update({
@@ -120,8 +120,10 @@ export async function handleReactorBudgetExhausted(input: BudgetExhaustedInput):
 
       // Program LEG only: its forward cone (Node C, gates, consumer legs) would otherwise re-hang the
       // program one node downstream. A program ROOT and a standalone pipeline are leg-mark only.
-      const isProgramLeg = !!harness?.stage?.name?.startsWith('Program: ');
-      if (isProgramLeg && harness?.stageId) {
+      // Bug Class 87: a leg is harness-owned (the shared definition). The stage-name test this replaced cone-marked
+      // a program ROOT in a person-named "Program: …" stage, against the sentence above.
+      const isLeg = harness ? await isProgramLeg(tx, { id: input.harnessTaskId, type: harness.type }) : false;
+      if (isLeg && harness?.stageId) {
         coneTaskIds = await markForwardConeBlocked(tx, input.harnessTaskId, harness.stageId, {
           reasonCode: 'UPSTREAM_REACTOR_BUDGET_EXHAUSTED',
           reasonPhrase: `exhausted its re-entry budget (${input.generation} of ${input.budget}) and was stopped`,

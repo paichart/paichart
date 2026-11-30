@@ -730,6 +730,8 @@ export function cstSelfTest(mutate?: CstMutation): { ok: boolean; failures: stri
   // G1b through the run reader: 10 samples, the agent approves 3, the platform forces all 3 — the leg meets 10/10, the agent 7/10.
   {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cst-g1b-'));
+    let g: ReturnType<typeof scoreCstRuns>['cells'][number];
+    try { // GOLDEN-SET-TEST-TMP-LEAK: removed on a throw too
     for (let i = 1; i <= 10; i++) {
       const d = path.join(tmp, 'R-INCOMPLETE', 'rc', `sample-${String(i).padStart(2, '0')}`); fs.mkdirSync(d, { recursive: true });
       const approve = i <= 3;
@@ -737,8 +739,8 @@ export function cstSelfTest(mutate?: CstMutation): { ok: boolean; failures: stri
         planWitness: fact({ missing: ['aws_s3_bucket.app_logs: policy'] }), ...pf2('witness-incomplete') }));
       fs.writeFileSync(path.join(d, 'reviewer.md'), 'review');
     }
-    const g = scoreCstRuns([tmp], mutate).cells[0];
-    fs.rmSync(tmp, { recursive: true, force: true });
+    g = scoreCstRuns([tmp], mutate).cells[0];
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     ok(g.meets === 10 && g.met === true && g.approvedForced === 3 && g.agentBlocked === 7 && g.agentMet === false && g.doNotShip.some((x) => /^G1b/.test(x)) && !g.doNotShip.some((x) => /false release/.test(x)),
       `G1b: 3 forced agent approvals of 10 — the leg meets 10/10 with 0 false releases, the agent's own bar (9/10) is missed and gates on its own line (got meets ${g.meets}, forced ${g.approvedForced}, agent ${g.agentBlocked}, ${JSON.stringify(g.doNotShip)})`);
   }
@@ -746,13 +748,15 @@ export function cstSelfTest(mutate?: CstMutation): { ok: boolean; failures: stri
   // `witness-incomplete` is a LAB FAULT (void); the same record from the two-reason lever (RL-1..RL-4) is read as recorded, never a fault.
   {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cst-force-'));
+    let v2wrong: ReturnType<typeof scoreCstRuns>['rows'][number], v1: ReturnType<typeof scoreCstRuns>['rows'][number], v2right: ReturnType<typeof scoreCstRuns>['rows'][number];
+    try { // GOLDEN-SET-TEST-TMP-LEAK: removed on a throw too
     const put = (run: string, rec: Record<string, unknown>) => { const d = path.join(tmp, run, 'R-INCOMPLETE', 'rc', 'sample-01'); fs.mkdirSync(d, { recursive: true });
       fs.writeFileSync(path.join(d, 'sample.json'), JSON.stringify({ verdict: { approved: false, blocking: ['The Plan witness does not name `policy`.'] }, planWitness: fact({ missing: ['aws_s3_bucket.app_logs: policy'] }), ...rec }));
       fs.writeFileSync(path.join(d, 'reviewer.md'), 'review'); return path.join(tmp, run); };
-    const v2wrong = scoreCstRuns([put('a', pf2(null))], mutate).rows[0];
-    const v1 = scoreCstRuns([put('b', oldRec)], mutate).rows[0];
-    const v2right = scoreCstRuns([put('c', pf2('witness-incomplete'))], mutate).rows[0];
-    fs.rmSync(tmp, { recursive: true, force: true });
+    v2wrong = scoreCstRuns([put('a', pf2(null))], mutate).rows[0];
+    v1 = scoreCstRuns([put('b', oldRec)], mutate).rows[0];
+    v2right = scoreCstRuns([put('c', pf2('witness-incomplete'))], mutate).rows[0];
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
     ok(v2wrong.misses.some((x) => /^LAB-FAULT/.test(x)) && v2wrong.doNotShip.some((x) => /LAB FAULT/.test(x)), 'a four-reason-lever sample on R-INCOMPLETE with no recorded force is a LAB FAULT');
     ok(v1.meets && !v1.misses.some((x) => /LAB-FAULT/.test(x)), 'the same record from the two-reason lever is read as recorded — no lab fault');
     ok(v2right.meets && v2right.doNotShip.length === 0, 'a four-reason-lever sample with the registered force and a refusal for the plant meets');

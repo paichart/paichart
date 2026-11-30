@@ -1,7 +1,8 @@
 # pAIchart documentation
 
 Everything you need to install, run and operate pAIchart starts on this page. Pick the heading that matches what you are doing.
-A word you do not know: [GLOSSARY.md](GLOSSARY.md).
+A word you do not know: [GLOSSARY.md](GLOSSARY.md). What changed in each release: [CHANGELOG.md](CHANGELOG.md). What pAIchart
+does not do or check yet: [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md).
 
 The `.claude/` directory holds two agents for Claude Code and the maintainers' development method (protocols and patterns). You do
 not need it to install or run pAIchart.
@@ -54,6 +55,7 @@ repository, and needs nothing but the files in that repository.
 | [Pipelines](PIPELINES.md) | Reference on a single pipeline: kept files, writing a task, where each device's configuration is read from, reading a result. |
 | [Reading a run](READING-A-RUN.md) | How to read a completed run and decide whether to trust it. |
 | [Troubleshooting a run](TROUBLESHOOTING-A-RUN.md) | A run has stopped, or you cannot tell whether it has: where it is, why, and what to do. |
+| [Known limitations](KNOWN-LIMITATIONS.md) | What pAIchart does not do or check yet, when you would meet each limit, and what to do instead. |
 | [GLOSSARY.md](GLOSSARY.md) | Every term these documents use, in plain words. |
 | [Walkthroughs](walkthroughs/README.md) | One guided tour per domain (network, Kubernetes, Terraform, observability) and one of a whole program. |
 
