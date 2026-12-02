@@ -1,5 +1,9 @@
 # Docker MCP Service Gold Standard Pattern v2
 
+> ⛔ **2026-12-01: `snowflake-service` (3106) and `token-validator-service` / test-auth (3105) were RETIRED** (owner; unused, memory for the
+> deploy guard). Their mentions below are history; the External-OAuth and JWKS mechanisms they illustrated still exist in the hub.
+> Record: `.claude/knowledge/mcp-servers/README.md`, `cline_docs/reviews/security-demo-services-2026-12-01/VETTING.md`.
+
 **Type**: Implementation Pattern (end-to-end service creation)
 **Confidence**: 98% (production-validated March 2026)
 **Status**: Complete — evolved from v1 (browser-automation) + EIA + Snowflake learnings

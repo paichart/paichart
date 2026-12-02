@@ -36,7 +36,9 @@ PREAMBLE = ("""> **Installing or running pAIchart? Start at [`docs/README.md`](d
 
 - **Helping someone run pAIchart.** Two agents are in `.claude/agents/`: `paichart-operator` (launch a program, explain each gate,
   read a result, diagnose a stopped run) and `paichart-spec-writer` (write `requirements.md` and `topology.json` for a change).
-  The documents they work from are in `docs/`. Never release an approval gate the person has not approved, and never start
+  The documents they work from are in `docs/`; for work outside a program (a project plan built by hand, an approval gate
+  whose follow-up runs on release, a report pipeline, calling a hub service) start at `docs/PROJECTS-AND-SERVICES.md`.
+  Never release an approval gate the person has not approved, and never start
   something that spends their Anthropic credit without saying so first.
 - **Use the pAIchart tools first, not the database.** The hub's MCP tools (`project`, `perform`, `template`, `services`,
   `registry`, `search`, `fetch`, `analytics`, `list_prompts`, `prompt_command`) are how you read and change projects, tasks,

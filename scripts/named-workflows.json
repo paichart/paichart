@@ -112,72 +112,6 @@
     "createdBy": null
   },
   {
-    "name": "cross-service-compute-bound-demo",
-    "description": "Two-step workflow that exercises real Snowflake compute end-to-end, complementing cross-service-identity-chain-demo. Step 1 validates the caller's JWT via token-validator-service. Step 2 issues a non-cacheable warehouse-bound query (uses RANDOM() so the Snowflake result cache cannot serve a stale answer). Requires `workflow.execute` with a `povId` where the caller has team membership on a POV that grants access to Snowflake Service.\n\nWhile the underlying Snowflake account has compute available, the second step returns a row count from the TPCH NATION sample table. While the account is suspended (billing, quota, or warehouse-paused), the second step returns a clean `Snowflake query error: <upstream message>` without misleading auth-flow hints — verifying both the identity chain (Step 1) and the upstream error-surfacing behavior (Step 2). Useful for: customer compute-path onboarding, regression testing the auth-suffix removal, and demonstrating the full end-to-end identity-and-compute pipeline.",
-    "category": "onboarding",
-    "status": "ACTIVE",
-    "steps": {
-      "steps": [
-        {
-          "tool": "verify_auth",
-          "service": "token-validator-service",
-          "arguments": {}
-        },
-        {
-          "tool": "run_snowflake_query",
-          "service": "Snowflake Service",
-          "arguments": {
-            "statement": "SELECT COUNT(*) AS c FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.NATION WHERE N_NATIONKEY > FLOOR(RANDOM() * 100)"
-          }
-        }
-      ],
-      "timeout": 30000,
-      "requires": [
-        "povId"
-      ],
-      "executionMode": "sequential",
-      "failureStrategy": "continue"
-    },
-    "triggers": {},
-    "schedule": null,
-    "createdBy": null
-  },
-  {
-    "name": "cross-service-identity-chain-demo",
-    "description": "Two-step workflow demonstrating per-user identity forwarding across an MCP service chain. Step 1 validates that this caller's JWT was forwarded and decoded correctly. Step 2 proves the same identity was preserved into a second service call (Snowflake metadata listing).\n\nRequires `workflow.execute` with a `povId` where the caller has team membership on a POV that grants access to Snowflake Service. Useful for: customer auth-flow onboarding, regression-testing the token-forwarding pipeline, and end-to-end smoke tests after Hub deploys.",
-    "category": "onboarding",
-    "status": "ACTIVE",
-    "steps": {
-      "steps": [
-        {
-          "tool": "verify_auth",
-          "retries": 0,
-          "service": "token-validator-service",
-          "arguments": {},
-          "retryDelay": 2000
-        },
-        {
-          "tool": "list_objects",
-          "retries": 0,
-          "service": "Snowflake Service",
-          "arguments": {
-            "objectType": "databases"
-          },
-          "retryDelay": 2000
-        }
-      ],
-      "timeout": 30000,
-      "requires": [
-        "povId"
-      ],
-      "executionMode": "sequential",
-      "failureStrategy": "rollback"
-    },
-    "triggers": {},
-    "schedule": null,
-    "createdBy": null
-  },
-  {
     "name": "daily-energy-weather",
     "description": "daily-operational-snapshot runs a coordinated multi-service pull of the latest grid and weather intelligence for Texas.\nIt retrieves current generation mix, capacity, and utilization from EIA alongside real-time conditions and a 5-day forecast.\nThe workflow correlates infrastructure status with weather drivers to identify operational risk or optimization windows.\nOutputs support daily decisions on maintenance timing, dispatch posture, and energy-intensive scheduling.",
     "category": "general",
@@ -276,55 +210,6 @@
     "createdBy": null
   },
   {
-    "name": "jwks-validation-advanced-demo",
-    "description": "Complete JWKS validation with TypeScript, JavaScript, and Python examples (runs in parallel)",
-    "category": "testing",
-    "status": "ACTIVE",
-    "steps": {
-      "steps": [
-        {
-          "tool": "verify_auth",
-          "retries": 0,
-          "service": "token-validator-service",
-          "timeout": 10000,
-          "arguments": {
-            "testMessage": "TypeScript JWKS validation - ideal for Next.js/Node",
-            "codeLanguage": "typescript"
-          },
-          "retryDelay": 2000
-        },
-        {
-          "tool": "verify_auth",
-          "retries": 0,
-          "service": "token-validator-service",
-          "timeout": 10000,
-          "arguments": {
-            "testMessage": "JavaScript JWKS validation - ideal for browser/vanilla JS",
-            "codeLanguage": "javascript"
-          },
-          "retryDelay": 2000
-        },
-        {
-          "tool": "verify_auth",
-          "retries": 0,
-          "service": "token-validator-service",
-          "timeout": 10000,
-          "arguments": {
-            "testMessage": "Python JWKS validation - ideal for Flask/Django/FastAPI",
-            "codeLanguage": "python"
-          },
-          "retryDelay": 2000
-        }
-      ],
-      "timeout": 15000,
-      "executionMode": "parallel",
-      "failureStrategy": "continue"
-    },
-    "triggers": {},
-    "schedule": null,
-    "createdBy": null
-  },
-  {
     "name": "pov-status-report",
     "description": "List the projects (POVs) that are In Progress.\n\nWHAT IT DOES:\n1. Lists up to 10 projects whose status is IN_PROGRESS, with title, customer, status and priority\n\nWHEN TO USE:\n- A quick status check before a meeting\n- Portfolio health check\n\nNOTE: a new project starts as PROJECTED. Set it to In Progress (Edit POV) for it to appear here. With none in progress the workflow completes with an empty list.\n\nEXAMPLE:\nservices({ action: \"workflow.execute\", workflowName: \"pov-status-report\" })",
     "category": "reporting",
@@ -387,37 +272,6 @@
       "failureStrategy": "continue"
     },
     "triggers": {},
-    "schedule": null,
-    "createdBy": null
-  },
-  {
-    "name": "snowflake-token-test",
-    "description": "Single-step test of token passing to the Snowflake service. The caller must be on the team of the project (povId) they pass, so that the hub can forward their identity.",
-    "category": "automation",
-    "status": "ACTIVE",
-    "steps": {
-      "steps": [
-        {
-          "tool": "run_snowflake_query",
-          "retries": 0,
-          "service": "Snowflake Service",
-          "arguments": {
-            "statement": "SELECT N_NAME, N_REGIONKEY FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.NATION LIMIT 10"
-          },
-          "dependsOn": [],
-          "retryDelay": 2000
-        }
-      ],
-      "timeout": 60000,
-      "requires": [
-        "povId"
-      ],
-      "executionMode": "sequential",
-      "failureStrategy": "stop"
-    },
-    "triggers": {
-      "manual": true
-    },
     "schedule": null,
     "createdBy": null
   },
@@ -499,67 +353,6 @@
       "timeout": 60000,
       "executionMode": "sequential",
       "failureStrategy": "rollback"
-    },
-    "triggers": {},
-    "schedule": null,
-    "createdBy": null
-  },
-  {
-    "name": "token-troubleshooting-demo",
-    "description": "Troubleshoot token validation with POV context - see how trust levels change",
-    "category": "onboarding",
-    "status": "ACTIVE",
-    "steps": {
-      "steps": [
-        {
-          "name": "get_povs",
-          "tool": "project",
-          "service": "paichart-project-service",
-          "timeout": 10000,
-          "arguments": {
-            "limit": 1,
-            "action": "pov.list"
-          }
-        },
-        {
-          "name": "validate_with_pov",
-          "tool": "verify_auth",
-          "service": "token-validator-service",
-          "timeout": 10000,
-          "arguments": {
-            "testMessage": "POV Context Test - Checking trust level with POV context",
-            "codeLanguage": "typescript"
-          }
-        }
-      ],
-      "timeout": 25000,
-      "executionMode": "sequential",
-      "failureStrategy": "continue"
-    },
-    "triggers": {},
-    "schedule": null,
-    "createdBy": null
-  },
-  {
-    "name": "trust-level-basic-demo",
-    "description": "Introduction to trust levels and token validation - start here",
-    "category": "onboarding",
-    "status": "ACTIVE",
-    "steps": {
-      "steps": [
-        {
-          "tool": "verify_auth",
-          "service": "token-validator-service",
-          "timeout": 10000,
-          "arguments": {
-            "testMessage": "Welcome! This shows your trust level and whether you receive tokens.",
-            "codeLanguage": "typescript"
-          }
-        }
-      ],
-      "timeout": 15000,
-      "executionMode": "sequential",
-      "failureStrategy": "continue"
     },
     "triggers": {},
     "schedule": null,

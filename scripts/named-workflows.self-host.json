@@ -112,18 +112,6 @@
     }
   ],
   "examples": {
-    "trust-level-basic-demo": {
-      "needs": "token-validator-service",
-      "tool": "verify_auth"
-    },
-    "jwks-validation-advanced-demo": {
-      "needs": "token-validator-service",
-      "tool": "verify_auth"
-    },
-    "token-troubleshooting-demo": {
-      "needs": "token-validator-service",
-      "tool": "verify_auth"
-    },
     "task-completion-notify": {
       "needs": "notification-service",
       "tool": "broadcast",

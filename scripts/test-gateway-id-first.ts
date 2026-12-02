@@ -219,12 +219,13 @@ function registry(rows: Row[]) {
   let t2 = false; try { assertByNameSeedOwnsRow({ id: 'cloudflare-service', name: 'cloudflare-service' }, 'cloudflare-service'); assertByNameSeedOwnsRow(null, 'cloudflare-service'); } catch { t2 = true; }
   check('seed by-name arm: the self-match (name = its own id) and an absent row pass', !t2);
   const BY_NAME_ARM = /findFirst\(\{ where: \{ name: SERVICE_NAME \} \}\);\n\s*\/\/[^\n]*\n\s*assertByNameSeedOwnsRow\(existing, SERVICE_NAME\);/;
-  for (const [label, f] of [['cloudflare', 'scripts/seed-cloudflare-service.ts'], ['github', 'scripts/seed-github-service.ts']]) {
+  for (const [label, f] of [['cloudflare', 'scripts/seed-cloudflare-service.ts'], ['github', 'scripts/seed-github-service.ts'], ['greynoise', 'scripts/seed-greynoise-service.ts'], ['internetdb', 'scripts/seed-internetdb-service.ts'], ['abuseipdb', 'scripts/seed-abuseipdb-service.ts']]) {
     const src = readSeed(f);
     if (src === null) { console.log(`  (public export: ${f} is excluded by design — skipped)`); continue; }
     check(`static: ${label} seed guards its by-name update arm`, BY_NAME_ARM.test(src));
   }
-  for (const [f, n] of [['scripts/seed-browser-automation-service.ts', 1], ['scripts/seed-notification-service.ts', 1], ['scripts/seed-snowflake-service.ts', 1], ['scripts/register-internal-services.ts', 3]] as Array<[string, number]>) {
+  // seed-snowflake-service.ts left this list when the service was retired (2026-12-01).
+  for (const [f, n] of [['scripts/seed-browser-automation-service.ts', 1], ['scripts/seed-notification-service.ts', 1], ['scripts/register-internal-services.ts', 3]] as Array<[string, number]>) {
     const src = readSeed(f);
     if (src === null) { console.log(`  (public export: ${f} is excluded by design — skipped)`); continue; }
     check(`static: ${path.basename(f)} guards every upsert-by-id (${n})`, (src.match(/await assertSlugIdFree\(prisma, /g) || []).length === n && (src.match(/mCPTool\.upsert\(/g) || []).length === n);

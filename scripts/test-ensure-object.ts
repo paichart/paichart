@@ -160,7 +160,7 @@ console.log('=====================================\n');
 const MIN_SHARED_IMPORTERS = 8;      // absolute floor
 const MIN_INLINED_SERVICES = 5;      // absolute floor
 const BASELINE_SHARED_IMPORTERS = 20; // last updated 2026-06-09 (was 21 — lib/pov/services/metadata.ts ensureObject removed: updateMetadata converted to an atomic jsonb `||` UPDATE (BC19), so there is no app-side metadata read left to guard)
-const BASELINE_INLINED_SERVICES = 7;  // last updated 2026-04-10 — current production state
+const BASELINE_INLINED_SERVICES = 5; // 2026-12-01: was 7 — snowflake-service and test-auth-service (token-validator) were RETIRED (owner). greynoise-service and internetdb-service (added 2026-11-30) are Node packages WITHOUT an inlined ensureObject on purpose: they register tools via McpServer.registerTool with zod input schemas, so the SDK rejects a string-encoded argument with a typed error instead of a hand-written handler misreading it (the bug class this guard covers). Present packages = 7, inlined = 5.
 
 test('Pattern: TypeScript utility exists (lib/utils/ensure-object.ts)', () => {
   const filePath = path.resolve(REPO_ROOT, 'lib/utils/ensure-object.ts');

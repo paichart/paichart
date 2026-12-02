@@ -862,6 +862,7 @@ docs/OPERATING.md
 docs/PIPELINES.md
 docs/PROGRAM-SHAPES.md
 docs/PROGRAMS.md
+docs/PROJECTS-AND-SERVICES.md
 docs/READING-A-RUN.md
 docs/README.md
 docs/RUNNING.md
@@ -1435,6 +1436,7 @@ lib/utils/ensure-object.ts
 lib/utils/fetch-utils.d.ts
 lib/utils/fetch-utils.ts
 lib/utils/graph.ts
+lib/utils/held-edit-display.ts
 lib/utils/json-node-cap.ts
 lib/utils/local-date.ts
 lib/utils/lru-cache.ts
@@ -1952,6 +1954,7 @@ scripts/test-held-bytes-store.ts
 scripts/test-held-capture-compare.ts
 scripts/test-held-chain.ts
 scripts/test-held-edit-carrier.ts
+scripts/test-held-edit-display.ts
 scripts/test-held-edits-obs-git.ts
 scripts/test-held-edits.ts
 scripts/test-held-file-declaration.ts

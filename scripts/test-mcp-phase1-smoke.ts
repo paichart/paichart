@@ -998,9 +998,9 @@ async function run() {
       name: '80. ASSERT-ENDPOINT-SAFE — exempt service bypasses check even with private IP (update path)',
       endpoint: 'http://10.0.0.1/mcp',
       // SSRF_EXEMPT_SERVICES at lib/mcp/server/config/service-call-policy.js
-      // matches by name OR id. snowflake-service is a seeded internal first-
-      // party service in that allowlist (Docker-bootstrapped on platform install).
-      opts: { existingService: { id: 'snowflake-service', name: 'snowflake-service' }, action: 'update' },
+      // matches by name OR id. cloudflare-service is a seeded internal first-
+      // party service in that allowlist (snowflake-service was the example until its retirement 2026-12-01).
+      opts: { existingService: { id: 'cloudflare-service', name: 'cloudflare-service' }, action: 'update' },
       expect: 'accept' as const,
     },
   ];

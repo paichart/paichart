@@ -5,7 +5,7 @@
  * screenshot-documentation, competitor-price-monitor, task-completion-notify,
  * weekly-pov-digest) are all live in prod and are now captured in the complete prod
  * snapshot scripts/named-workflows.json, applied by scripts/seed-named-workflows.ts
- * (upsert by name, status-faithful, all 18 named workflows).
+ * (upsert by name, status-faithful, all named workflows — 12 since 2026-12-01).
  *
  * Two seeds for the same workflows risks drift, so this one is retired. The richer inline
  * descriptions that used to live here are NOT the live prod copy (prod's are leaner) —

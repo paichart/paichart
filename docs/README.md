@@ -39,6 +39,7 @@ repository, and needs nothing but the files in that repository.
 
 | Document | What it gives you |
 |---|---|
+| [Projects, gates, reports and services](PROJECTS-AND-SERVICES.md) | Build a project plan by hand, add an approval gate whose follow-up runs on release, produce a reviewed report with a pipeline, call the services on your hub within the call gate's rules, and use prompts. |
 | [Operator runbook](OPERATING.md) | Run a program from start to finish: launch, check the plan, release gates, read the result. |
 | [Gates](GATES.md) | What to check before you release each kind of gate, and how to apply a change package. |
 | [Connecting network devices](NETWORK-SERVICE.md) | What pAIchart reads on your switches, routers and firewalls and never does, the three read tools, the `## Device sources` block, working from Git files only, and what the Git-against-device comparison tells you |

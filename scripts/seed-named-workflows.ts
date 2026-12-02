@@ -7,7 +7,8 @@
  * This seed is a complete, version-controlled snapshot of prod `mcp_workflows`.
  *
  * SOURCE OF TRUTH: scripts/named-workflows.json — captured VERBATIM from prod on 2026-05-31
- * (18 workflows: 14 ACTIVE + 4 DEPRECATED). After this, edit named workflows via that JSON
+ * (18 workflows: 14 ACTIVE + 4 DEPRECATED at the time; 12 since 2026-12-01, when the six that needed the retired
+ * token-validator and Snowflake services were removed from the JSON and set DEPRECATED in prod). After this, edit named workflows via that JSON
  * + reseed, NOT direct DB writes (a direct edit drifts from source — the problem this fixes).
  *
  * STATUS-FAITHFUL: each workflow is seeded with its captured status, so DEPRECATED ones
@@ -28,9 +29,8 @@
  * rebuild or to re-apply source definitions. Prod already matches this snapshot, so a run
  * today is an idempotent no-op.
  *
- * RUNTIME CAVEAT (definition validity ≠ runs-today): Snowflake-dependent workflows
- * (cross-service-*, snowflake-token-test) only EXECUTE once Snowflake billing is active
- * (free trial lapsed 2026-05-31); their definitions are valid and seeded regardless.
+ * RUNTIME CAVEAT (2026-12-01): the Snowflake- and token-validator-dependent workflows are gone from the JSON (services
+ * retired); every workflow left calls a service that still exists on the hosted site.
  *
  * SELF-HOST MODE (2026-11-14, owner decision; cline_docs/reviews/selfhost-workflows-2026-11-14/). `npm run db:seed` passes
  * `--self-host`. A self-host has the built-in project service and whatever its owner registers (the install guide adds the
@@ -39,9 +39,9 @@
  * So, with the flag, the overlay `scripts/named-workflows.self-host.json` decides:
  *   - `install`  — three workflows, with definitions that call only services a self-host has (the engine has NO optional step:
  *                  a failed email step fails the whole workflow, so those steps are removed, not softened);
- *   - `examples` — four snapshot workflows created PAUSED, their description saying which service each needs;
+ *   - `examples` — snapshot workflows created PAUSED (one since 2026-12-01; was four), their description saying which service each needs;
  *   - anything else in the snapshot is NOT created.
- * An EXISTING self-host that already holds the 18 rows: nothing is deleted. A row that is not in `install` is set to PAUSED only
+ * An EXISTING self-host that already holds the 18 (now 12) rows: nothing is deleted. A row that is not in `install` is set to PAUSED only
  * when a service it calls has no ACTIVE row in mcp_tools (so a workflow the owner made runnable by registering the service is
  * left alone, and a re-seed does not pause it again). The built-in `paichart-*` services count as present.
  * WITHOUT the flag this script is unchanged: all 18, status-faithful. Production never runs it automatically.

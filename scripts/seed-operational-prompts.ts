@@ -858,7 +858,7 @@ registry(action: "tools", { service_name: "external-service" })
 
 - **[A] Understand trust levels** → See 6-Tier Hierarchy
 - **[B] Why didn't my service get a token?** → See Debugging Trust Issues
-- **[C] Test my integration** → See token-validator Service
+- **[C] Test my integration** → See Testing Your Integration
 - **[D] Learn trust determination** → See How Trust is Calculated
 - **[E] Understand token security** → See Token Passing Policy
 
@@ -1142,27 +1142,17 @@ services({ action: "call",
 
 #### Step 1: Check What Trust Level You Have
 
+Call **your own** service as a workflow step and log, in the service, whether \`_context\` carried a token:
+
 \`\`\`javascript
-// Test with token-validator service
 services({ action: "workflow.execute",
   povId: "your-pov-id",  // Optional
-  steps: [{
-    service: "token-validator-service",
-    tool: "verify_auth",
-    arguments: {}
-  }]
+  steps: [{ service: "<your-service>", tool: "<tool>", arguments: {} }]
 })
 \`\`\`
 
-**Response shows**:
-\`\`\`json
-{
-  "trustLevel": "OWNER",  // Your current trust level
-  "tokenReceived": true,
-  "explanation": "You own this service, so you receive a token",
-  "howToImprove": null
-}
-\`\`\`
+Then check the trust inputs: \`registry(action: "list")\` (do you own the service?) and \`project(action: "pov.details")\`
+(is the service owner on the POV team?). The table in Step 2 maps those to a trust level.
 
 ---
 
@@ -1285,134 +1275,28 @@ Alice calls data-service in POV context
 
 ---
 
-## Section C: token-validator Service (Test Your Integration)
+## Section C: Testing Your Integration
 
-### What is token-validator?
+The hosted demo service that echoed your trust level and validated your token (\`token-validator-service\`) was
+retired on 2026-12-01, together with its three demo workflows. Test against **your own** registered service instead:
 
-**Purpose**: Test and verify external service authentication integration.
-
-**Service name**: \`test-auth-service\` or \`token-validator-service\`
-
-**What it does**:
-1. Receives service call with \`_context\`
-2. Shows your trust level (with jwtCapable boolean and trustDecision reasoning)
-3. Validates token via JWKS (if received)
-4. Provides step-by-step validation results
-5. Shows enhanced visual formatting (box header, RESULTS, SUMMARY)
-6. Optionally shows copy-paste code examples (set \`includeCodeExample: true\`)
-
----
-
-### How to Use
-
-**Visual Testing (Enhanced Format)** ⭐ NEW:
+1. Register your service and confirm \`services(action: "call")\` reaches it.
+2. Run it as a workflow step — only workflows carry your identity:
 \`\`\`javascript
 services({ action: "workflow.execute",
-  steps: [{
-    service: "token-validator-service",
-    tool: "verify_auth",
-    arguments: { enhancedFormat: true }  // ← Beautiful visual output!
-  }]
+  povId: "cm123...",  // a POV whose team you are on (optional for OWNER)
+  steps: [{ service: "<your-service>", tool: "<tool>", arguments: {} }]
 })
 \`\`\`
-
-**Or use our pre-built demo** (easier):
-\`\`\`javascript
-services({ action: "workflow.execute", workflowName: "trust-level-basic-demo"})
-\`\`\`
-
-**See complete visual guide:** \`/prompt DEMO-token-validation\`
-
-**Programmatic Use (Raw JSON):**
-\`\`\`javascript
-services({ action: "workflow.execute",
-  steps: [{
-    service: "token-validator-service",
-    tool: "verify_auth",
-    arguments: { enhancedFormat: false }  // ← Parse this in scripts
-  }]
-})
-\`\`\`
-
-**With POV context:**
-\`\`\`javascript
-services({ action: "workflow.execute",
-  povId: "cm123...",  // Your POV ID
-  steps: [{
-    service: "token-validator-service",
-    tool: "verify_auth",
-    arguments: { enhancedFormat: true }
-  }]
-})
-\`\`\`
-
-**What you'll get**:
-- ✅ Your trust level (OWNER, TEAM_MEMBER, SCOPED, or ANONYMOUS)
-- ✅ Whether you receive tokens (yes/no + explanation)
-- ✅ 11-step JWKS validation process
-- ✅ Copy-paste TypeScript code (145 lines)
-- ✅ Component 5 verification
-- ✅ Performance metrics (avg 34ms)
-
-**Time**: 10 seconds (faster than building ad-hoc workflow!)
-
-**Advanced**: Try the other demos:
-- \`trust-level-basic-demo\` - Learn trust basics
-- \`jwks-validation-advanced-demo\` - Get TypeScript + JavaScript + Python examples
-- \`token-troubleshooting-demo\` - Debug trust level changes with POV context
-
-See [I] **HOWTO-use-workflows** for complete workflow documentation.
-
----
-
-### Response Breakdown
-
-\`\`\`json
-{
-  "trustLevel": "OWNER",
-  "tokenReceived": true,
-  "validation": {
-    "step1": "✅ Token extracted from _context",
-    "step2": "✅ JWKS fetched (34ms)",
-    "step3": "✅ Public key found (kid: paichart-2026-04)",
-    "step4": "✅ Signature valid (RS256)",
-    "step5": "✅ Issuer valid (https://paichart.app)",
-    "step6": "✅ Audience valid (https://paichart.app/mcp/<your-service-slug>, RFC 8707 per-service)",
-    "step7": "✅ Token not expired",
-    "step8": "✅ Claims extracted"
-  },
-  "claims": {
-    "sub": "user456",
-    "email": "alice@company.com",
-    "role": "ADMIN",
-    "aud": "https://paichart.app/mcp/<your-service-slug>",
-    "iss": "https://paichart.app",
-    "azp": "claude-desktop"
-  },
-  "codeExamples": {
-    "typescript": "...",
-    "javascript": "...",
-    "python": "..."
-  },
-  "howToImprove": null
-}
-\`\`\`
-
-**If no token received**:
-\`\`\`json
-{
-  "trustLevel": "SCOPED",
-  "tokenReceived": false,
-  "explanation": "Service owner not in POV team",
-  "howToImprove": "Invite service owner to your POV team to receive tokens"
-}
-\`\`\`
-
----
+3. In your service, log whether \`_context\` carried a token, then validate it against the JWKS endpoint (signature,
+   issuer, the per-service audience \`https://paichart.app/mcp/<your-service-slug>\`, expiry). The full procedure and code
+   are in \`/prompt HOWTO-validate-jwt-tokens\`.
+4. No token? Work through **Debugging Trust Issues** above: ownership (\`registry(action: "list")\`), POV team membership
+   (\`project(action: "pov.details")\`), and whether the call was a workflow.
 
 ### Validation Time
 
-**Typical**: ~34ms (JWKS fetch + signature validation)
+**Typical**: ~34ms (JWKS fetch + signature validation; measured with the retired demo service)
 
 **Why fast**:
 - JWKS cached (24-hour TTL)
@@ -1594,10 +1478,7 @@ async function myTool(args) {
 
 ### For External Service Developers
 
-1. **Test with token-validator** - Verify your integration works before deployment
-   \`\`\`javascript
-   services({ action: "workflow.execute", steps: [{ service: "token-validator-service", tool: "verify_auth" }] })
-   \`\`\`
+1. **Test with your own service first** - Run it as a workflow step and validate the token it receives (Section C)
 
 2. **Validate tokens via JWKS** - Don't trust _context without verification
    \`\`\`javascript
@@ -1642,7 +1523,7 @@ async function myTool(args) {
 
 3. **Register your own services for full control** - OWNER trust guaranteed
 
-4. **Test before deploying workflows** - Use token-validator to verify trust
+4. **Test before deploying workflows** - Confirm your service receives and validates a token (Section C)
 
 ---
 
@@ -1682,7 +1563,7 @@ async function myTool(args) {
 ## 💬 Support
 
 **Trust Level Questions**: ${SUPPORT_CONTACT}
-**Token Validation Issues**: Use token-validator service first
+**Token Validation Issues**: \`/prompt HOWTO-validate-jwt-tokens\`
 **Documentation**: https://paichart.app/docs
 
 ---
@@ -1713,7 +1594,7 @@ async function myTool(args) {
 
 ### Debugging Checklist
 
-✅ Test with token-validator service
+✅ Validate the token in your own service (JWKS)
 ✅ Check ownership (\`registry(action: "list")\`)
 ✅ Check POV team membership (\`project(action: "pov.details")\`)
 ✅ Verify service is private vs public
@@ -1749,7 +1630,7 @@ const email = verified.email;
 ---
 
 **Version**: 1.0 | **Created**: 2026-02-02 | **Status**: Production-Ready
-**Validation**: token-validator service (34ms JWKS validation, 100% success)`,
+**Validation**: 34ms JWKS validation, measured with the token-validator demo service (retired 2026-12-01)`,
   },
   {
     name: 'DEMO-mcp-platform',
@@ -1965,18 +1846,18 @@ This establishes MCP as an AI-operable coordination platform, not just an integr
   },
   {
     name: 'DEMO-token-validation',
-    description: "Visual guide to token validation",
+    description: "RETIRED 2026-12-01 with its token-validator-service (kept DEPRECATED for history). Validate tokens in your own service: HOWTO-validate-jwt-tokens",
     category: AgentCategory.DOCUMENTATION,
     useCase: "See comprehensive validation results with enhanced formatting",
     complexity: AgentComplexity.MEDIUM,
     estimatedTime: 300,
-    status: AgentTemplateStatus.ACTIVE,
+    status: AgentTemplateStatus.DEPRECATED,  // 2026-12-01: its token-validator-service was retired
     isPublic: true,
     tags: ['mcp', 'interactive', 'domain:devops'],
     version: "1.0.0",
     variables: {} as any,
     examples: {} as any,
-    promptText: `# Token Validator — Visual Validation Showcase
+    promptText: `# Token Validator — Visual Validation Showcase (RETIRED 2026-12-01 — the service below no longer exists)
 
 > **Gold standard MCP service response UX demonstration**
 >
@@ -2809,27 +2690,11 @@ services(action: "call", {
 
 ---
 
-### Test with token-validator (IMPORTANT!)
+### Test token forwarding (IMPORTANT if your service validates tokens)
 
-**Verify token authentication** (if your service validates tokens):
-
-\`\`\`javascript
-services(action: "workflow.execute", {
-  steps: [{
-    service: "test-auth-service",
-    tool: "verify_auth",
-    arguments: {}
-  }]
-})
-\`\`\`
-
-**Shows**:
-- Your trust level (should be OWNER)
-- Whether you received a token (should be YES)
-- JWKS validation results (11 steps)
-- Copy-paste code examples for your service
-
-**Why important**: Confirms your service will receive tokens and can validate them via JWKS.
+Call your service as a **workflow step** (only workflows forward your identity) and confirm, in the service, that
+\`_context\` carries a token that validates against the JWKS endpoint — procedure and code in
+\`/prompt HOWTO-validate-jwt-tokens\`. As the service's owner you have OWNER trust, so a token should arrive.
 
 **Per-service audience (RFC 8707)**: tokens forwarded to your service carry \`aud: https://paichart.app/mcp/<your-service-slug>\` — accept *that* audience, not the generic \`/mcp\`. This is the security point: a token stolen from another service can't be replayed against yours (blast-radius isolation). For the full accept-list code (JS + Python, plus the legacy-overlap window), see [E] **HOWTO-validate-jwt-tokens**.
 
@@ -2842,7 +2707,7 @@ services(action: "workflow.execute", {
 - ✅ Health check returns "healthy"
 - ✅ Grade is "A" (full schemas)
 - ✅ \`services(action: 'call')\` returns expected results
-- ✅ token-validator shows OWNER trust + token received
+- ✅ (if it validates tokens) a workflow call delivers a token that validates against the JWKS endpoint
 
 **🎉 Success**: Your service is fully integrated!
 
@@ -2920,7 +2785,7 @@ Any of those belong in \`configuration\` (for owner/operator fields the Hub alre
 
 **Good**:
 
-> Snowflake data warehouse access with read-only SQL queries, schema exploration, and object metadata. Supports JWKS-authenticated workflow execution for user-scoped audit trails. Calls require \`workflow.execute\` with a \`povId\` where the caller has team membership for identity forwarding.
+> Data warehouse access with read-only SQL queries, schema exploration, and object metadata. Supports JWKS-authenticated workflow execution for user-scoped audit trails. Calls require \`workflow.execute\` with a \`povId\` where the caller has team membership for identity forwarding.
 
 **Bad** (anti-pattern from a real session):
 
@@ -3280,7 +3145,7 @@ Service call blocked by compliance policy: Tool 'delete_records' contains blocke
 2. ✅ **Add full schemas** - Upgrade to Grade A for best integration
 3. ✅ **Test privately first** - Use OWNER trust before going public
 4. ✅ **Configure rate limits** - Protect your service from abuse
-5. ✅ **Verify with token-validator** - Test token authentication works
+5. ✅ **Verify token forwarding** - A workflow call delivers a token your service validates
 
 ---
 
@@ -3409,9 +3274,9 @@ services(action: "call", {
   arguments: {...}
 })
 
-// Test token auth
+// Test token auth: run your own service as a workflow step, then validate the token it receives
 services(action: "workflow.execute", {
-  steps: [{ service: "test-auth-service", tool: "verify_auth" }]
+  steps: [{ service: "my-service", tool: "my_tool" }]
 })
 \`\`\`
 
@@ -3516,8 +3381,8 @@ Direct calls are really good: for one operation against a public-access service,
 
 - **Two or more operations that belong together** — ordering, output chaining, a shared failure policy, one audit record
 - **Identity forwarding (JWKS token passing)** — **only workflows carry your authenticated identity to the target service.** A workflow execution can pass a Hub-signed JWT (validated by the service via JWKS) so the service knows *who* is calling, at what trust level (OWNER / TEAM_MEMBER / SCOPED / ANONYMOUS), and can keep user-scoped audit trails. Direct \`services(call)\` does not forward your identity this way. Attach POV context with the \`povId\` parameter on \`workflow.execute\` — trust level depends on your team membership in that POV.
-  - ✅ **Live example**: the registered \`snowflake-service\` states it outright — "Calls require workflow.execute with a povId where the caller has team membership for identity forwarding." A direct \`call\` to a service like this won't authenticate; even a **single-step workflow** is the right shape when the service needs to know who you are.
-  - Deep dives: \`ABOUT-trust-levels\` (the 4 trust levels and when tokens are issued) and \`HOWTO-validate-jwt-tokens\` (validating them in your own service). Try it live, where \`token-validator-service\` is registered: \`services({ action: "workflow.execute", workflowName: "trust-level-basic-demo" })\`.
+  - ✅ **Rule of thumb**: if a service's description says calls need identity forwarding, a direct \`call\` to it won't authenticate; even a **single-step workflow** is the right shape when the service needs to know who you are.
+  - Deep dives: \`ABOUT-trust-levels\` (the 4 trust levels and when tokens are issued) and \`HOWTO-validate-jwt-tokens\` (validating them in your own service). To try it, run a single-step workflow against a service you registered and check the token in that service.
 
 Rule of thumb: **anonymous data in, one shot → \`call\`; identity, ordering, or chaining → \`workflow.execute\`** (even for a single step, if the service demands a token).
 
@@ -3545,9 +3410,6 @@ A new project starts as PROJECTED, so the two reports return empty lists until a
 
 | Workflow | Purpose | Needs |
 |----------|---------|-------|
-| **trust-level-basic-demo** | Learn trust levels & token passing | token-validator-service |
-| **jwks-validation-advanced-demo** | Code examples (TS, JS, Python) | token-validator-service |
-| **token-troubleshooting-demo** | Debug trust level issues | token-validator-service |
 | **task-completion-notify** | Complete a task and notify | notification-service |
 | **daily-energy-weather** | Multi-service: grid mix + capacity + weather (~4.5s measured) | eia-service, weather-service |
 
@@ -3586,7 +3448,7 @@ services({ action: "health", service_name: "weather-service", realtime: true })
 services({ action: "call", targetService: "weather-service", tool: "current_weather",
            arguments: { location: "Sydney,AU", units: "metric" } })
 \`\`\`
-Confirm one call works before wiring it into a multi-step workflow. Note: if the service requires your authenticated identity (JWKS token validation — e.g. \`snowflake-service\`), test with a **single-step \`workflow.execute\` + \`povId\`** instead, since direct calls don't forward identity (see "Call vs workflow" above).
+Confirm one call works before wiring it into a multi-step workflow. Note: if the service requires your authenticated identity (JWKS token validation), test with a **single-step \`workflow.execute\` + \`povId\`** instead, since direct calls don't forward identity (see "Call vs workflow" above).
 
 **Consumer checklist**: ☐ discovered ☐ schemas inspected ☐ health verified ☐ single call tested ☐ then \`workflow.execute\`.
 
@@ -3823,7 +3685,7 @@ Design: start with 2–3 steps; choose sequential for dependent work, parallel f
 - **[B] Understand JWKS** → See What is JWKS?
 - **[C] Component 5** → See Audience-Based Isolation
 - **[D] Code examples** → See Implementation Examples
-- **[E] Test integration** → See token-validator Service
+- **[E] Test integration** → See Testing Your Integration
 - **[F] Troubleshooting** → See Common Validation Errors
 
 ---
@@ -3835,7 +3697,7 @@ By the end of this guide, you'll understand:
 - ✅ What Component 5 is (audience-based isolation)
 - ✅ Why RS256 is secure (no shared secrets)
 - ✅ How to implement validation in TypeScript/JavaScript/Python
-- ✅ How to test with token-validator service
+- ✅ How to test the integration against your own service
 
 **Time**: 20-30 minutes
 
@@ -3952,15 +3814,8 @@ def validate_paichart_token(token: str):
 
 ### 💡 Quick Start: Get Working Code Examples
 
-**Want to see all 3 language implementations at once?**
-
-Run this workflow to get TypeScript, JavaScript, AND Python examples in parallel (15 seconds):
-
-\`\`\`javascript
-services(action: "workflow.execute", workflowName: "jwks-validation-advanced-demo")
-\`\`\`
-
-**Returns**: Complete working code for all 3 languages + validation results + performance metrics
+**Want all 3 language implementations?** The TypeScript, JavaScript and Python examples are in the sections below. (The
+\`jwks-validation-advanced-demo\` workflow that returned them in one call was retired with its demo service on 2026-12-01.)
 
 ---
 
@@ -4563,87 +4418,26 @@ res.json({ access_token: mcpToken });
 
 ---
 
-## Section G: token-validator Service (Test Your Integration)
+## Section G: Testing Your Integration
 
-### What is token-validator?
+The hosted \`token-validator-service\` demo was retired on 2026-12-01. Test with **your own** service:
 
-**Purpose**: Test and verify your JWKS integration works correctly.
-
-**Service**: \`test-auth-service\` or \`token-validator-service\` (port 3105)
-
-**What it does**:
-1. Receives your service call with \`_context\`
-2. Shows your trust level
-3. Validates token via JWKS (11-step verification)
-4. Returns step-by-step validation results
-5. Provides copy-paste code examples
-
----
-
-### How to Test
-
-**Basic test**:
+1. Register it (OWNER trust), then call it as a **workflow step** — direct \`services(call)\` does not forward identity:
 \`\`\`javascript
-services(action: "workflow.execute", {
-  steps: [{
-    service: "test-auth-service",
-    tool: "verify_auth",
-    arguments: {}
-  }]
+services({ action: "workflow.execute",
+  steps: [{ service: "<your-service>", tool: "<tool>", arguments: {} }]
 })
 \`\`\`
+2. In the service, log the token from \`_context\` and run the validation from Sections A–D: JWKS key by \`kid\`, RS256
+   signature, issuer \`https://paichart.app\`, audience \`https://paichart.app/mcp/<your-service-slug>\` (RFC 8707
+   per-service), expiry.
+3. **Validation time**: ~34ms (JWKS fetch + RS256 verification; JWKS cached).
 
-**Response**:
-\`\`\`json
-{
-  "trustLevel": "OWNER",
-  "tokenReceived": true,
-  "validation": {
-    "step1": "✅ Token extracted from _context",
-    "step2": "✅ JWKS fetched (34ms)",
-    "step3": "✅ Public key found (kid: paichart-2026-04)",
-    "step4": "✅ Signature valid (RS256)",
-    "step5": "✅ Issuer valid (https://paichart.app)",
-    "step6": "✅ Audience valid (https://paichart.app/mcp/<your-service-slug>, RFC 8707 per-service)",
-    "step7": "✅ Token not expired",
-    "step8": "✅ Claims extracted"
-  },
-  "claims": {
-    "sub": "user456",
-    "email": "alice@company.com",
-    "role": "ADMIN",
-    "aud": "https://paichart.app/mcp/<your-service-slug>",
-    "iss": "https://paichart.app",
-    "azp": "claude-desktop"
-  },
-  "codeExamples": {
-    "typescript": "...",  // Copy-paste ready
-    "javascript": "...",
-    "python": "..."
-  }
-}
-\`\`\`
+### If your service receives no token
 
-**Validation time**: ~34ms (JWKS fetch + RS256 verification)
-
----
-
-### Interpreting Results
-
-**If tokenReceived: false**:
-\`\`\`json
-{
-  "trustLevel": "SCOPED",
-  "tokenReceived": false,
-  "explanation": "Service owner not in POV team",
-  "howToImprove": "Join a POV team owned by the service owner to receive tokens"
-}
-\`\`\`
-
-**Solutions**:
 - Register your own service → OWNER trust
-- Join POV team → TEAM_MEMBER trust
-- Make service work without tokens → Use userId/email only
+- Join a POV team owned by the service owner → TEAM_MEMBER trust (pass \`povId\` on \`workflow.execute\`)
+- Make the service work without tokens → use userId/email only
 
 ---
 
@@ -4769,7 +4563,7 @@ console.log('Available kids:', jwks.keys.map(k => k.kid));
 
 ### Development
 
-1. ✅ **Test with token-validator** - Verify integration before deploying
+1. ✅ **Test against your own service** - Validate a real forwarded token before deploying (Section G)
 2. ✅ **Start private** - Test with OWNER trust first
 3. ✅ **Handle errors gracefully** - Return helpful error messages
 4. ✅ **Use TypeScript** - Type safety for token claims
@@ -4875,12 +4669,11 @@ audience: ['https://paichart.app/api', 'https://paichart.app/mcp']
 ### Testing
 
 \`\`\`javascript
-// Test your integration
+// Test your integration: call your own service as a workflow step,
+// then validate the forwarded token inside it (JWKS, issuer, per-service audience, expiry)
 services(action: "workflow.execute", {
-  steps: [{ service: "test-auth-service", tool: "verify_auth" }]
+  steps: [{ service: "my-service", tool: "my_tool" }]
 })
-
-// Returns: Trust level, validation steps, code examples
 \`\`\`
 
 ---

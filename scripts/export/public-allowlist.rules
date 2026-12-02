@@ -92,6 +92,9 @@
 + scripts/seed-browser-automation-service.ts
 + scripts/seed-github-service.ts
 - scripts/seed-*-service.ts
+# Security demo (2026-12-01): the threat-intel prompt seed calls greynoise/abuseipdb/internetdb, which are private
+# (their services and seeds are denied above) — keep the prompt seed private with them.
+- scripts/seed-security-demo-prompts.ts
 # PLATFORM-HELD-BYTES G3 operator base check — PUBLIC since 2026-11-13 (owner: docs/PIPELINES.md tells a self-hoster to run it before
 # applying a kept-file package; every module it imports is exported). It was private by GO-MINIMAL §2a (2026-10-16). Its fixture test
 # stays private (unwired).
@@ -210,6 +213,8 @@
 # Cherry-pick group 4 (owner 2026-11-13): 4.3 only.
 + docs/CONNECTING-YOUR-SERVICES.md
 + docs/SELF-HOST-RUN-SHEET.md
+# 2026-12-02 (owner): hand-built projects, approval gates with a step on release, report pipelines, hub service calls, prompts.
++ docs/PROJECTS-AND-SERVICES.md
 + data/geographical-default.json
 + docs/OAUTH-SETUP.md
 + docs/VERIFYING-SELF-HOST.md

@@ -21,7 +21,7 @@ Once connected via MCP (Claude Desktop, ChatGPT, or custom client), all document
 ## Key Capabilities
 - AI-native service discovery by capability (not by name)
 - Per-user JWT authentication via JWKS (RS256, 95/100 security score)
-- External OAuth for Snowflake, Databricks, Azure SQL (user's own identity, not stored credentials)
+- External OAuth support for data-warehouse services (the user's own identity, not stored credentials)
 - 6-tier trust level system (INTERNAL, TRUSTED, OWNER, TEAM_MEMBER, SCOPED, ANONYMOUS)
 - Multi-service workflow chaining (sequential, parallel, conditional execution modes)
 - Works with Claude Desktop, ChatGPT, and custom MCP clients
@@ -29,7 +29,6 @@ Once connected via MCP (Claude Desktop, ChatGPT, or custom client), all document
 
 ## Registered Services
 - Browser Automation: Web scraping, screenshots, PDFs, form filling via Playwright (7 tools)
-- Snowflake: SQL queries with per-user External OAuth authentication (3 tools)
 - EIA Energy Data: U.S. electricity generation, pricing, storage opportunity analysis (6 tools)
 - EODHD Financial: Real-time quotes, fundamentals, historical market data (4 tools)
 - Weather: Current conditions, forecasts, air quality via OpenWeatherMap (4 tools)
@@ -56,4 +55,4 @@ Once connected via MCP (Claude Desktop, ChatGPT, or custom client), all document
 ## Optional
 - Trust Level System: How authentication decisions are made (accessible via MCP prompts once connected)
 - Gold Standard Service Pattern: Build production MCP services with Docker (accessible via MCP prompts)
-- Token Validator Service: Test your JWT integration before going live — call via services(action: "call", targetService: "token-validator-service", tool: "verify_auth")
+- Token validation: validate forwarded JWTs in your own service via JWKS (prompt HOWTO-validate-jwt-tokens once connected)

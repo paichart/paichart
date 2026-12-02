@@ -10,6 +10,8 @@ import { Card } from '@/components/ui/Card';
 import { useTheme } from 'next-themes';
 
 import { cn } from '@/lib/utils'; // Import cn utility
+// Display only: a bare Held File Edits block would render as a heading + nested quotes (see the helper's header).
+import { fenceBareHeldEditBlocks } from '@/lib/utils/held-edit-display';
 
 interface MarkdownRendererProps {
   content: string;
@@ -19,6 +21,7 @@ interface MarkdownRendererProps {
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className }) => {
   const { theme } = useTheme();
   const isDark = theme === 'dark' || theme === 'dusk';
+  const displayContent = React.useMemo(() => fenceBareHeldEditBlocks(content), [content]);
   
   return (
     <Card className={cn("p-4 overflow-auto", className)}> {/* Apply className here, remove fixed height */}
@@ -90,7 +93,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
             },
           }}
         >
-          {content}
+          {displayContent}
         </ReactMarkdown>
       </div>
     </Card>
