@@ -14,6 +14,10 @@
  * @created 2026-06-09 (A — confidence-parse parity; 5-specialist review)
  */
 
+/** An agent's closing self-assessment line: line-start "Confidence: N" (markdown bullet/quote/bold allowed). */
+export const CLOSING_CONFIDENCE_LINE =
+  /^[ \t]*(?:[-*>#][ \t]*)*(?:\*\*|__)?confidence(?:[ \t]+(?:score|level|rating))?(?:\*\*|__)?[ \t]*[:=][ \t]*(?:\*\*|__)?[ \t]*(\d{1,3})(?!\d|\.\d)/gim;
+
 /** Objective-cap thresholds (do NOT diverge — single source of truth). */
 export const CONFIDENCE_CAP_CEILING = 60;
 export const CONFIDENCE_CAP_FAIL_RATE_THRESHOLD = 0.5;
@@ -34,6 +38,18 @@ export const CONFIDENCE_CAP_FAIL_RATE_THRESHOLD = 0.5;
  */
 export function parseConfidenceScore(text: string | null | undefined): number | null {
   let confidenceScore: number | null = null;
+  // The agent's own closing self-assessment wins first (2026-12-03, CONFIDENCE-QUOTED-SOURCE): a line that STARTS with
+  // "Confidence: N" (optionally bold / bulleted, optionally "Confidence Score|Level|Rating"). Without it, a mid-sentence
+  // quote of a SOURCE's own field outranked the agent's closing line by pattern priority — AbuseIPDB's verbatim sentence
+  // "(confidence score 0, low risk)" matched pattern 1 and recorded 0 for children that ended "Confidence: 92", which
+  // escalated the harness gate (<50). Last in-range anchored line wins; with none, the prior rules run unchanged.
+  if (text) {
+    const anchored = [...text.matchAll(CLOSING_CONFIDENCE_LINE)];
+    for (let i = anchored.length - 1; i >= 0; i--) {
+      const v = parseInt(anchored[i][1], 10);
+      if (v >= 0 && v <= 100) return v;
+    }
+  }
   if (text) {
     const patterns = [
       /confidence[:\s]+score[:\s]*(\d{1,3})\s*(?:\/\s*100|%)?/gi,     // "Confidence Score: 85/100"

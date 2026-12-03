@@ -43,6 +43,20 @@ eq('E13 "Confidence: 0" → 0 (NOT null!)', parseConfidenceScore('Confidence: 0'
 eq('E14 false-positive: "95% coverage. Confidence: 60" → 60', parseConfidenceScore('We had 95% test coverage. Confidence: 60.'), 60);
 eq('E15 legit number-first: "95% confidence" → 95', parseConfidenceScore('95% confidence in the data'), 95);
 eq('E16 case-insensitive "CONFIDENCE: 85/100" → 85', parseConfidenceScore('CONFIDENCE: 85/100'), 85);
+// 2026-12-03 CONFIDENCE-QUOTED-SOURCE: the agent's closing line beats a quoted source/upstream score (corpus replay: 49 of 1,893
+// stored results changed, every one to the agent's own closing line; 12 crossed the <50 escalation threshold).
+eq('E17 quoted AbuseIPDB "confidence score 0" vs closing "Confidence: 92" → 92',
+  parseConfidenceScore('abuseipdb: "no abuse reports in the last 30 days (confidence score 0, low risk)."\n\nConfidence: 92 — all sources responded'), 92);
+eq('E18 reviewer describing the Author\'s "terminal `Confidence: 85/100` line", own closing "Confidence: 90" → 90',
+  parseConfidenceScore('The terminal `Confidence: 85/100` line is the exempt one.\nVERDICT: APPROVED\nBlocking issues: none\nConfidence: 90'), 90);
+eq('E19 upstream "(confidence 20/100)" quoted mid-line, own closing line → 88',
+  parseConfidenceScore('the leg escalated (confidence 20/100) for want of a harvest.\nConfidence: 88'), 88);
+eq('E20 closing line with a full stop "Confidence: 92." → 92', parseConfidenceScore('quote (confidence score 0, low risk)\nConfidence: 92.'), 92);
+eq('E21 bold / bulleted closing line "- **Confidence**: 87/100" → 87', parseConfidenceScore('x (confidence score 3)\n- **Confidence**: 87/100'), 87);
+eq('E22 "Confidence Score: 80" as its own line still anchors → 80', parseConfidenceScore('upstream confidence 95/100\nConfidence Score: 80'), 80);
+eq('E23 two closing lines → the LAST wins (93)', parseConfidenceScore('Confidence: 95\n...\nConfidence: 93'), 93);
+eq('E24 a decimal like "Confidence: 9.5" is not an anchored score → falls back', parseConfidenceScore('Confidence: 9.5 on a 10 scale'), 9);
+eq('E25 KNOWN RESIDUAL: closing score not on its own line → prior pattern priority unchanged (quoted 40 wins)', parseConfidenceScore('We had 95% coverage (confidence score 40). Confidence: 60.'), 40);
 
 console.log('\n── Layer 2: applyConfidenceCap golden fixtures ──\n');
 eq('C1 >50% fail + score>60 → cap to 60', applyConfidenceCap(85, 4, 3), { score: 60, capped: true, original: 85 });
