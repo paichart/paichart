@@ -1183,6 +1183,7 @@ lib/mcp/server/utils/fuzzy-search-helper.js
 lib/mcp/server/utils/metadata-enhancer.js
 lib/mcp/server/utils/parameter-normalizer.js
 lib/mcp/server/utils/resilient-call.js
+lib/mcp/server/utils/response-shape-guard.js
 lib/mcp/server/utils/service-connection-pool.js
 lib/mcp/server/utils/smart-error-recovery.js
 lib/mcp/server/utils/type-coercion-helper.js
@@ -2090,6 +2091,7 @@ scripts/test-serialization-retry-boundary.ts
 scripts/test-series-cut-paths.ts
 scripts/test-service-call-args-coercion.ts
 scripts/test-service-descriptors-derivation.ts
+scripts/test-service-response-cap.ts
 scripts/test-session-store.ts
 scripts/test-settings-redaction.ts
 scripts/test-shared-pool-listen-replay.ts

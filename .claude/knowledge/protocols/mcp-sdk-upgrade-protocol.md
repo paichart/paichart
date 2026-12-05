@@ -96,6 +96,12 @@ npm run test:mcp-method-classifier      # 11 unit tests; VALID_MCP_METHODS dispa
 npm run test:routes-mcp-transport       # 17 unit tests; R11 POST + R12 GET SSE (Wave 6 Phase 6.5)
                                         # Covers ChatGPT manifest discovery + inner-closure auth (sec-ops C6)
                                         # — invariants likely to break on session-lifecycle SDK changes.
+npm run test:service-response-cap       # 24 tests; the external-service RESPONSE GUARD (2026-12-05). The guard wraps
+                                        # transport.onmessage AFTER client.connect() and passes a capped `fetch` to both
+                                        # client transports — both rely on SDK internals (shared/protocol.js sets onmessage;
+                                        # client/{streamableHttp,sse}.js read opts.fetch). If an SDK bump moves either, the
+                                        # guard silently unwires and a malicious service can block the hub for minutes.
+                                        # The suite drives the real Client against a fake hostile server — it must stay green.
 npm run test:all-validation             # 106+ platform-wide validation tests
 ```
 
