@@ -2686,6 +2686,21 @@ export interface ProtocolSeed {
    * comment terminator. That is not a joke at the reader's expense; it cost a compile.)
    */
   emitsMarkers: 'none' | readonly [MarkerName, ...MarkerName[]];
+  /**
+   * 🔴 REQUIRED, NO DEFAULT (2026-12-05, PROGRAM-GATE-FACTS-ON-REPORT-RUNS). TRUE only for a protocol whose pipelines have NO
+   * Author stage BY DESIGN — they produce a report, never a change package (today: `artifact-synthesis-protocol` ONLY).
+   *
+   * CONSEQUENCE: the lean card (`lean-card-facts.js`) prints the containment and rollback disposition lines of a run stamped with
+   * this protocol as `not checked — …` INSTEAD of the stored word, but ONLY when the run also had no program parent and no
+   * interface contract when stamped (one shared predicate, `isNoAuthorStandaloneReportStamp`). `report:gate` and the Node C
+   * discharge telemetry read the same predicate. Declaring TRUE is a claim the 2026-08-27 panel refused to make at leg tier for
+   * program legs — it is safe here only because the other two conditions confine it to runs no program gate reads.
+   *
+   * CLOSED LIST: `test:no-author-stage-protocols` pins the TRUE set to exactly `['artifact-synthesis-protocol']` and pins the
+   * runtime mirror (`NO_AUTHOR_STAGE_PROTOCOLS`, lean-card-facts.js) equal to it. Adding a protocol is a panel decision
+   * (cline_docs/reviews/program-gate-facts-report-runs-2026-12-05/), not an edit.
+   */
+  noAuthorStageByDesign: boolean;
   name: string;
   description: string;
   promptText: string;
@@ -3784,6 +3799,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // objective that doesn't match a domain protocol. Platform-wide blast radius — review with
     // the pipeline-harness-specialist before touching.
     emitsMarkers: 'none',
+    noAuthorStageByDesign: false,
     name: 'pipeline-orchestrator-protocol',
     description: 'The DEFAULT orchestration protocol for the Pipeline Harness — it defines the three-mode execution lifecycle (CREATE / ORCHESTRATE / SYNTHESIZE) and generic objective decomposition into 3-7 typed tasks (dependency wiring, template assignment, context chaining, confidence aggregation). Injected into every PIPELINE task; the harness follows it whenever no domain-specific protocol matches the objective.',
     // Universal rules injected once at runtime (execution-system-prompt.ts) — turn efficiency,
@@ -3795,6 +3811,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
   },
   {
     emitsMarkers: 'none',
+    noAuthorStageByDesign: true,
     name: 'artifact-synthesis-protocol',
     description: 'Seven-phase ETL workflow (plus optional Phase 0 source acquisition) for transforming raw unstructured source material (session history, customer interviews, decision records, support tickets, product analytics, or events from external MCP services like GitHub/Sentry/Jira/Slack) into a polished structured artifact (whitepaper, case study, blog post, RFP response, post-mortem). Use when the task description involves producing a deliverable from unstructured source material.',
     // Synthesis specialists (Research Analyst, Editorial Writer, Publication Reviewer) inherit the same turn
@@ -3815,6 +3832,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // orchestrator — the harness picks it by matching this description against the
     // task title/intent (no engine title-routing).
     emitsMarkers: ['Harvested Allocations', 'Derived Values', 'Consumed Values'],
+    noAuthorStageByDesign: false,
     name: 'network-provisioning-protocol',
     description: 'Domain-specific protocol for network device provisioning. Bound via the (protocol: network-provisioning) title token — resolved once and stamped at first execution; composed over the orchestration base. Produces an APPROVED CHANGE PACKAGE — never an applied change. Conditional Phase 0 (read-only state harvest + self-provision of the device read service) fires when current device state is not supplied in the task. A non-provisioning task bound here is a wrong binding — escalate via metadata.cannotRun (see the in-body fence).',
     promptText: PIPELINE_PROVISIONING_PROTOCOL,
@@ -3834,6 +3852,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // it alongside the orchestrator; the harness picks it by matching this description against the
     // task intent (4 of 10 protocol-tagged — headroom; see IMPLEMENTATION-PLAN.md B4 backlog note).
     emitsMarkers: ['Harvested Allocations', 'Derived Values', 'Consumed Values'],
+    noAuthorStageByDesign: false,
     name: 'kubernetes-gitops-protocol',
     description: 'Domain-specific protocol for Kubernetes/GitOps provisioning. Bound via the (protocol: kubernetes-gitops) title token — resolved once and stamped at first execution; composed over the orchestration base for a Kubernetes configuration / GitOps change (manifests, HPA, resource limits, ingress, right-sizing, drift reconciliation). Produces an APPROVED, declarative GitOps CHANGE PACKAGE — never an applied change. Conditional Phase 0 (a verbatim read of every Git file the Config sources block declares, plus a read-only cluster-state harvest + self-provision of the read-only k8s service when the block declares a live read) fires when the Config sources block declares a Git file or a live read; a leg with no Config sources block stops. A non-Kubernetes task bound here is a wrong binding — escalate via metadata.cannotRun (see the in-body fence).',
     promptText: PIPELINE_KUBERNETES_GITOPS_PROTOCOL,
@@ -3857,6 +3876,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // added 2026-09-10, sorts mid-list) — at the loadProtocols take:10 cap edge; if domain protocols
     // exceed 10, revisit the cap (REVIEW.md nice-to-have).
     emitsMarkers: ['Harvested Allocations', 'Derived Values', 'Consumed Values'],
+    noAuthorStageByDesign: false,
     name: 'terraform-iac-protocol',
     description: 'Domain-specific protocol for Terraform / cloud-IaC provisioning. Bound via the (protocol: terraform-iac) title token — resolved once and stamped at first execution; composed over the orchestration base for a Terraform / HCL / .tf change — a workspace, module, or provider resource (S3 bucket, security group, IAM policy, VPC, tag/naming standard, drift reconciliation). Produces an APPROVED HCL CHANGE PACKAGE as a PR — never an applied change. Phase 0 (read-only harvest: the declared .tf files through their Git service, and state through the read-only Terraform service when a live-read line declares it) runs whenever the Config sources block declares a git-file or live-read line. No drift is computed; the CI plan of the team is the witness. A non-Terraform task bound here is a wrong binding — escalate via metadata.cannotRun (see the in-body fence).',
     promptText: PIPELINE_TERRAFORM_IAC_PROTOCOL,
@@ -3876,6 +3896,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // phase4-promstack-rig); pAIchart hardens its own side (R10 at persist). 6 of 10
     // protocol-tagged after this entry.
     emitsMarkers: ['Consumed Values'],
+    noAuthorStageByDesign: false,
     name: 'observability-config-protocol',
     description: 'Domain-specific protocol for observability configuration (Prometheus / Grafana / OpenTelemetry). Bound via the (protocol: observability-config) title token — resolved once and stamped at first execution; composed over the orchestration base for an observability config change — a Prometheus scrape job, an alert or recording rule, an OTel collector pipeline/exporter/processor, or a provisioned Grafana dashboard/datasource. Produces an APPROVED OBSERVABILITY CHANGE PACKAGE (config files the platform holds edited by reference, other files in full + deterministic validator citations + rollback) — never an applied change. Phase 0 (read-only state harvest via the self-provisioned read-only observability service) is UNCONDITIONAL — the stack is live and the harvest is the witnessed authority. A non-observability task bound here is a wrong binding — escalate via metadata.cannotRun (see the in-body fence).',
     promptText: PIPELINE_OBSERVABILITY_CONFIG_PROTOCOL,
@@ -3901,6 +3922,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // program leg EMIT one. Matches the 2026-09-12 hand-read table. A mention-count gets this
     // wrong; see KNOWN_MENTION_NOT_MANDATE in test-protocol-marker-declarations.ts.
     emitsMarkers: 'none',
+    noAuthorStageByDesign: false,
     name: 'pov-program-protocol',
     description: 'Meta-domain protocol for a PROGRAM of pipelines. Bound via the (protocol: pov-program) title token — resolved once and stamped at first execution; composed over the orchestration base when the description asks to compose MULTIPLE domain pipelines from one design artifact — topology-as-code + requirements URLs. Each leg is a change leg (changes a system; produces a change package) or a value leg (publishes a value other legs consume; changes nothing), and the human approves each leg\'s type at the plan gate. Runs a Program Architect to produce a plan + interface contract, pauses at a mandatory human plan-approval gate, cascades the child pipelines, runs a program integration review, and synthesizes child FACTS into a programReleasable stamp. Release stays a human verdict. A single-domain provisioning or synthesis task bound here is a wrong binding — escalate via metadata.cannotRun (see the in-body fence).',
     promptText: PIPELINE_POV_PROGRAM_PROTOCOL,
@@ -3923,6 +3945,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // Version 2.0.0 is the tombstone; it never moves again (golden pins it by content, test-protocol-golden.ts).
     // 'none': the tombstone mentions no marker.
     emitsMarkers: 'none',
+    noAuthorStageByDesign: false,
     name: 'value-chain-program-protocol',
     description: 'Retired 2026-10, superseded by pov-program-protocol. A task stamped with this protocol cannot be re-routed (the stamp is fixed at first execution); relaunch as a new task titled with (protocol: pov-program). HOWTO-use-program-harness names the current program protocol.',
     promptText: VALUE_CHAIN_PROGRAM_TOMBSTONE,
@@ -3940,6 +3963,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // no author. Shares network-provisioning's section consts (self-provision, harvest discipline, anti-fabrication,
     // Phase 0 bullet, derived-values passage). DRAFT until B6; NOT_PUBLISHED until promotion (E-3).
     emitsMarkers: ['Harvested Allocations', 'Derived Values'],
+    noAuthorStageByDesign: false,
     name: 'network-derivation-protocol',
     description: 'Domain-specific protocol for a network VALUE leg: harvest current state read-only, derive a value (address aggregate, AS number) other legs consume, review the derivation against the harvest. Bound via the (protocol: network-derivation) title token — resolved once and stamped at first execution; composed over the orchestration base. Changes nothing; produces no change package.',
     promptText: PIPELINE_NETWORK_DERIVATION_PROTOCOL,
@@ -3961,6 +3985,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // The description is facts + the replacement route only. Version 2.0.0 is the tombstone; it never moves again
     // (protocol golden pins it by content). Was 1.11.0 (Domain-specific requirements authoring, Phase 6, 2026-09-21).
     emitsMarkers: 'none',
+    noAuthorStageByDesign: false,
     name: 'requirements-authoring-protocol',
     description: 'Retired 2026-11. pAIchart no longer generates a requirements.md: write one by hand with docs/WRITING-A-SPEC.md, starting from a released use case. A task stamped with this protocol cannot be re-routed (the stamp is fixed at first execution) and is not relaunched.',
     promptText: REQUIREMENTS_AUTHORING_TOMBSTONE,
@@ -3982,6 +4007,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // AUTOMATION/MEDIUM/human author to match prior hand-seeded GUI metadata.
     // Renderer supports {{var}} and single-level {{#if var}}...{{/if}} blocks.
     emitsMarkers: 'none',
+    noAuthorStageByDesign: false,
     name: 'HOWTO-use-pipeline-harness',
     description: 'Interactive guide for implementing autonomous multi-specialist pipelines using the Pipeline Harness — from objective to execution. Covers default 3-7 task decomposition, the artifact-synthesis-protocol with conditional Phase 0 source acquisition, the Deliverable Contract (finalResponse-as-deliverable-channel), and the policy-driven artifact set per task type.',
     promptText: PIPELINE_HARNESS_GUIDE,
@@ -4024,6 +4050,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // the engineer-facing counterpart is
     // .claude/knowledge/pipelines/PROGRAM-HARNESS-USER-GUIDE.md + siblings.
     emitsMarkers: 'none',
+    noAuthorStageByDesign: false,
     name: 'HOWTO-use-program-harness',
     description: 'Interactive guide for running a program (a pipeline-of-pipelines) — turning ONE design artifact into a reviewed, multi-domain, approved-but-unapplied deliverable across several vendors/tools/approval teams. The governing program protocol is selected by the title token (pov-program is the flagship; additional program protocols are selectable the same way). Covers the do-you-even-need-a-program triage, the two design artifacts, the two-execution PLAN → PLAN-SPAWN choreography, the mandatory plan-approval gate (born IN_PROGRESS — released with a single task.complete from MCP or the GUI Approve button (either works — enforcement and the cascade are identical)), per-team gates, parallel vs DAG-sequenced legs against a shared interface contract, and how to read programReleasable (a machine fact, never the release decision).',
     promptText: HOWTO_PROGRAM_HARNESS_GUIDE,
@@ -4063,6 +4090,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // workflow (owner staffs -> PM routes -> techo releases -> owner ships).
     // Companion of HOWTO-use-program-harness (the manual); loads it via prompt_command.
     emitsMarkers: 'none',
+    noAuthorStageByDesign: false,
     name: 'HOWTO-program-workflow',
     description: 'Persona router for the gated program workflow (pipeline-of-pipelines). Infers or asks who you are — owner, PM, or techo (technical approver) — then routes you to YOUR duties, YOUR pending approval gates, and per-task instructions, using pov.list / pov.details / task.list (assignee + status filters) and gate release via MCP task.complete or the GUI (either works). Owner path: POV have/create, artifacts pre-flight (raw-fetchable + JSON-sane), staff the team, launch, own the release. PM path: assign each approval gate to its approver, shepherd un-released gates. Techo path: find my gates, review what each approves (plan or change package), release or hold honestly (a comment records but does not drive revision — changes need edited artifacts + a fresh run). Companion to HOWTO-use-program-harness, which it loads on demand for the step mechanics.',
     promptText: HOWTO_PROGRAM_WORKFLOW_COMPANION,
@@ -4092,6 +4120,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // single-agent (one-agent-one-task) sibling of HOWTO-use-pipeline-harness.
     // Structured for canvas diagram rendering in demos (see the const comment).
     emitsMarkers: 'none',
+    noAuthorStageByDesign: false,
     name: 'HOWTO-run-an-agent',
     description: 'Interactive guide for running a single specialist agent on one task. Explains the two ways to start it — agent.assign (attaches AND auto-starts a dep-free task) vs. agent.configure + agent.execute (customize model/role/prompt, then run when ready) — the agentic loop (think → act → observe → repeat), the three loop guardrails (turn limit, result-size cap, confidence gate), and single-agent vs. pipeline. Structured to render as a clean canvas diagram in a demo.',
     promptText: HOWTO_RUN_AGENT_GUIDE,
@@ -4120,6 +4149,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
     // /prompt HOWTO-mcp-tools — teaches the entity(action:"verb") tool surface.
     // Diagram-first for canvas rendering in demos (before/after + entity->verb tree).
     emitsMarkers: 'none',
+    noAuthorStageByDesign: false,
     name: 'HOWTO-mcp-tools',
     description: 'How pAIchart\'s MCP tool surface works: the entity(action: "verb") pattern — 10 tools (6 action-routed + 4 standalone) exposing 34 actions, ~50% less per-turn context than the pre-consolidation 26 flat tools, nothing removed. Includes the entity->verb map, the 4 standalone tools, how to find the right action, and a before/after. Structured to render as a clean canvas diagram in a demo. Distills the Chapter 7 case study into a user how-to.',
     promptText: HOWTO_MCP_TOOLS_GUIDE,
@@ -4148,6 +4178,7 @@ This protocol was folded into observability-config-protocol (1.10.0, 2026-10-17)
 observability-config leg. Title new legs with \`(protocol: observability-config)\`.`;
 PROTOCOLS.push({
   emitsMarkers: 'none',
+  noAuthorStageByDesign: false,
   name: HELD_VARIANT_PROTOCOL,
   description: 'Retired 2026-10-17, folded into observability-config-protocol (1.10.0). Title new legs with (protocol: observability-config).',
   promptText: HELD_VARIANT_TOMBSTONE,

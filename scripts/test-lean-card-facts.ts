@@ -12,7 +12,7 @@
  */
 
 /* eslint-disable @typescript-eslint/no-var-requires */
-const { leanFactsLine, appendFactsLine } = require('../lib/mcp/server/tools/advanced/lean-card-facts');
+const { leanFactsLine, appendFactsLine, isNoAuthorStandaloneReportStamp, NO_AUTHOR_STAGE_PROTOCOLS } = require('../lib/mcp/server/tools/advanced/lean-card-facts');
 import * as fs from 'fs';
 import * as path from 'path';
 import { buildExecutionResultJson, pickResultJsonSummary, RESULT_JSON_SUMMARY_KEYS, RESULT_JSON_SUMMARY_NARROW_KEYS, LIVE_EVIDENCE_SUMMARY_WORDS, ExecutionResultJsonInput, ChainedContextSignal } from '../lib/services/execution-artifacts';
@@ -1158,6 +1158,134 @@ test('D3c: carriedInDerivedBlock survives the real pick NESTED inside derivation
     carriedInDerivedBlock: { source: 'a', entries: [{ kind: 'cidr', value: '10.0.0.0/30' }] } }, carriedInDerivedBlock: 'sibling' }) as Record<string, any>;
   expectEq(JSON.stringify(picked.derivationContainment.carriedInDerivedBlock), JSON.stringify({ source: 'a', entries: [{ kind: 'cidr', value: '10.0.0.0/30' }] }));
   expectEq('carriedInDerivedBlock' in picked, false); // a top-level sibling is stripped — the nesting is the only legal shape
+});
+
+// ── PROGRAM-GATE-FACTS-ON-REPORT-RUNS (2026-12-05) — NA* ─────────────────────────────────────────────────────────────
+// Review record: cline_docs/reviews/program-gate-facts-report-runs-2026-12-05/. Built through the REAL pick (pickResultJsonSummary),
+// from the stored shape of execution cmx3w8qt3004wyx3rz5m9ywgu (harness cmx3vqsf90010yx3r0y30pbnv, prod, read 2026-12-05).
+const NA_SCOPE = 'not checked — artifact-synthesis run with no program parent, interface contract or Author stage when stamped (stored value in pipeline-index.json)';
+const NA_TODAY_CONT = 'containmentDisposition: needs-node-c (no-author-child-leg-kind-undecidable) [program-gate conjunct]';
+const NA_TODAY_RB = 'rollbackDisposition: blocking (hard-gap)';
+function naStored(): Record<string, any> {
+  return {
+    confidenceScore: 78,
+    derivationContainment: { checked: false, reason: 'no-author-child', containmentDisposition: { disposition: 'needs-node-c', reason: 'no-author-child-leg-kind-undecidable' } },
+    rollbackContainment: { checked: false, reason: 'no-author-child', rollbackDisposition: { disposition: 'blocking', reason: 'hard-gap' } },
+    dialectLint: { checked: false, reason: 'no-author-child', contractApplicability: { basis: 'no-program-parent', expected: false } },
+    contractPropagation: { checked: false, reason: 'no-contract-on-leg', contractApplicability: { basis: 'no-program-parent', expected: false } },
+    protocolInjection: { base: { name: 'pipeline-orchestrator-protocol', version: '3.19.0' }, mode: 'composed', delta: { name: 'artifact-synthesis-protocol', version: '1.5.0' }, stampSource: 'stamp', preambleChars: 79491, protocolNames: ['pipeline-orchestrator-protocol', 'artifact-synthesis-protocol'] },
+  };
+}
+const naCard = (stored: Record<string, any>) => leanFactsLine(pickResultJsonSummary(stored)) as string;
+function naMut(f: (x: Record<string, any>) => void): Record<string, any> { const x = naStored(); f(x); return x; }
+
+test('NA1 live shape: the stored report run prints the scope text on BOTH lines and never the stored word', () => {
+  const line = naCard(naStored());
+  expectEq(line.includes(`containmentDisposition: ${NA_SCOPE}`), true);
+  expectEq(line.includes(`rollbackDisposition: ${NA_SCOPE}`), true);
+  expectEq(/needs-node-c|blocking|hard-gap|\[program-gate conjunct\]/.test(line), false);
+  expectEq(line.includes('derivationContainment: NOT checked (no-author-child)'), true); // the raw fact segments stay
+  expectEq(line.includes('rollbackContainment: NOT checked (no-author-child)'), true);
+});
+
+// Each condition flipped ALONE ⇒ today's exact bytes (both lines). Mutation-proof of every conjunct.
+const naFlips: Array<[string, (x: Record<string, any>) => void]> = [
+  ['program parent on dialectLint', (x) => { x.dialectLint.contractApplicability = { expected: true, basis: 'program-parent', programParentId: 'p1' }; }],
+  ['program parent on contractPropagation', (x) => { x.contractPropagation.contractApplicability = { expected: true, basis: 'program-parent', programParentId: 'p1' }; }],
+  ['applicability absent on both carriers', (x) => { delete x.dialectLint.contractApplicability; delete x.contractPropagation.contractApplicability; }],
+  ['applicability null', (x) => { x.dialectLint.contractApplicability = null; x.contractPropagation.contractApplicability = null; }],
+  ['basis wrong word', (x) => { x.dialectLint.contractApplicability.basis = 'unknown'; x.contractPropagation.contractApplicability.basis = 'unknown'; }],
+  ['bug-window shape: no-program-parent but a contract held', (x) => { x.contractPropagation = { checked: true, violations: [], contractApplicability: { expected: false, basis: 'no-program-parent' } }; }],
+  ['contractPropagation other reason', (x) => { x.contractPropagation.reason = 'no-executed-children'; }],
+  ['contractPropagation absent', (x) => { delete x.contractPropagation; }],
+  ['protocol not on the closed list', (x) => { x.protocolInjection.delta.name = 'kubernetes-gitops-protocol'; }],
+  ['protocol chosen by title fallback', (x) => { x.protocolInjection.stampSource = 'title-fallback'; }],
+  ['protocol stamp degraded', (x) => { x.protocolInjection.degraded = 'transient'; }],
+  ['protocolInjection absent', (x) => { delete x.protocolInjection; }],
+  ['no delta (load-all mode)', (x) => { x.protocolInjection.delta = null; }],
+];
+for (const [label, f] of naFlips) {
+  test(`NA2 ${label} ⇒ both lines are today's bytes`, () => {
+    const line = naCard(naMut(f));
+    expectEq(line.includes(NA_TODAY_CONT), true);
+    expectEq(line.includes(NA_TODAY_RB), true);
+    expectEq(line.includes(NA_SCOPE), false);
+  });
+}
+
+test('NA3 the tripwire reason no-author-child-but-leg-derived-values keeps its blocking word (exact-string key)', () => {
+  const line = naCard(naMut((x) => { x.derivationContainment.containmentDisposition = { disposition: 'blocking', reason: 'no-author-child-but-leg-derived-values' }; }));
+  expectEq(line.includes('containmentDisposition: blocking (no-author-child-but-leg-derived-values) [program-gate conjunct]'), true);
+  expectEq(line.includes(`rollbackDisposition: ${NA_SCOPE}`), true); // the rollback line keys on its OWN reason, independently
+});
+
+test('NA4 every other derivation reason × disposition on a matching run keeps today\'s containment bytes', () => {
+  for (const reason of ['no-author-stamp', 'no-harvest-child', 'checked-clean', 'consuming-leg-no-consumed-block', 'harvest-block-missing-or-unparseable']) {
+    for (const disposition of ['blocking', 'benign', 'needs-node-c']) {
+      const line = naCard(naMut((x) => { x.derivationContainment = { checked: false, reason, containmentDisposition: { disposition, reason } }; }));
+      expectEq(line.includes(`containmentDisposition: ${disposition} (${reason}) [program-gate conjunct]`), true);
+    }
+  }
+});
+
+test('NA5 a rollback reason other than no-author-child (or a checked rollback) keeps today\'s rollback bytes', () => {
+  for (const reason of ['no-author-stamp', 'enrichment-error', 'no-restore-blocks']) {
+    const line = naCard(naMut((x) => { x.rollbackContainment = { checked: false, reason, rollbackDisposition: { disposition: 'blocking', reason: 'hard-gap' } }; }));
+    expectEq(line.includes(NA_TODAY_RB), true);
+  }
+  const checked = naCard(naMut((x) => { x.rollbackContainment = { checked: true, reason: 'no-author-child', restoreLinesFound: 1, restoreLinesTotal: 1, missing: [], rollbackDisposition: { disposition: 'benign', reason: 'checked-clean' } }; }));
+  expectEq(checked.includes('rollbackDisposition: benign (checked-clean)'), true);
+});
+
+test('NA6 the four stored program evidence-only legs (k8s ×3, network ×1) render byte-identical to today', () => {
+  for (const delta of ['kubernetes-gitops-protocol', 'network-provisioning-protocol']) {
+    const leg = naMut((x) => {
+      x.protocolInjection.delta.name = delta;
+      x.dialectLint.contractApplicability = { expected: true, basis: 'program-parent', programParentId: 'cmvc1ziin' };
+      x.contractPropagation = { checked: true, violations: [], contractApplicability: { expected: true, basis: 'program-parent', programParentId: 'cmvc1ziin' } };
+    });
+    const line = naCard(leg);
+    expectEq(line.includes(NA_TODAY_CONT), true);
+    expectEq(line.includes(NA_TODAY_RB), true);
+  }
+});
+
+test('NA7 a program-owned artifact-synthesis leg holding a contract is NEVER relabelled', () => {
+  const line = naCard(naMut((x) => {
+    x.dialectLint.contractApplicability = { expected: true, basis: 'program-parent', programParentId: 'p' };
+    x.contractPropagation = { checked: true, violations: [], contractApplicability: { expected: true, basis: 'program-parent', programParentId: 'p' } };
+  }));
+  expectEq(line.includes(NA_TODAY_CONT), true);
+  expectEq(line.includes(NA_SCOPE), false);
+});
+
+test('NA8 program tier keeps its own token; G2 ABSENT keeps its token', () => {
+  const root = naCard(naMut((x) => { x.derivationContainment = { tier: 'program', applicable: false }; }));
+  expectEq(root.includes("containmentDisposition: not computed at program tier (each leg's card carries its own)"), true);
+  const absent = naCard(naMut((x) => { x.derivationContainment = { checked: false, reason: 'no-author-child' }; }));
+  expectEq(absent.includes('containmentDisposition: ABSENT ⇒ treat as blocking'), true);
+});
+
+test('NA9 vocabulary pin: the scope text contains none of the words SYNTHESIZE acts on as a pass or an exemption', () => {
+  for (const w of ['benign', 'not applicable', 'n/a', 'gates nothing', 'program-tier', 'not computed', 'standalone', 'approved', 'clean', 'no program owns'])
+    expectEq(NA_SCOPE.toLowerCase().includes(w), false);
+  expectEq(NA_SCOPE.startsWith('not checked — '), true); // a positive, non-benign token (G2)
+});
+
+test('NA10 static pin: the scope text is produced at exactly ONE site, behind the one shared predicate', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../lib/mcp/server/tools/advanced/lean-card-facts.js'), 'utf8');
+  expectEq((src.match(/not checked — \$\{name\} run with no program parent/g) || []).length, 1);
+  expectEq((src.match(/\? noAuthorReportScopeText\(exec\)/g) || []).length, 2); // containment + rollback call sites, each guarded
+  expectEq((src.match(/&& isNoAuthorStandaloneReportStamp\(exec\)/g) || []).length, 2);
+  // negative control: the same pin over a source with the predicate bypassed must go red
+  const bypassed = src.replace(/&& isNoAuthorStandaloneReportStamp\(exec\)/g, '');
+  expectEq((bypassed.match(/&& isNoAuthorStandaloneReportStamp\(exec\)/g) || []).length === 2, false);
+});
+
+test('NA11 the closed list is exactly artifact-synthesis and the predicate is exported for report:gate + telemetry', () => {
+  expectEq(JSON.stringify(NO_AUTHOR_STAGE_PROTOCOLS), JSON.stringify(['artifact-synthesis-protocol']));
+  expectEq(isNoAuthorStandaloneReportStamp(naStored()), true);
+  expectEq(isNoAuthorStandaloneReportStamp(null), false);
 });
 
 // --- Summary ---

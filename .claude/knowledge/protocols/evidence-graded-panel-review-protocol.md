@@ -112,6 +112,11 @@ changes — even when the answer is "all recommendations". A decision nobody wro
 
 ## Anti-patterns (each observed)
 
+- **A wording decision closed by the panel alone.** 2026-12-05 (PROGRAM-GATE-FACTS-ON-REPORT-RUNS): 8 reviewers, an independent audit
+  and 3 reviewers on a second model all signed a card wording that one pre-registered blind reader then read as the very misreading
+  being fixed. When the change is TEXT a person or agent acts on, put a blind read with a stop rule in Phase E before any code — the
+  panel decides what is safe; only a cold reader shows what is read.
+
 - Synthesising from the lanes' summaries; the full files carried findings the summaries dropped.
 - Letting panel agents commit in a shared worktree.
 - Declaring an acceptance criterion "passed" without re-scoring the moved items against ground truth.

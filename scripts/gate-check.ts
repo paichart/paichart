@@ -28,6 +28,8 @@ import * as fs from 'fs';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { DEVICE_SOURCE_LANES, deviceSourceContractKeyOf } from '../lib/agents/harness/held-bytes/variant';
 import { configSourcesReadKeys } from '../lib/agents/harness/plan-spawn-carry';
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { isNoAuthorStandaloneReportStamp } = require('../lib/mcp/server/tools/advanced/lean-card-facts');
 import { compareSpecToContract, printable } from './gate-check-spec';
 import { contractFilesOf } from './gate-check-contract-files';
 
@@ -132,7 +134,12 @@ async function planGate(tx: Tx, gate: T, architect: T, spec: { path: string; tex
 
 async function legChecks(tx: Tx, leg: T, kind: 'VALUE' | 'CHANGE') {
   const m = meta(leg), qg = isObj(m.qualityGate) ? m.qualityGate : {}, he = isObj(qg.heldEdit) ? qg.heldEdit : null;
-  console.log(`${kind} gate — leg ${leg.id} (protocol: ${tokenOf(leg.title)}) ${leg.title.slice(0, 70)}`);
+  // PROGRAM-GATE-FACTS-ON-REPORT-RUNS (2026-12-05): a gate after an artifact-synthesis report run is a REPORT gate, decided by the
+  // SAME shared predicate the lean card uses (four exact stored conditions; anything else stays a CHANGE gate, as before). Its only
+  // release input is the leg outcome; the change-pipeline checks (containment, kept-file edit, rollback) have nothing to check.
+  const piEarly = (leg.status === 'OPEN' || leg.status === 'IN_PROGRESS') ? null : parse(await latestArtifact(tx, leg.id, 'pipeline-index.json'));
+  const report = kind === 'CHANGE' && isNoAuthorStandaloneReportStamp(piEarly) === true;
+  console.log(`${report ? 'REPORT' : kind} gate — leg ${leg.id} (protocol: ${tokenOf(leg.title)}) ${leg.title.slice(0, 70)}`);
   // devext fresh install 2026-11-28 (finding 37): run mid-leg, this printed "1 hold · 4 do not" — four ✗ that were only "not yet",
   // which a newcomer reads as failures. A leg that has not finished has no facts to check: say so, count nothing, stop.
   // BLOCKED is not "not yet" — it keeps the ✗ path below.
@@ -149,11 +156,15 @@ async function legChecks(tx: Tx, leg: T, kind: 'VALUE' | 'CHANGE') {
   // execution was still persisting) and printed two false ✗. Say so instead of printing facts from the wrong pass.
   const busy = await tx.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM agent_executions WHERE "taskId" = ${leg.id} AND status IN ('PENDING', 'RUNNING')`;
   if (Number(busy[0]?.n ?? 0) > 0) line(null, 'the leg still has an execution running — its final facts are not stored yet; a ✗ below may be early. Re-run this in a minute.');
-  const pi = parse(await latestArtifact(tx, leg.id, 'pipeline-index.json'));
+  const pi = piEarly ?? parse(await latestArtifact(tx, leg.id, 'pipeline-index.json'));
   const dc = isObj(pi?.derivationContainment) ? (pi!.derivationContainment as Record<string, unknown>) : null;
   const disp = dc && isObj(dc.containmentDisposition) ? (dc.containmentDisposition as Record<string, unknown>) : null;
   const viol = Array.isArray(dc?.violations) ? (dc!.violations as unknown[]).length : null;
-  if (kind === 'VALUE') {
+  if (report) {
+    // A real violation is still printed as ✗ (never hidden); otherwise one informational line says what was not checked and why.
+    if ((viol ?? 0) > 0) line(false, `containment: ${viol} violation(s) — ${String(disp?.reason ?? '—')}`);
+    line(null, 'containment and rollback: not checked — artifact-synthesis report run with no program parent, interface contract or Author stage when stamped; the release decision is the leg outcome above');
+  } else if (kind === 'VALUE') {
     line(Array.isArray(dc?.derivedValues) && (dc!.derivedValues as unknown[]).length > 0, `derived value(s): ${JSON.stringify(dc?.derivedValues ?? null)}`);
     line(disp?.reason === 'checked-clean' && viol === 0, `containment: ${String(disp?.reason ?? '—')}, ${viol ?? '?'} violation(s)`);
   } else {
@@ -179,6 +190,10 @@ async function legChecks(tx: Tx, leg: T, kind: 'VALUE' | 'CHANGE') {
       const eg = isObj(v.evidenceGrading) ? v.evidenceGrading : {};
       line(v.approved === true && Array.isArray(v.blocking) && v.blocking.length === 0, `${r.agentRole} verdict: ${v.approved === true ? 'APPROVED' : 'NOT approved'}, ${Array.isArray(v.blocking) ? v.blocking.length : '?'} blocking; findings verified ${String(eg.verifiedLines ?? '?')} / accepted on trust ${String(eg.acceptedLines ?? '?')}`);
       if (Array.isArray(v.blocking) && v.blocking.length) (v.blocking as unknown[]).forEach(b => console.log(`      blocking: ${String(b).slice(0, 200)}`));
+    } else if (r.agentRole === 'publication_reviewer') {
+      // The Publication Reviewer emits no verdict block by design (parse-verdict.ts REVIEWER_ROLES excludes it); its decision IS the
+      // leg's qualityGate printed above. A ✗ here was false on every report gate (boundary-contract review 2026-12-05, F6).
+      line(null, `${r.agentRole}: no verdict block by design — its decision is the leg outcome above`);
     } else line(false, `${r.agentRole}: no verdict found`);
   }
 }

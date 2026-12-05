@@ -4,7 +4,7 @@
 
 **Last Updated**: November 23, 2026
 
-**Total Patterns**: 74 documented patterns
+**Total Patterns**: 75 documented patterns
 
 ---
 
@@ -148,7 +148,13 @@
 
 ---
 
-## Architecture Patterns (14 patterns)
+## Architecture Patterns (15 patterns)
+
+### **render-replay-acceptance-pattern.md** - 90% Confidence ✅ (NEW - Dec 2026)
+**When to use**: you change how STORED facts render at read time (lean card, operator report) and a reader — especially an agent gate — acts on the text
+**Results**: 1,188 stored records replayed old-vs-new: 7 changed (the 5 intended report runs), 0 of 559 program cards; the same method, run first, showed a simpler key would have moved 29–30 real program cards
+**Key features**: read-only dump · render twice through the real path (base from git) · pre-registered mechanical exit rule (0 protected changes, changed set = expected, unparseable counted) · commit the script
+**Anti-patterns**: replaying the wrong artifact (0 rows reads clean) · replaying recomputed facts for a read-time change · an exit rule written after the run · treating the replay as proof the wording reads correctly (pair it with a blind read)
 
 ### **platform-derived-contract-field-pattern.md** - 90% Confidence ✅ (NEW - Nov 2026)
 **When to use**: an agent restates, in a structured field, a value already present in a declared input — and its errors cluster where the input was silent

@@ -130,7 +130,9 @@ To save a package or a kept copy to a file, write the text to disk by script fro
 the file's sha256 with the one the platform returned. The person can also download any artifact in the web app (the task →
 Agents → Artifacts → the download button).
 
-Use `READING-A-RUN.md` for the method. Report, in this order: `programReleasable` and what made it true or false; each leg's
+Use `READING-A-RUN.md` for the method. **A report run** (an artifact-synthesis pipeline on its own, not in a program) has no
+`programReleasable`: report its outcome (`qualityGate`, set from the Publication Reviewer) and the reviewer's reasons, and never
+read its containment or rollback lines as a block (READING-A-RUN, "Lines that look like failures"). For a program, report, in this order: `programReleasable` and what made it true or false; each leg's
 outcome and its reviewer's blocking reasons, if any; the derived values and whether containment was clean; for a change leg,
 the edit receipt (how many edits, all applied or not, which files); what the package says it could not check. Then offer to
 show exactly what changed: fetch the BASE and CANDIDATE kept copies of the edited file with `held.get` and show a unified

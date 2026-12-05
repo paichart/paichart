@@ -169,6 +169,31 @@ reconciled review; the boundary-contract trace that found the truncation mechani
 
 ---
 
+## Worked Example — a verdict word kept beside a scope clause still wins (2026-12-05)
+
+The POSITION axis, measured. A standalone report run's card printed `rollbackDisposition: blocking (hard-gap)` and
+`containmentDisposition: needs-node-c (…) [program-gate conjunct]` — words that are facts only for a program gate, which that run does
+not have. The owner read the run as "programReleasable=false". Two qualifiers had already failed: the 2026-08-19 `[program-gate
+conjunct]` suffix, and a `contractApplicability … (no-program-parent)` segment on the same card. A full panel then approved a third —
+a leading scope clause with the stored word kept after it (`… so no rollback was checked — stored blocking (hard-gap)`).
+
+A pre-registered blind read (Protocol 16, owner-approved stop rule) read that card as **"probably yes, blocked"** — "the prose says
+nothing was checked and the value says blocking". Replacing the word on the summary line (`not checked — artifact-synthesis run with no
+program parent, interface contract or Author stage when stamped (stored value in pipeline-index.json)`) was read as **not blocked**;
+the control and the unchanged program/change cards read exactly as before.
+
+Lessons:
+- **While the verdict word is on the line, the reader acts on it.** A qualifier — before it, after it, or on another line — does not
+  cure the misreading. For a scoped population where the word has no consumer, show the checked FACTS in its place and keep the stored
+  value in the full record (the fact is not lost; the summary line stops asserting a verdict nobody computes).
+- **Scope the substitution by facts an adversary cannot write**, by exact equality, and prove the scope by replaying every stored record
+  (`render-replay-acceptance-pattern.md`): here 7 cards moved, 0 of 559 program cards.
+- **A blind read with a stop rule is evidence a panel cannot supply.** Eleven reviewers agreed on a design one cold reader refuted.
+
+Record: `cline_docs/reviews/program-gate-facts-report-runs-2026-12-05/` (BLIND-READ.md, RECONCILIATION.md).
+
+---
+
 ## The DENOMINATOR axis — a fact that reports what the check fired on (2026-09-21)
 
 A third way a well-formed fact misleads, after **framing** and **position**. Measured across three

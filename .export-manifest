@@ -61,6 +61,7 @@
 .claude/knowledge/patterns/prompt-library-gold-standard-pattern.md
 .claude/knowledge/patterns/prompt-section-ownership-pattern.md
 .claude/knowledge/patterns/reactor-chain-depth-budget-pattern.md
+.claude/knowledge/patterns/render-replay-acceptance-pattern.md
 .claude/knowledge/patterns/safe-modular-extraction-pattern.md
 .claude/knowledge/patterns/sanctioned-db-push-exception-ops-script-pattern.md
 .claude/knowledge/patterns/security-fix-checklist.md
@@ -1789,6 +1790,7 @@ scripts/replay-held-capture.sh
 scripts/replay-held-capture.ts
 scripts/replay-held-variant.sh
 scripts/replay-held-variant.ts
+scripts/replay-lean-card-render.ts
 scripts/replay-nets-byte-identity.sh
 scripts/replay-nets.ts
 scripts/replay-parse-identity.ts
@@ -2007,6 +2009,7 @@ scripts/test-net-registry-equivalence.ts
 scripts/test-net-registry.ts
 scripts/test-never-read-key-files.ts
 scripts/test-next15-guards.ts
+scripts/test-no-author-stage-protocols.ts
 scripts/test-no-rig-identifiers.ts
 scripts/test-nonterminal-family-pins.ts
 scripts/test-null-template-guard.ts

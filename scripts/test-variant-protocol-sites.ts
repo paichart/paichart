@@ -34,6 +34,10 @@ export const EXCLUSIONS: Readonly<Record<string, string>> = {
     'ARCHITECT-COMPOSED-DESCRIPTOR real-create-path fixture (2026-11-17): a program plan whose deviceSources / serviceDescriptors are keyed by live leg protocol tokens; a contract shape, not a held-capability or protocol selection',
   // Config sources STEP 4 (terraform-iac 1.17.0): the DESCRIPTOR_ONLY_TOKENS exclusion was removed — with terraform-iac gone the list names
   // one token and is no longer a protocol-keyed site; re-add the exclusion if a second descriptor-only token joins.
+  // PROGRAM-GATE-FACTS-ON-REPORT-RUNS (2026-12-05): NA6 names the two protocols of the four STORED program evidence-only legs, to pin
+  // their cards byte-identical; a fixture of historical stamps, not a held-capability or protocol selection.
+  'scripts/test-lean-card-facts.ts::test:NA6 the four stored program evidence-only legs (k8s ×3, netw':
+    'PROGRAM-GATE-FACTS-ON-REPORT-RUNS fixture (2026-12-05): the protocols of the four stored program evidence-only legs (k8s ×3, network ×1), pinned byte-identical; a fixture of historical stamps, not a held-capability or protocol selection',
   'scripts/test-service-descriptors-derivation.ts::test:K1 equal to the derived value ⇒ the SAME object back (byte-i':
     'ARCHITECT-COMPOSED-DESCRIPTOR fixture (2026-11-17): a contract serviceDescriptors / sources map keyed by live leg protocol tokens, proving the platform derivation; a contract shape, not a held-capability or protocol selection',
   'scripts/test-service-descriptors-derivation.ts::test:K3 the Architect left the entry out ⇒ ADDED from the line (a':

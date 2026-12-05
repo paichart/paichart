@@ -48,6 +48,8 @@ import { finaliseFileSourceCompare, type EditHunkFile } from '@/lib/agents/harne
 import { gitLiveDriftPlatformCompares } from '@/lib/agents/harness/git-live-drift';
 import { buildHeldDescriptorTable } from './held-descriptor-table';
 import { computeSelfSupersession } from './execution-selection';
+// PROGRAM-GATE-FACTS-ON-REPORT-RUNS (2026-12-05): the ONE shared report-run predicate lives in the plain-JS card module.
+const { isNoAuthorStandaloneReportStamp } = require('../mcp/server/tools/advanced/lean-card-facts') as { isNoAuthorStandaloneReportStamp: (x: unknown) => boolean };
 // The five facts are no longer imported one by one: they are ENTRIES in the shared registry, and
 // the point of the registry is that this file cannot know one of them and forget another.
 import { stampExecutionNets } from './execution-nets';
@@ -789,8 +791,14 @@ export async function runExecutionCore(input: ExecutionCoreInput, observers: Exe
       // (Protocol 10: ship the fact, earn the verdict); the panel rejected it as unearned NOW, not
       // wrong forever. A climb here without new program types is the signal to revisit.
       if (dc?.containmentDisposition?.reason === 'no-author-child-leg-kind-undecidable') {
-        logger.info({ executionId, taskId: task.id, containmentDisposition: dc.containmentDisposition },
-          'Containment escalated to Node C: leg kind undecidable (no author child) — discharge required');
+        // PROGRAM-GATE-FACTS-ON-REPORT-RUNS (2026-12-05): standalone artifact-synthesis report runs hit this line too (5 of 9 stored
+        // escalations had no Node C at all), polluting the count meant to earn a declared legKind. Nothing is suppressed — the
+        // shared predicate is ADDED as a field, so the count can be filtered on `standaloneReportStamp: false`.
+        const standaloneReportStamp = isNoAuthorStandaloneReportStamp(resultJson) === true;
+        logger.info({ executionId, taskId: task.id, containmentDisposition: dc.containmentDisposition, standaloneReportStamp },
+          standaloneReportStamp
+            ? 'Containment no-author-child on a standalone artifact-synthesis report run — no program, no Node C (not an escalation)'
+            : 'Containment escalated to Node C: leg kind undecidable (no author child) — discharge required');
       }
 
       const lint = (resultJson as Record<string, unknown>).dialectLint as
