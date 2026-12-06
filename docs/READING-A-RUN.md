@@ -197,9 +197,20 @@ text.
 7. **Untested premises.** What could not be checked is said plainly (for example: whether the cluster's network plugin enforces the policy).
    An honest "untested" is correct; a silent assumption is the defect.
 8. **Rollback.** `restore H<n>` for each kept file, plus any second step the platform cannot do (for example, a plain `kubectl apply` does not
-   delete a removed object).
+   delete a removed object, and re-applying the old file does not delete an object the change ADDED — that needs `kubectl delete`).
 9. **Apply governance.** What the apply disrupts, whether a window is needed, and the first check to run afterwards.
 10. **The Reviewer's verdict.** Read its blocking items and its VERIFIED / ACCEPTED grading. Do the "accepted" items matter for this change?
+
+**Applying it.** Apply from this leg's change package (its edit block, against the base commit it names), and run its validation
+commands yourself — the package lists them, it does not run them. The program's report is a summary written by an agent; do not
+apply from it.
+
+**Getting the exact reviewed file instead of copying the edit block** (optional). If you own the service that holds the file,
+ask pAIchart for it from your MCP client: `project(action: "held.get", executionId: "<the leg Author's execution id>", handle: "H1",
+kind: "CANDIDATE")` returns the file as the reviewer approved it, and `kind: "BASE"` the file it started from. Before you commit
+the CANDIDATE: its `redactedCount` must be 0 and `applicable` must be true — otherwise secret-shaped values were replaced by
+placeholders, so apply the edit block to your own copy instead — and the BASE must equal the file in your checkout (your
+repository has not moved since the run). Each call is recorded in the activity log.
 
 ### A value leg (no change)
 1. The selection rule and every member with where it was read. *(markerPresence: harvested ✓)*

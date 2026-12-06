@@ -209,6 +209,28 @@ same switch are not supported yet. Use one block that serves both. More: [PIPELI
 
 ## Running pipelines and programs
 
+<!-- Source: cline_docs/reviews/canary-package-verification-2026-12-06/STEPS.md (Step 5: the program report of canary cmxb1u9od
+     said "Validation performed" for checks never run, turned "0 pods in the file" into a live claim, and told the reader to submit a
+     gate already released; Step 4: re-applying the old file left a new Kubernetes object in place). Register PROGRAM-REPORT-FIDELITY,
+     REPORT-HOW-TO-APPLY, K8S-ROLLBACK-ADDED-OBJECT. -->
+### The program report is a summary: apply from the leg's change package
+
+**What happens.** A program's report (the program task's `report.md`) is written by an agent from the legs' reports. It is a
+readable summary, and it can misstate them: in one run it called the validation commands "performed" when none had been run, said
+live pods had been checked on a run that read only Git, and asked the reader to submit an approval gate that had already been
+released. The leg's own change package was correct, byte for byte and on a live cluster.
+
+**What to do.**
+- Apply from the **leg's** change package (the leg's `report.md`: its edit block and its validation commands), not from the program
+  report.
+- Run the validation commands yourself; a package lists them, it does not run them.
+- Treat what the program report says about validation, live state or approvals as unverified until you check it against the leg's
+  report and the platform's facts (`npm run report:gate` at each gate).
+- To undo a change that **added** a Kubernetes object, re-applying the old file is not enough unless your sync prunes: delete the
+  object (`kubectl delete <kind> <name> -n <namespace>`). The package's rollback note says so, but may not give the command.
+
+More: [READING-A-RUN.md](READING-A-RUN.md).
+
 <!-- Source: docs/PROGRAMS.md §9 ("Once a leg of a program has been refused, programReleasable: true cannot be reached in that
      program"), §7; docs/WRITING-A-SPEC.md C3 ("a program cannot be re-run in place"); docs/PIPELINES.md "Re-running a pipeline
      and the duplicate check" ("A completed pipeline cannot be re-run in place").
