@@ -483,6 +483,37 @@ test('CFO: consuming-leg-no-consumed-block is named in the code, the program pro
   });
 }
 
+// ── PRF-1 (PROGRAM-REPORT-FIDELITY Commit B, pov-program 2.3.2, 2026-12-06) ─────────────────────────────────────────
+// The producer runs on the dedicated `Program Report Composer` row (seed-program-templates.ts), assigned by EXACT name
+// (agent.assign fuzzy-binds a near miss), and the root writes no gate/approval status into its brief (L-PRF: the only
+// Composer gate-state hits echoed a root-written "APPROVED CHANGE PACKAGE ONLY"; owner override OVR-PRF-BRIEF-ECHO).
+{
+  process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://stub:stub@localhost:5432/stub';
+  const protos = require('./seed-protocol-prompts').PROTOCOLS as Array<{ name: string; promptText: string }>;
+  const pov = protos.find((p) => p.name === 'pov-program-protocol')?.promptText ?? '';
+  const i = pov.indexOf('5. Create the **program-synthesis producer**');
+  const step5 = i === -1 ? '' : pov.slice(i, pov.indexOf('\n6. Create **Node C', i));
+  const q1 = step5.indexOf('Include in its DESCRIPTION: "');
+  const quoted = q1 === -1 ? '' : step5.slice(q1 + 'Include in its DESCRIPTION: "'.length, step5.indexOf('" (run 20260722-0444', q1));
+  const templatesSource = fs.readFileSync(path.join(__dirname, 'seed-program-templates.ts'), 'utf-8');
+
+  test('PRF-1 Step 5 assigns the Program Report Composer by its exact seeded name; Technical Writer / (DOCUMENTER) gone', () => {
+    assert(step5.length > 0 && quoted.length > 0, 'Step 5 or its quoted DESCRIPTION not found');
+    assert(step5.includes('`agent.assign` the `Program Report Composer` template.'), 'Step 5 no longer assigns `Program Report Composer` exactly');
+    assert(/name: 'Program Report Composer',/.test(templatesSource), 'the seeded row name differs from the name pov-program assigns');
+    assert(!step5.includes('Technical Writer'), 'Step 5 still names Technical Writer');
+    assert(!step5.includes('(DOCUMENTER)'), 'Step 5 still carries "(DOCUMENTER)" (D4)');
+    assert((pov.match(/Program Report Composer/g) ?? []).length === 1, 'the producer template must be named once');
+  });
+  test('PRF-1 the producer brief demands no gate/approval status, and the root is told not to write one', () => {
+    assert(!/APPROVED CHANGE PACKAGE/i.test(pov), 'pov-program carries "approved change package" wording');
+    assert(!/approv|releas|gate/i.test(quoted), `the quoted producer DESCRIPTION carries gate/approval wording: ${quoted}`);
+    assert(step5.includes('Write no gate, approval or release status anywhere in its description'), 'the root-facing no-gate-status sentence is gone');
+    assert(step5.includes('call what the program produces a change package, never an approved one, even where the requirements say "approved"'),
+      'the "change package, never an approved one" wording is gone');
+  });
+}
+
 // ── Summary ─────────────────────────────────────────────────────────────────────────────────────
 
 test('D-7: SYNTHESIZE final comment carries an ADVISORY "Decisions named by legs" section that never feeds the gate', () => {

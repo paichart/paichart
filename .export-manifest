@@ -978,6 +978,7 @@ lib/agents/harness/plan-witness-stop-sentence.ts
 lib/agents/harness/plan-witness.ts
 lib/agents/harness/platform-drift-run.ts
 lib/agents/harness/prepare-task-for-execution.ts
+lib/agents/harness/program-apply-guide.ts
 lib/agents/harness/program-protocol.ts
 lib/agents/harness/protocol-dependence-anchors.ts
 lib/agents/harness/protocol-marker-mandates.ts
@@ -1723,6 +1724,7 @@ scripts/leg-replay-lab/nets.ts
 scripts/leg-replay-lab/network-fixtures.ts
 scripts/leg-replay-lab/objective-of-record.ts
 scripts/leg-replay-lab/plan-witness-lever.ts
+scripts/leg-replay-lab/producer-fixture.ts
 scripts/leg-replay-lab/protocol-history.ts
 scripts/leg-replay-lab/rebuild.ts
 scripts/leg-replay-lab/recorded-tools.ts
@@ -1739,6 +1741,7 @@ scripts/leg-replay-lab/score-k1.ts
 scripts/leg-replay-lab/score-k2.ts
 scripts/leg-replay-lab/score-n2.ts
 scripts/leg-replay-lab/score-oa.ts
+scripts/leg-replay-lab/score-producer.ts
 scripts/leg-replay-lab/score-quote.ts
 scripts/leg-replay-lab/score-reviewer-bench.ts
 scripts/leg-replay-lab/score-t1.ts
@@ -1795,6 +1798,7 @@ scripts/replay-nets-byte-identity.sh
 scripts/replay-nets.ts
 scripts/replay-parse-identity.ts
 scripts/replay-plan-contract.ts
+scripts/replay-program-apply-guide.ts
 scripts/replay-r10-versions.sh
 scripts/replay-r10-versions.ts
 scripts/replay-report-preload.js
@@ -1868,6 +1872,7 @@ scripts/test-bc19-lost-update-guards.ts
 scripts/test-build-agent-prompt-body.ts
 scripts/test-build-agent-prompt-parity.ts
 scripts/test-byok-fail-fast-parity.ts
+scripts/test-canary-prf.ts
 scripts/test-canary-req-sources.ts
 scripts/test-cc7-contract-guard-behavioral.ts
 scripts/test-cc7-contract-guard.ts
@@ -2045,6 +2050,7 @@ scripts/test-pov-status-filter.ts
 scripts/test-pov-status-transitions.ts
 scripts/test-pov-update-route.ts
 scripts/test-preamble-strip.ts
+scripts/test-program-apply-guide.ts
 scripts/test-program-containment-taxonomy.ts
 scripts/test-program-protocol-token.ts
 scripts/test-protocol-dependence-anchors.ts

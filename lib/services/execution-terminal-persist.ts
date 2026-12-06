@@ -61,6 +61,7 @@ import { getReportMdDecision } from './agentArtifactPolicy';
 import { selectAuthoritativeExecution } from './execution-selection';
 import { buildTokenUsageColumns, rollUpAndDeleteExecutions, sanitizeLLMForMarkdown, orderResultJsonForPersist } from './execution-artifacts';
 import { appendReviewerWarningsSection, appendApplyBlockPlaceholderSection, appendHeldEditOutcomeSection } from './report-warnings-section';
+import { appendProgramApplyGuideSection } from '@/lib/agents/harness/program-apply-guide';
 import { selectExecutionsToDelete, PRUNE_ON_COMPLETE_RETENTION } from './execution-retention';
 import { markForwardConeBlocked } from './mark-forward-cone';
 import { sliceSurrogateSafe, stringifyWellFormed } from '@/lib/utils/surrogate-safe';
@@ -459,7 +460,7 @@ export async function runTerminalSuccessTx(
   const jsonArtifactName = task.type === 'PIPELINE' ? 'pipeline-index.json' : 'result.json';
 
   let reportMdContent: string | null = null;
-  let reportMdSource: { mode: 'self' | 'upstream'; sourceTaskId?: string; extractFailureReason?: string; preambleStripped?: number; reviewerWarnings?: 'not-stamped'; reviewerWarningsAppended?: number; applyBlockPlaceholderAppended?: number; heldEditOutcomeAppended?: number } | null = null;
+  let reportMdSource: { mode: 'self' | 'upstream'; sourceTaskId?: string; extractFailureReason?: string; preambleStripped?: number; reviewerWarnings?: 'not-stamped'; reviewerWarningsAppended?: number; applyBlockPlaceholderAppended?: number; heldEditOutcomeAppended?: number; applyGuideAppended?: boolean; applyGuideOmittedReason?: string } | null = null;
   // The upstream source's own `applyBlockPlaceholder` stamp, read off the SAME parsed artifact the extraction reads
   // (no extra query inside the transaction). Undefined for a self-sourced report or a source that carries no stamp.
   let sourceApplyBlockPlaceholder: unknown = undefined;
@@ -691,6 +692,29 @@ export async function runTerminalSuccessTx(
         if (appended > 0) {
           reportMdContent = content;
           reportMdSource = { ...reportMdSource, heldEditOutcomeAppended: appended };
+        }
+      }
+
+      // ── HOW TO UNDERSTAND AND APPLY THIS CHANGE (REPORT-HOW-TO-APPLY, owner-reshaped 2026-12-06) ─────────────────────────────
+      // A PROGRAM ROOT only: rendered from the `programApplyGuide` stamp (stamped pre-tx by stampExecutionNets, NOT_STAMPED on every
+      // other task) — never by reading a leg, a gate or a held ref here. No stamp ⇒ nothing is recorded and every leg / leaf report is
+      // byte-identical. Facts only (the 2026-08-18 banner ruling): the section names the leg reports, the held file + commit and who
+      // released each gate; it never restates a leg. No agent reads the root's report.md after this save. Appended BEFORE R10 below.
+      // NEVER THROWS INTO THE SAVE: any error omits the section and logs.
+      if (reportMdContent !== null && reportMdSource) {
+        const guideFact = (input.resultJson as Record<string, unknown>).programApplyGuide;
+        if (guideFact !== undefined) {
+          try {
+            const { content, appended } = appendProgramApplyGuideSection(reportMdContent, guideFact,
+              { qualityGateOutcome: (freshMeta?.qualityGate as Record<string, unknown> | undefined)?.outcome });
+            if (appended) reportMdContent = content;
+            const why = (guideFact as Record<string, unknown> | null)?.reason;
+            reportMdSource = { ...reportMdSource, applyGuideAppended: appended,
+              ...(appended ? {} : { applyGuideOmittedReason: typeof why === 'string' ? why : 'unreadable-fact' }) };
+          } catch (err) {
+            logger.warn({ executionId, err }, 'program apply guide render failed; report.md saved without the section');
+            reportMdSource = { ...reportMdSource, applyGuideAppended: false, applyGuideOmittedReason: 'render-error' };
+          }
         }
       }
     }

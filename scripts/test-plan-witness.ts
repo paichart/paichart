@@ -786,9 +786,9 @@ test('C11 end to end on real fact objects: the plant shapes force by name, the c
 });
 
 // ── P: pins ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-test('P1 the registry: `planWitness` — appended last at its build, and since Config sources STEP 3 P3 (2026-11-21) followed ONLY by `fileSourceCompare`: one leaf-persist point, conditional, with a §6 render and no card segment', () => {
-  eq(MECHANICAL_NETS.slice(-2).map((n) => n.name), ['planWitness', 'fileSourceCompare']);
-  const last = MECHANICAL_NETS[MECHANICAL_NETS.length - 2];
+test('P1 the registry: `planWitness` — appended last at its build, and since Config sources STEP 3 P3 (2026-11-21) followed by `fileSourceCompare` and (2026-12-06) `programApplyGuide`: one leaf-persist point, conditional, with a §6 render and no card segment', () => {
+  eq(MECHANICAL_NETS.slice(-3).map((n) => n.name), ['planWitness', 'fileSourceCompare', 'programApplyGuide']);   // + programApplyGuide (REPORT-HOW-TO-APPLY, 2026-12-06), appended after it
+  const last = MECHANICAL_NETS.find((n) => n.name === 'planWitness')!;   // found by name: later appends follow it
   eq([last.name, last.point, last.conditionalStampReason, last.renderCard, typeof last.renderPrompt, typeof last.summaryExcludedReason], ['planWitness', 'leaf-persist', 'not-plan-witness-version', null, 'function', 'string']);
   eq(MECHANICAL_NETS.filter((n) => n.name === 'planWitness').length, 1);
   eq(last.errorFact(), { version: 1, checked: false, reason: 'enrichment-error' });

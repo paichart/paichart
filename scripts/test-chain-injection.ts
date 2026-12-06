@@ -231,6 +231,10 @@ function stub(deps: Array<{ id: string; fr: string; inFlight?: boolean }>) {
       'security_analyst', 'business_analyst', 'data_analyst',
       // value-chain build B3 (2026-10-02): seeded after the measurement, decided at birth.
       'value_chain_architect', 'derivation_architect', 'derivation_reviewer',
+      // PROGRAM-REPORT-FIDELITY commit A (2026-12-06): the program-synthesis producer. A CONSUMER of the legs' reports (not
+      // harvest- or review-shaped), so NOT in INJECTION_EXCLUDED_ROLES; it is a child of the program root, which owns no leg,
+      // so cross-pipeline injection is moot for it (as for program_architect). Decided at birth.
+      'program_report_composer',
     ];
     const unreviewed = PROD_ROLES.filter((r) => SHAPE.test(r) && !INJECTION_EXCLUDED_ROLES.has(r));
     check(`ROLE TRIPWIRE: every shape-matching production role is an explicit decision (unreviewed: ${unreviewed.join(', ') || 'none'})`,

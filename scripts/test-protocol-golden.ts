@@ -166,6 +166,11 @@ function budgetCheck(): number {
   headroom('derivation_reviewer', dr?.length, 6000);
   if (da) check(da.length <= 6000, `derivation_architect ${da.length} ≤ 6,000 (raised 4,500 → 6,000 by owner 2026-11-07: a soft AU-3 budget for a small role read whole; no head-keep reason; matches derivation_reviewer — Protocol 16 § size ceiling step 5)`);
   if (dr) check(dr.length <= 6000, `derivation_reviewer ${dr.length} ≤ 6,000`);
+  // PROGRAM-REPORT-FIDELITY commit A (2026-12-06; DESIGN-template-system A7, audit C12e): the program-synthesis producer's guidance
+  // gets the same soft 6,000 budget as the derivation roles — a small role read whole. At the ceiling: cut or move, never compress.
+  const prc = role('program_report_composer');
+  headroom('program_report_composer', prc?.length, 6000);
+  check(!!prc && prc.length <= 6000, `program_report_composer ${prc?.length} ≤ 6,000 (soft budget, 2026-12-06)`);
   return bad;
 }
 

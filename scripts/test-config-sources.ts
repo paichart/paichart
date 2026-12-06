@@ -745,7 +745,7 @@ test('REG1 registration: configSourceReads once, LAST, leaf-persist, conditional
   const mine = MECHANICAL_NETS.filter((n) => n.name === 'configSourceReads');
   eq(mine.length, 1, 'registrations: ');
   // appended last when shipped; slice 3b appended the two drift entries after it (the exact tail is pinned in test-quote-fidelity)
-  eq(MECHANICAL_NETS.slice(-5).map((n) => n.name), ['configSourceReads', 'platformDriftCalls', 'gitLiveDrift', 'planWitness', 'fileSourceCompare'], 'the Config-sources tail (+ planWitness, 2026-11-18; + fileSourceCompare, STEP 3 P3 2026-11-21 — each appended after it): ');
+  eq(MECHANICAL_NETS.slice(-6).map((n) => n.name), ['configSourceReads', 'platformDriftCalls', 'gitLiveDrift', 'planWitness', 'fileSourceCompare', 'programApplyGuide'], 'the Config-sources tail (+ planWitness, 2026-11-18; + fileSourceCompare, STEP 3 P3 2026-11-21; + programApplyGuide, REPORT-HOW-TO-APPLY 2026-12-06 — each appended after it): ');
   eq([mine[0].point, mine[0].conditionalStampReason, mine[0].renderPrompt, mine[0].renderCard], ['leaf-persist', 'not-config-source-leg', null, null], 'shape: ');
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const EA = require('../lib/services/execution-artifacts') as { RESULT_JSON_OPERATOR_TAIL_KEYS: readonly string[]; RESULT_JSON_SUMMARY_KEYS: readonly string[] };

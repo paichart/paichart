@@ -63,6 +63,8 @@ import { computePlanWitness, planWitnessApplies, renderPlanWitnessForPrompt } fr
 import { resolveOwningLegProtocol, isHeldCapableLeg } from './held-bytes/variant';
 import { selectLegEditApplication, hoistedEditApplication, reviewedEditDiffFromContext, HELD_EDIT_REVIEWER_ROLE } from './held-bytes-nets';
 import { readChainedRecord } from './chained-record';
+import { computeProgramApplyGuideFact, prismaApplyGuideReader, APPLY_GUIDE_PROTOCOLS, APPLY_GUIDE_VERSION } from './program-apply-guide';
+import { selectAuthoritativeExecution, CHAIN_SELECTION_OPTIONS } from '../../services/execution-selection';
 
 /** quoteFidelity's Harvester point. Matches every harvest role (infra_state_harvester, artifact_harvester). */
 export const HARVEST_LEAF_ROLE_RE = /harvest/i;
@@ -683,5 +685,34 @@ export const MECHANICAL_NETS: readonly MechanicalNet[] = [
     summaryExcludedReason:
       'an operator record with no gate consumer; persisted in the operator tail (RESULT_JSON_OPERATOR_TAIL_KEYS) so the 8 KB head and '
       + 'the finalResponse offset do not move. A verbose agent.results returns it.',
+  },
+  // ── REPORT-HOW-TO-APPLY (owner-reshaped 2026-12-06; cline_docs/reviews/program-report-fidelity-2026-12-06/BUILD-B-apply-guide.md):
+  // `programApplyGuide` — the stored records the program report's platform-written "How to understand and apply this change"
+  // section is rendered from: the root stage's legs (title, task id, status, value/change by the leg's protocol stamp), each leg's
+  // hoisted `editApplication` reduced to its files with the Author's BASE held-file ref (repo target + commit), and each gate task's
+  // newest COMPLETED activity (who, when). Read HERE, pre-tx, because the terminal persist renders from the stamp alone (no query
+  // inside the transaction — the reviewerWarnings program-section shape). APPENDED (key order is the equivalence contract).
+  // CONDITIONAL: NOT_STAMPED on every task but a pov-program ROOT, so every leg and leaf replays byte-identical. Gates nothing.
+  {
+    name: 'programApplyGuide',
+    point: 'leg-synthesize',
+    conditionalStampReason: 'not-program-root',
+    appliesTo: isLegSynthesize,
+    enrich: async (ctx) => {
+      const proto = (ctx.task.metadata as Record<string, unknown> | null)?.protocol;
+      if (!ctx.programTier || typeof proto !== 'string' || !APPLY_GUIDE_PROTOCOLS.has(proto)) return NOT_STAMPED;
+      const reader = prismaApplyGuideReader(ctx.prisma as never, async (taskId) =>
+        (await selectAuthoritativeExecution(ctx.prisma as never, taskId, CHAIN_SELECTION_OPTIONS)).execution?.id ?? null);
+      return computeProgramApplyGuideFact(reader, ctx.stageId) as unknown as Fact;
+    },
+    errorFact: () => ({ version: APPLY_GUIDE_VERSION, checked: false, reason: 'enrichment-error' }),
+    renderCard: null,
+    renderPrompt: null,
+    renderNullReason:
+      'stamped on a program ROOT at its SYNTHESIZE, after every child has run — no §6 and no card reader follows a program root. Its one '
+      + 'render is the platform section appended to the root report.md at the terminal persist (program-apply-guide.ts).',
+    summaryExcludedReason:
+      'the source of one platform-written report section on the program root, which no agent reads; kept off the agent.results summary '
+      + 'so no card or summary reader moves. A verbose agent.results returns it.',
   },
 ];

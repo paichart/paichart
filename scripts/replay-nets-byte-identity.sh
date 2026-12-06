@@ -70,7 +70,10 @@
 #   and Postgres then rejects the option name.
 set -u
 PROD=<PROD_USER>@<PROD_HOST>
-SNAP_TABLES="tasks stages task_dependencies agent_executions agent_artifacts mcp_tools agent_templates"
+SNAP_TABLES="tasks stages task_dependencies agent_executions agent_artifacts mcp_tools agent_templates task_activities held_file_refs User"
+# +task_activities, held_file_refs, User 2026-12-06: programApplyGuide reads gate releases (with the releaser's display name) + the held
+# base commit. "User" is copied NARROWLY (see qtab/cols below): id, name, updatedAt and a PLACEHOLDER email — no real email, no
+# password hash, no other user field ever leaves production.
 EXCLUDED_COLUMNS="mcp_tools.credentials mcp_tools.configuration"
 BASE_TREE=""; OUT=""; SNAP=""; SINCE="2026-07-18"; ALLOW='does not apply at leaf-persist'; IDS_IN=""; SCOPES=()
 while [ $# -gt 0 ]; do case "$1" in
@@ -142,8 +145,13 @@ JS
                         WHERE table_schema='public' AND table_name='$t'
                           AND '$t.' || column_name <> ALL (string_to_array('$EXCLUDED_COLUMNS', ' '));")
     [ -n "$cols" ] || { echo "✗ table $t not found in production"; exit 1; }
+    local sel="$cols" qtab="$t"
+    if [ "$t" = "User" ]; then
+      # Narrow copy (PII): only what the replayed nets read, with the email replaced by a per-row placeholder (NOT NULL, unique).
+      cols='id,name,email,"updatedAt"'; sel="id,name,'redacted-' || id || '@invalid',\"updatedAt\""; qtab='"User"'
+    fi
     printf '%s\n' "$cols" > "$SNAP/$t.columns"
-    echo "\\copy (SELECT $cols FROM public.$t) TO '$SNAP/$t.copy'" >> "$script"
+    echo "\\copy (SELECT $sel FROM public.$qtab) TO '$SNAP/$t.copy'" >> "$script"
   done
   echo "COMMIT;" >> "$script"
   psql -v ON_ERROR_STOP=1 -q -f "$script" || { echo "✗ data dump failed"; exit 1; }
@@ -202,11 +210,11 @@ if [ "$have" != "$SNAP_ID" ]; then
   for t in $SNAP_HAS; do
     [ "$(sha256sum < "$SNAP/$t.copy" | cut -c1-64)" = "$(node -e 'console.log(require(process.argv[1]).tables[process.argv[2]].sha256)' "$SNAP/manifest.json" "$t")" ] \
       || { echo "✗ $SNAP/$t.copy does not match its manifest sha256"; exit 1; }
-    echo "\\copy public.$t ($(cat "$SNAP/$t.columns")) FROM '$SNAP/$t.copy'" >> "$load"; done
+    q=$t; [ "$t" = "User" ] && q='"User"'; echo "\\copy public.$q ($(cat "$SNAP/$t.columns")) FROM '$SNAP/$t.copy'" >> "$load"; done
   psql "$LOCAL_DB" -v ON_ERROR_STOP=1 -q -f "$load" || { echo "✗ data load failed"; exit 1; }; rm -f "$load"
   for t in $SNAP_HAS; do
     want=$(node -e 'console.log(require(process.argv[1]).tables[process.argv[2]].rows)' "$SNAP/manifest.json" "$t")
-    got=$(psql "$LOCAL_DB" -At -c "SELECT count(*) FROM public.$t;")
+    got=$(psql "$LOCAL_DB" -At -c "SELECT count(*) FROM public.\"$t\";")
     [ "$want" = "$got" ] || { echo "✗ $t: loaded $got rows, manifest says $want"; exit 1; }
   done
   psql "$LOCAL_DB" -q -c "ANALYZE;" || exit 1

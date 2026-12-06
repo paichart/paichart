@@ -132,7 +132,7 @@ Its deliverable travels on the DAG edge into the three change legs (the record s
 
 ## Stop 6 — The producer (the deliverable)
 
-**Where:** "Compose program deliverable…" (template *Technical Writer*). 58 s. It gets the four legs' deliverables in its chained context.
+**Where:** "Compose program deliverable…" (template *Technical Writer* in this run; since pov-program 2.3.2 the producer runs on the *Program Report Composer*). 58 s. It gets the four legs' deliverables in its chained context.
 
 **`report.md`** (14K characters) is the customer-facing program deliverable:
 1. Executive summary

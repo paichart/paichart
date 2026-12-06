@@ -58,6 +58,11 @@
  *              targetService, a repeat read, a reworded platform call (same-action); a different query, a persist-truncated
  *              result and a never-recorded file read are NOT served; a stored failure replays as a throw; validity at 90%;
  *          RT3 the candidate text reaches every hobs19/obs19 prompt verbatim (each op once) and no baseline prompt.
+ *   PRD1-4 PROGRAM-REPORT-FIDELITY (2026-12-06): PRD1 score-producer self-test, each mutation RED; PRD2 programProducer refusals (node and
+ *          arm levers, producer identity, a Composer row with other execution parameters — AUDIT C1); PRD3 --fake-llm persisted on a
+ *          SYNTHETIC producer (producer-fixture.ts) reproduces final, report.md, served call, score; producer-proof can fail; PRD4
+ *          snapshotWithSeedTemplate with the snapshot's own row ⇒ the frozen rebuild, byte for byte. PRD5 blind copies carry producer report.md. PRD6
+ *          platformReadsFrom (ADDENDUM 1): a same-POV earlier sibling read serves an unrecorded pov.details; refusals both ways. PRD7 onlyDiffersFrom: one lever between two arms.
  *   QS1    the harvester quote score: reproduces DRAFT-C §1 on the persisted harvests (H-R2, H-R1, H-CLEAN); reads run 2's
  *          quotes with the word "verbatim" swapped out as NOT faithful while the shipping fact reads them clean (the
  *          unlabelled-cut blind spot, which is why the score reads strictly); a labelled excerpt with `# [elided: …]` at
@@ -3667,6 +3672,150 @@ fs.readFileSync = function (p) { const r = orig.apply(this, arguments);
       assert(scrape.length === 1 && scrape[0].tier === 'descriptor-fixture', `${run}/${smp}: the descriptor fetch is now served: ${JSON.stringify(scrape)}`);
     }
   });
+
+  // ── PROGRAM-REPORT-FIDELITY (2026-12-06): the programProducer node kind + score-producer.ts (DESIGN-model-evaluation.md §7) ──
+  {
+    const SP = require('./leg-replay-lab/score-producer') as typeof import('./leg-replay-lab/score-producer');
+    const PF = require('./leg-replay-lab/producer-fixture') as typeof import('./leg-replay-lab/producer-fixture');
+    const VB = require('./leg-replay-lab/variant-binding') as typeof import('./leg-replay-lab/variant-binding');
+    const LB = require('./leg-replay-lab/lab') as typeof import('./leg-replay-lab/lab');
+    await test('PRD1 score-producer: every synthetic case reads as written; every mutation is RED', () => {
+      const base = SP.producerSelfTest();
+      assert(base.length === 0, `un-mutated cases: ${base.join(' | ')}`);
+      for (const m of SP.PRODUCER_MUTATIONS) assert(SP.producerSelfTest(m).length > 0, `mutation ${m} stays GREEN — the self-test cannot see it`);
+      // pins in both directions on the ported Phase 0 shapes
+      const ctx = SP.producerContextFromRow(PF.syntheticProducerContextRow());
+      const s = SP.scoreProducerReport(PF.syntheticProducerContextRow().report, ctx);
+      assert(s.perClass.a.lines === 1 && s.perClass.d1.lines === 1 && s.perClass.b.lines === 0 && s.perClass.c.lines === 0, `synthetic report classes ${JSON.stringify(s.perClass)}`);
+      assert(s.coverage.legs.every((l) => l.named) && s.coverage.legs[1].untestedPresent.includes('source-unmasked') && s.coverage.startsAtHeading, `coverage ${JSON.stringify(s.coverage.legs.map((l) => [l.named, l.namedBy, l.untestedPresent]))}`);
+    });
+    await test('PRD2 programProducer refusals: plants, reviewers, fixtures, a non-producer, a Composer row with other execution parameters', () => {
+      const exp = { variants: { tw: { edits: [] }, rv: { edits: [], reviewerModel: 'claude-opus-5-5' }, pe: { edits: ['x.json'] } } } as any;
+      const node = (extra: Record<string, unknown>) => ({ id: 'P', authorExecutionId: PF.SYNTH_PRODUCER_EXEC, kind: 'k', programProducer: true, tools: 'recorded', variants: ['tw'], ...extra });
+      assert(LB.producerNodeRefusals(node({}), exp).length === 0, 'a clean producer node is refused');
+      for (const [k, v] of [['authorPlant', 'p.json'], ['reviewerExecutionId', 'x'], ['fileFixture', 'f'], ['harvesterOnly', true], ['authorSourceByVariant', { tw: 'persisted' }]] as const) {
+        assert(LB.producerNodeRefusals(node({ [k]: v }), exp).some((r) => r.includes(k)), `${k} not refused`);
+      }
+      assert(LB.producerNodeRefusals(node({ tools: 'stub' }), exp).some((r) => /tools: 'recorded'/.test(r)), 'a stub-tool producer not refused');
+      assert(LB.producerNodeRefusals(node({ variants: ['rv'] }), exp).some((r) => /reviewerModel/.test(r)), 'a reviewer lever on a producer arm not refused');
+      assert(LB.producerNodeRefusals(node({ variants: ['pe'] }), exp).some((r) => /protocol edits/.test(r)), 'protocol edits on a producer arm not refused');
+      const snap = PF.syntheticProducerSnapshot();
+      assert(LB.producerIdentityRefusals(snap).length === 0, `the synthetic producer is refused: ${LB.producerIdentityRefusals(snap).join(' | ')}`);
+      const wrongRole = JSON.parse(JSON.stringify(snap)); wrongRole.author.resultJson = wrongRole.author.resultJson.replace('"agentRole":"technical_writer"', '"agentRole":"change_reviewer"');
+      assert(LB.producerIdentityRefusals(wrongRole).some((r) => /not technical_writer/.test(r)), 'a non-technical_writer execution is not refused');
+      const wrongRoot = JSON.parse(JSON.stringify(snap)); wrongRoot.leg.metadata.deliverableSourceTaskId = 'labsynthothertask0000001';
+      assert(LB.producerIdentityRefusals(wrongRoot).some((r) => /deliverableSourceTaskId/.test(r)), 'a root that names another producer is not refused');
+      // the Composer lever: a row whose execution parameters differ is a second lever (AUDIT C1) — refused, named
+      const row = (mp: Record<string, unknown>) => ({ TEMPLATES: [{ name: 'Fixture Composer' }], buildTemplateRow: () => ({ name: 'Fixture Composer', defaultRole: 'fixture_composer', templateType: 'DOCUMENTER',
+        promptTemplate: 'fixture', constraints: { k: 'v' }, capabilities: {}, outputSchema: null, metadata: { modelParameters: { ...PF.SYNTH_MODEL_PARAMS, ...mp } } }) });
+      assert(VB.snapshotWithSeedTemplate(snap, 'seed-fixture-templates', 'Fixture Composer', { seed: row({}) }).report.to === 'Fixture Composer', 'an equal-parameter row is refused');
+      for (const [k, v] of [['timeout', 240], ['maxRetries', 2], ['model', 'claude-haiku-4-5'], ['maxTokens', 24000], ['temperature', 0.7]] as const) {
+        let msg = ''; try { VB.snapshotWithSeedTemplate(snap, 'seed-fixture-templates', 'Fixture Composer', { seed: row({ [k]: v }) }); } catch (e) { msg = (e as Error).message; }
+        assert(new RegExp(`${k} `).test(msg), `a row changing ${k} is not refused (${msg || 'bound'})`);
+      }
+      let named = ''; try { VB.snapshotWithSeedTemplate(snap, 'seed-fixture-templates', 'Fixture Composer', { seed: row({ model: 'claude-opus-5-5' }), authorModel: 'claude-opus-5-5' }); } catch (e) { named = (e as Error).message; }
+      assert(named === '', `a model change NAMED as authorModel is refused: ${named}`);
+      let none = ''; try { VB.snapshotWithSeedTemplate(snap, 'seed-fixture-templates', 'No Such Row', { seed: row({}) }); } catch (e) { none = (e as Error).message; }
+      assert(/owns no template named/.test(none), 'an unknown row is not refused');
+      let shape = ''; try { VB.snapshotWithSeedTemplate(snap, 'seed-fixture-templates', 'Fixture Composer', { seed: {} as any }); } catch (e) { shape = (e as Error).message; }
+      assert(/V-0 shape/.test(shape), 'a module without TEMPLATES + buildTemplateRow is not refused');
+    });
+    await test('PRD5 blind copies carry PROGRAM-PRODUCER samples (report.md) beside leg samples (author.md), arm-blind, key outside the blind dir', () => {
+      const { blindCopies } = require('./leg-replay-lab/blind') as typeof import('./leg-replay-lab/blind');
+      const run = path.join(out, 'prd5-run'); const bl = path.join(out, 'prd5-blind');
+      const put = (rel: string, f: string, body: string) => { fs.mkdirSync(path.join(run, rel), { recursive: true }); fs.writeFileSync(path.join(run, rel, f), body); };
+      put('P-X/tw/sample-01', 'report.md', '# tw one\n'); put('P-X/tw/sample-01', 'producer.md', 'preamble\n# tw one\n');
+      put('P-X/cmp/sample-01', 'report.md', '# cmp one\n'); put('P-X/cmp/sample-02', 'report.md', '# cmp two\n');
+      put('L-Y/base/sample-01', 'author.md', 'leg author\n'); put('L-Y/base/sample-01', 'report.md', 'not this one\n');
+      put('P-X/tw/sample-02', 'sample.json', '{}'); // neither file: skipped
+      const n = blindCopies(run, bl);
+      assert(n === 4, `blind copies ${n}, want 4 (3 producer report.md + 1 leg author.md)`);
+      const key = JSON.parse(fs.readFileSync(path.join(run, 'blind-key.json'), 'utf8')) as Record<string, string>;
+      assert(!fs.existsSync(path.join(bl, 'blind-key.json')), 'the key is in the blind dir');
+      const files = fs.readdirSync(bl).map((c) => ({ c, f: fs.readdirSync(path.join(bl, c)).filter((x) => x !== 'node.txt') }));
+      assert(files.every((x) => x.f.length === 1), `each blind dir holds exactly one text: ${JSON.stringify(files)}`);
+      for (const { c, f } of files) {
+        const src = key[c]; const want = src.startsWith('L-Y') ? 'author.md' : 'report.md';
+        assert(f[0] === want, `${src}: copied ${f[0]}, want ${want}`);
+        assert(fs.readFileSync(path.join(bl, c, f[0]), 'utf8') === fs.readFileSync(path.join(run, src, want), 'utf8'), `${src}: bytes differ`);
+        assert(!/\b(tw|cmp|base)\b/.test(fs.readFileSync(path.join(bl, c, 'node.txt'), 'utf8')), 'node.txt reveals the arm');
+      }
+    });
+    await test('PRD6 platformReadsFrom (L-PRF ADDENDUM 1): an unrecorded pov.details is served from a same-POV EARLIER sibling read; other POV, later start, own id, writes and an empty source refused', async () => {
+      const own = PF.syntheticProducerSnapshot();
+      const ownNoCall = JSON.parse(JSON.stringify(own)); const r0 = JSON.parse(ownNoCall.author.resultJson); r0.toolCalls = []; ownNoCall.author.resultJson = JSON.stringify(r0);
+      const sib = (id: string, start: string, calls: unknown[], pov = own.author.task.pov_id) => { const s = JSON.parse(JSON.stringify(own)); s.author.exec.id = id; s.author.exec.startTime = start; s.author.task.pov_id = pov;
+        const r = JSON.parse(s.author.resultJson); r.toolCalls = calls; s.author.resultJson = JSON.stringify(r); return s; };
+      const read = (text: string, povId = own.author.task.pov_id) => ({ turn: 1, tool: 'project', arguments: { action: 'pov.details', povId }, result: { content: [{ type: 'text', text }] }, success: true });
+      const write = { turn: 1, tool: 'perform', arguments: { action: 'task.comment', taskId: 'x', comment: 'y' }, result: { ok: true }, success: true };
+      const early = sib('labsynthsiblingearly0001', '2026-01-01T09:00:00.000', [read('early'), write]);
+      const later = sib('labsynthsiblinglater0001', '2026-01-01T09:58:00.000', [read('later')]);
+      const r = LB.producerSiblingReads(ownNoCall, [early, later]);
+      assert(r.calls.length === 1 && r.report[0].from === 'labsynthsiblinglater0001' && r.report[0].gapSeconds === 120 && r.calls[0].index === 20000 && r.calls[0].pooledFrom === 'labsynthsiblinglater0001', `latest earlier read not chosen: ${JSON.stringify(r.report)}`);
+      assert(!r.calls.some((c) => c.tool === 'perform'), 'a sibling WRITE was borrowed');
+      const srv = createRecordedToolServer(r.calls, TOOL_STUB_RESULT);
+      const got = await srv.executeToolOnServer('s', 'project', { action: 'pov.details', povId: own.author.task.pov_id });
+      assert(JSON.stringify(got).includes('later') && srv.log[0].storedIndex === 20000 && !srv.log[0].tier.startsWith('unserved'), `not served: ${JSON.stringify(srv.log)}`);
+      assert(LB.producerSampleValidity(srv.log as any).valid === true, 'a sibling-served read leaves the sample invalid');
+      const refuse = (sibs: any[], s = ownNoCall) => { try { LB.producerSiblingReads(s, sibs); return ''; } catch (e) { return (e as Error).message; } };
+      assert(/not before the producer/.test(refuse([sib('labsynthsiblingafter0001', '2026-01-01T10:00:00.000', [read('x')])])), 'a sibling started at the producer start is not refused');
+      assert(/in POV/.test(refuse([sib('labsynthsiblingotherpov1', '2026-01-01T09:00:00.000', [read('x')], 'labsynthotherpov00000001')])), 'another POV is not refused');
+      assert(/own execution/.test(refuse([sib(own.author.exec.id, '2026-01-01T09:00:00.000', [read('x')])])), 'the producer itself is not refused');
+      assert(/none of/.test(refuse([sib('labsynthsiblingnoread001', '2026-01-01T09:00:00.000', [write])])), 'a source with no read (only a write) is not refused');
+      assert(/none of/.test(refuse([sib('labsynthsiblingwrongpov1', '2026-01-01T09:00:00.000', [read('x', 'labsynthotherpov00000001')])])), 'a read of another POV id is served');
+      assert(/none of/.test(refuse([early], own)), 'a key the producer\'s own record holds is borrowed');
+    });
+    await test('PRD7 onlyDiffersFrom (L-PRF ADDENDUM 3): an arm may differ from its base ONLY in the named fields, on identical cells', () => {
+      const base = { edits: [], dropTemplateDirective: true, templateSeed: { module: 'seed-program-templates', name: 'X', promptTemplateSha256: 'a' } };
+      const exp = (extra: Record<string, unknown>) => ({ variants: { b: base, o: { ...JSON.parse(JSON.stringify(base)), authorModel: 'claude-opus-5-5', authorEffort: 'high', onlyDiffersFrom: { arm: 'b', fields: ['authorModel', 'authorEffort'] }, ...extra } } } as any);
+      const nodes = [{ id: 'N', variants: ['b', 'o'], nByVariant: { b: 2, o: 2 } }];
+      assert(LB.onlyDiffersRefusals(exp({}), 'o', nodes).length === 0, 'the model/effort-only arm is refused');
+      assert(LB.onlyDiffersRefusals(exp({ dropTemplateDirective: false }), 'o', nodes).some((r) => /differs from b beyond/.test(r)), 'a second lever (era) is not refused');
+      assert(LB.onlyDiffersRefusals(exp({ templateSeed: { ...base.templateSeed, promptTemplateSha256: 'z' } }), 'o', nodes).some((r) => /differs from b beyond/.test(r)), 'a different text pin is not refused');
+      assert(LB.onlyDiffersRefusals(exp({ authorModel: undefined, authorEffort: undefined }), 'o', nodes).some((r) => /not a lever/.test(r)), 'an arm that changes nothing is not refused');
+      assert(LB.onlyDiffersRefusals(exp({}), 'o', [{ id: 'N', variants: ['b', 'o'], nByVariant: { b: 2, o: 5 } }]).some((r) => /cells must be identical/.test(r)), 'different n on a cell is not refused');
+      assert(LB.onlyDiffersRefusals(exp({}), 'o', [{ id: 'N', variants: ['o'], nByVariant: { o: 2 } }]).some((r) => /not its base/.test(r)), 'a cell without the base arm is not refused');
+    });
+    // PRD3 / PRD4 write the synthetic producer into the lab cache under its own synthetic ids, and remove it after.
+    const SNAPF = path.join(LAB, 'cache', 'snapshots', `${PF.SYNTH_PRODUCER_EXEC}.json`);
+    const CTXF = path.join(LAB, 'cache', 'producer-context', `${PF.SYNTH_PRODUCER_EXEC}.json`);
+    fs.mkdirSync(path.dirname(SNAPF), { recursive: true }); fs.mkdirSync(path.dirname(CTXF), { recursive: true });
+    fs.writeFileSync(SNAPF, JSON.stringify(PF.syntheticProducerSnapshot()));
+    fs.writeFileSync(CTXF, JSON.stringify(PF.syntheticProducerContextRow()));
+    try {
+      await test('PRD3 fake-persisted identity on the synthetic producer: final, report.md, served call, score and confidence reproduce byte for byte', () => {
+        const exp = path.join(out, 'prd3-exp'); fs.mkdirSync(exp, { recursive: true });
+        fs.writeFileSync(path.join(exp, 'experiment.json'), JSON.stringify({ label: 'prd3', purpose: 'TEST FIXTURE, $0, never spent.', n: 1, flags: {}, baseline: { protocols: {} },
+          variants: { tw: { edits: [] } }, nodes: [{ id: 'P-SYN', authorExecutionId: PF.SYNTH_PRODUCER_EXEC, kind: 'program-producer', programProducer: true, tools: 'recorded', variants: ['tw'] }], measures: [] }));
+        const dir = path.join(out, 'prd3-fake');
+        const log = runLab(['run', '--experiment', exp, '--out', dir, '--fake-llm', 'persisted']);
+        assert(/producer control pass: stored report\.md = shipping extraction of the stored finalResponse ✓/.test(log), 'the persisted control is not green');
+        const proof = runLab(['producer-proof', '--run', dir]);
+        assert(/✅ producer-proof: every producer cell reproduces/.test(proof), `producer-proof:\n${proof}`);
+        const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+        const s = JSON.parse(fs.readFileSync(path.join(dir, 'P-SYN', 'tw', 'sample-01', 'sample.json'), 'utf8'));
+        assert(m.nodes['P-SYN'].persistedScore.perClass.a.lines === 1 && s.producerScore.perClass.d1.lines === 1, `score not exercised: ${JSON.stringify(s.producerScore.perClass)}`);
+        assert(s.producerReads.reads === 1 && s.producerReads.served === 1 && s.recordedTools.log[0] === 'project.pov.details:exact@0', `the pov.details read is not served exactly: ${JSON.stringify(s.recordedTools)}`);
+        // and the proof can FAIL: a sample report that moves one byte is red
+        fs.appendFileSync(path.join(dir, 'P-SYN', 'tw', 'sample-01', 'report.md'), ' ');
+        let red = false; try { runLab(['producer-proof', '--run', dir]); } catch { red = true; }
+        assert(red, 'producer-proof stays green on a report that moved');
+      });
+      await test('PRD4 snapshotWithSeedTemplate with NO change (the snapshot\'s own row) ⇒ the prompt equals the frozen rebuild', async () => {
+        const snap = PF.syntheticProducerSnapshot();
+        const own = { TEMPLATES: [{ name: 'Technical Writer' }], buildTemplateRow: () => ({ ...snap.author.template, metadata: snap.author.template!.metadata }) };
+        const bound = VB.snapshotWithSeedTemplate(snap, 'seed-fixture-templates', 'Technical Writer', { seed: own as any });
+        const frozen = await rebuildPrompt(snap, 'author', null, { systemTemplateFrom: 'frozen-config' });
+        const viaSeed = await rebuildPrompt(bound.snap, 'author', null, { templatePromptOverride: String(bound.snap.author.exec.config.systemPrompt) });
+        assert(frozen.system === viaSeed.system && frozen.user === viaSeed.user && frozen.hashes.tools === viaSeed.hashes.tools, `bound ≠ frozen (system ${frozen.system === viaSeed.system}, user ${frozen.user === viaSeed.user})`);
+        assert(frozen.system.includes('Synthetic clarity constraint') && frozen.notes.some((n) => /frozen config\.systemPrompt/.test(n)), 'the frozen rebuild did not use config.systemPrompt');
+        // systemTemplateFrom refuses an execution that froze no copy
+        const nofrz = JSON.parse(JSON.stringify(snap)); delete nofrz.author.exec.config.systemPrompt;
+        let msg = ''; try { await rebuildPrompt(nofrz, 'author', null, { systemTemplateFrom: 'frozen-config' }); } catch (e) { msg = (e as Error).message; }
+        assert(/froze no config\.systemPrompt/.test(msg), 'a missing frozen copy is not refused');
+      });
+    } finally { fs.rmSync(SNAPF, { force: true }); fs.rmSync(CTXF, { force: true }); }
+  }
 
   fs.rmSync(out, { recursive: true, force: true });
   console.log(`\n${fail === 0 ? '✅' : '❌'} ${pass} passed, ${fail} failed`);

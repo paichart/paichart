@@ -368,3 +368,19 @@ OFFERS it, it does not run it, after any change to what an agent reads (CLAUDE.m
   before the deciding run (owner ruling 2026-11-25).
 - **Inventory every run folder** before a decision (an unread second crib run changed a figure), and **never symlink run folders**
   into another worktree (a suite case wrote through the link into a stored sample, twice).
+
+## Lessons carried in from lab L-PRF (2026-12-06, the program report producer)
+- **A program-tier reader below the root is buildable as a lab node.** The program-synthesis producer is a child task that runs once,
+  from frozen inputs (§6, its stored description, recorded tool results), with no reviewer: the `programProducer` node replays it
+  alone and judges it with a proxy scorer plus a blind hand read. The program ROOT and the Architect stay outside the lab (§ "When the
+  lab cannot replay the reader") — the root-side sentence in the same batch was measured by the canary only. When a stored record lacks
+  a read the new sample makes, serve it from an EARLIER same-POV read of another execution (`platformReadsFrom`, reads only) and name the
+  residual (R-SIBLING-READ, with the time gap) rather than drop the cell.
+- **Count reports, not lines.** One table can carry ten hit lines; every rule is "reports with ≥ 1 blind-confirmed hit".
+- **Blind reads with decoys and a second reader.** Shuffle already-marked reports into the blind set with their marks pre-registered; if
+  the reader disagrees on ≥ 2 decoys, a second fresh reader re-marks the arm under test before any verdict (fired once in L-PRF; the
+  second reader gave the identical result). Proxy flags only steer the reader: scorer v1 found 44 of 131 hit lines.
+- **A model arm is a single lever.** Declare it as differing from the shipped text arm in model (and effort) only — the lab refuses any
+  other difference (`onlyDiffersFrom`) — prove the prompts byte-identical at $0, state the effort (Opus 5.5 at MEDIUM was worse than
+  Sonnet for the infra Author; at HIGH it cleared the Composer's residual 0/21), and add a production-timeout rule (a sample over the
+  row's timeout counts as a failed run). Record: `cline_docs/reviews/program-report-fidelity-2026-12-06/LAB-PREREG-L-PRF.md`.

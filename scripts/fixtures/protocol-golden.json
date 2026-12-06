@@ -25,8 +25,8 @@
       "chars": 54891
     },
     "pov-program-protocol": {
-      "sha256": "e56e80fa5c5b7a43363670809de7bb598b7a68624550d15bb3d76f59866b9d7e",
-      "chars": 66829
+      "sha256": "fc9fccff77f8a87db68f287bd45225790a6f6bda862a922d8f9325d618ed7b59",
+      "chars": 67080
     },
     "value-chain-program-protocol": {
       "sha256": "d566d008b93283cd77479cdecd3301119bf2a0c54cc5dc4ea7d2f4150532817e",
@@ -173,6 +173,10 @@
     "derivation_reviewer": {
       "sha256": "4cf10c8cff33dc6bcfcd6bcf1ba17f04f86c63b7544a961cab8a362f5b7e1463",
       "chars": 5801
+    },
+    "program_report_composer": {
+      "sha256": "705f9a3651efe8e87d79f00ee8de3fa0eac216592471e32c9164f44d9a3bb15f",
+      "chars": 5008
     }
   },
   "shared": {

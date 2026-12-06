@@ -66,6 +66,15 @@
  *                  Opus 5.5 at effort MEDIUM was rejected (worse than Sonnet on the same case). The other infra
  *                  roles (harvester, architect, reviewer) stay on `infra`. Record: register MODEL-CHOICE;
  *                  the Opus 5.5 tool-loop audit (register OPUS55) gates the production reseed.
+ *   programComposer — the `program_report_composer` role ONLY (the pov-program program-synthesis producer, template
+ *                  `Program Report Composer`). Sonnet 5 → Opus 5.5 2026-12-06 (owner, SHIP-ON-OPUS). Evidence: leg replay lab
+ *                  L-PRF ADDENDUM 3 (cline_docs/reviews/program-report-fidelity-2026-12-06/LAB-PREREG-L-PRF.md) — the same
+ *                  Composer text (sha 031601aa…) on Opus 5.5: 0/21 reports with a confirmed hit in every class and 0 coverage
+ *                  failures, where Sonnet 5 left 2/21 brief-echo gate-state hits; ≈ $0.19/sample. Effort HIGH = the tool loop's
+ *                  default (`clampEffort(source.effort ?? 'high')`), so the row sets no effort; Opus 5.5 at MEDIUM was rejected
+ *                  for the Author precedent (`infraAuthor`). Opus 5.5 binds replayed thinking to a byte-identical prefix
+ *                  (`bindsThinkingToPrefix: true`, model-capabilities.ts) — the shipping loop's reflection calls keep their tools
+ *                  (OPUS55 C1/C2), which is what the lab measured.
  *   (requirementsAuthor — the retired `requirements_author` role's tier, Opus 5.5 — REMOVED 2026-11-28 with the retired
  *                  requirements Author, parcel A; its seed was deleted and its three production rows are DEPRECATED.)
  */
@@ -75,6 +84,7 @@ export const AGENT_MODELS = {
   infra: 'claude-sonnet-5',
   generic: 'claude-haiku-4-5',
   infraAuthor: 'claude-opus-5-5',
+  programComposer: 'claude-opus-5-5',
 } as const;
 
 export type AgentTier = keyof typeof AGENT_MODELS;

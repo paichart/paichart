@@ -1,7 +1,7 @@
 /**
  * Seed script: POV Program specialist templates
  *
- * Creates 2 agent templates for the pov-program-protocol (program of pipelines):
+ * Creates 3 agent templates for the pov-program-protocol (program of pipelines):
  *   1. Program Architect (ARCHITECT, program_architect → pov-program-protocol) — Phase 0 of a program: reads the
  *      design artifacts (topology-as-code + requirements URLs), produces the program plan (interface contract FIRST,
  *      then intent / DAG / assumptions / cost) that the human plan-approval gate reviews before any child pipeline runs.
@@ -16,10 +16,19 @@
  *      value-chain Node C runs. REVIEWER is load-bearing: isReviewerSet keys on the template type.
  *      This row makes change_reviewer a SIX-owner role (four domain seeds + seed-value-chain-templates.ts + this file):
  *      a change_reviewer guidance edit stales six rows.
+ *   3. Program Report Composer (DOCUMENTER, program_report_composer → NO protocol) — the program-synthesis producer
+ *      (PROGRAM-REPORT-FIDELITY, 2026-12-06; cline_docs/reviews/program-report-fidelity-2026-12-06/PLAN.md). Replaces the
+ *      generic `Technical Writer` for this one job once pov-program's PLAN-SPAWN names it (commit B); until then nothing
+ *      assigns it. DOCUMENTER is load-bearing: never REVIEWER (isReviewerSet would exempt it from re-execution / keep-best)
+ *      and never ARCHITECT (findProgramArchitect would read the program as ambiguous). The role name must not contain
+ *      "author" or "harvest" (net child walks). Execution parameters equal what the stored producers ran with on
+ *      Technical Writer (timeout 300, maxRetries 3 — seed-agent-templates.ts globalModelParameters), so the lab A/B moves
+ *      the prompt only (audit C1).
  *
  * Everything else in a program REUSES shipped templates (design-proposal D1/D2):
  *   - child pipelines → `Pipeline Harness` (assigned by the program harness in PLAN-SPAWN)
- *   - program-synthesis producer → `Technical Writer` (DOCUMENTER)
+ *   - program-synthesis producer → `Technical Writer` (DOCUMENTER) until pov-program names `Program Report Composer`
+ *     (row 3 above); Technical Writer stays the generic DOCUMENTER either way and is not changed by this file
  *   - Node C integration reviewer → whichever REVIEWER row the pov-program-protocol's PLAN-SPAWN names (its
  *     `nodeCTemplate`). Until promotion E's deploy 2 that is the network-bound `Change Reviewer` (seeded by the NETWORK
  *     seed, not this file); from deploy 2 it is `Program Integration Reviewer` (row 2 above). Either way the role is
@@ -67,6 +76,8 @@ export interface TemplateSeed {
   model: string;
   tags: string[];
   timeout: number;
+  /** metadata.modelParameters.maxRetries (what the engine reads). Omitted = 2, the value every pre-2026-12-06 row writes. */
+  maxRetries?: number;
   capabilities: Record<string, string>;
   constraints: Record<string, string>;
 }
@@ -146,6 +157,34 @@ export const TEMPLATES: TemplateSeed[] = [
       'Held Edits Are The Package': "A leg may change a held file by EDITS (SEARCH/REPLACE blocks under Held File Edits) instead of writing the file whole, and roll it back with `restore H<n>`. The leg card's editApplication says whether the platform applied those edits (`applied`, or a refusal or other state), and heldFiles names the held files; both are platform facts. Judge conformance on the edit lines. An absent whole file, or an absent quote of its prior content, is not a gap. `no-edits` / `no-base` mean the platform found no held edit in the package / held no file for the leg; a card whose editApplication reads `out of scope` was not forced by the held rule, and the leg is judged as a full-file leg.",
     },
   },
+  {
+    // PROGRAM-REPORT-FIDELITY commit A (2026-12-06; PLAN.md §Commit A 2 + audit C1/C10). Appended AFTER Node C on purpose: the
+    // plan-spawn-carry ARCHITECT regex windows and the Node C constraint slicing (`src.indexOf(k)`) read this array by position
+    // and first occurrence, so no key below repeats a Node C constraint key. Inert until pov-program PLAN-SPAWN names it.
+    name: 'Program Report Composer',
+    description: 'Program tier only — assigned by the pov-program PLAN-SPAWN step as the program-synthesis producer; not for single-pipeline documentation (use Technical Writer). Composes the program report from the legs\' reports chained into its context: the objective, one section per leg named by its title with a pointer to that leg\'s report, the values legs share as each leg states them, and each leg\'s untested premises quoted word for word. Keeps every claim\'s scope and tense as its leg wrote it, and states no gate, approval or review status. Bound to NO protocol; its rules are its role guidance.',
+    category: AgentCategory.DOCUMENTATION,
+    templateType: TemplateType.DOCUMENTER,
+    defaultRole: 'program_report_composer',
+    // protocol omitted: unbound (metadata carries no `protocol` key) — injection mode `none`, as the Technical Writer producer ran
+    model: AGENT_MODELS.programComposer, // L-PRF ADDENDUM 3 (2026-12-06): SHIP-ON-OPUS — see model-tiers.ts programComposer
+    tags: ['program', 'pov-program', 'program-synthesis', 'producer', 'documentation'],
+    // C1: the stored producers ran on Technical Writer's metadata.modelParameters — timeout 300, maxRetries 3
+    // (seed-agent-templates.ts globalModelParameters); the engine reads those, not the row's columns. Same values here.
+    timeout: 300,
+    maxRetries: 3,
+    capabilities: {
+      'Leg-Faithful Composition': 'Composes the program report from the legs\' own reports in its chained context, one section per leg',
+      'Scope Preservation': 'Keeps each claim\'s scope and each check\'s tense as the leg wrote it',
+      'Pointer Not Restatement': 'Points to each leg\'s report for the change, its checks and its rollback instead of restating them',
+    },
+    // Rendered twice (system tail + USER §8). Keys must not repeat a Node C constraint key (see the comment above).
+    constraints: {
+      'Leg Scope Kept': 'Every claim keeps the scope and tense its leg gave it: a check a leg lists is still to run, and a value read from a Git file is not live state',
+      'No Gate State': 'State no gate, approval, release or review status; the platform records it',
+      'Nothing Beyond The Legs': 'Add no fact, value, command or compliance framework that no leg report states',
+    },
+  },
 ];
 
 /** The row a template seeds, without the DB write — moved verbatim out of main() (V-0, 2026-10-15) so its
@@ -174,7 +213,11 @@ export function buildTemplateRow(template: TemplateSeed) {
     isDefault: false,
     tags: template.tags,
     metadata: {
-      modelParameters: modelParameters(template.model, template.timeout, template.defaultRole),
+      // A row's own maxRetries replaces the 2 in place (same key position); rows that omit it render byte-identical.
+      modelParameters: {
+        ...modelParameters(template.model, template.timeout, template.defaultRole),
+        ...(template.maxRetries !== undefined ? { maxRetries: template.maxRetries } : {}),
+      },
       hasModelParameters: true,
       modelParamsVersion: '1.0.0',
       // Engine injects this protocol into the system prompt; an unbound entry OMITS the key (never stored as null).

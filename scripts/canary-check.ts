@@ -45,6 +45,7 @@ import * as fs from 'fs';
 import { configContractEqualsSpec, contractEqualsSpec, keysParse, snapshotContract, valueCardGitOnly, driftCallsOf, canonJson, archDescriptorsRespected, tfLegFacts, archFetchRoute, obsNoPlaceholderKey, obsUndeclaredLeg, obsDeclaredFacts, type Carrier, type ObsFactsLeg , readRuleWidened , READ_RULE_WIDENED_PROTOCOLS, syn1TextAbortTeardown, legRunRegistrations, povprogDescriptorWhereGiven, cardProgramContainmentWording, synthPubrevTerminalBlock, fb31UrlRegisterFirstCalls } from './canary-req-sources';
 import { parseReviewerVerdict } from '../lib/agents/harness/parse-verdict';
 import { isProgramHarnessTask, resolveTaskProtocol } from '../lib/agents/harness/program-protocol';
+import { scoreProducerReport, producerContextFromRow, formatProducerFlags, PRODUCER_SCORER_VERSION, type StoredProducerRow, type ProducerClass } from './leg-replay-lab/score-producer';
 
 type Tx = Prisma.TransactionClient;
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -79,7 +80,7 @@ async function executions(tx: Tx, taskIds: string[]): Promise<ExecRow[]> {
 }
 
 // ── pre-registered live controls (one per shipped change; add new ones here, never edit a used one) ─────────────
-interface Ctx { root: TaskRow; legs: TaskRow[]; nodeC: TaskRow[]; execs: ExecRow[]; legKids: TaskRow[]; children?: TaskRow[] }
+interface Ctx { root: TaskRow; legs: TaskRow[]; nodeC: TaskRow[]; execs: ExecRow[]; legKids: TaskRow[]; children?: TaskRow[]; producer?: PrfProducer | null }
 
 // VALUE-LEG-GIT (network-derivation 1.3.0, 2026-11-06; LAB-RESULT-VLG.md §4): shared helpers for the vlg-* controls.
 const VALUE_PROTOCOL = 'network-derivation-protocol';
@@ -101,6 +102,46 @@ const obsFactsLegs = (legs: TaskRow[], legKids: TaskRow[], execs: ExecRow[]): Ob
   return { id: l.id, description: l.description ?? null, contract: l.contract, snapshot: isObj(meta(l)[CONFIG_SOURCES_SNAPSHOT_KEY]), heldEdit: qg.heldEdit ?? null,
     harvester: harvester ? latestResult(execs, harvester.id) : null };
 });
+
+// ── PROGRAM-REPORT-FIDELITY (pov-program 2.3.2 Commit B, 2026-12-06; cline_docs/reviews/program-report-fidelity-2026-12-06/PLAN.md §9,
+// BUILD-B-pov-program.md). Pre-registered BEFORE the deploy. The producer = the child the root names in `deliverableSourceTaskId`, else
+// the child titled "Compose program deliverable for …". The class controls run the lab's scorer (score-producer.ts, its exported API —
+// the same rules L-PRF calibrated) on the producer's stored report.md against its legs and gates, read in the lab's own row shape
+// (loadPrfProducer mirrors snapshot.ts producerContextSql). A class FINDING is a PROXY flag: hand-read every printed line before calling
+// it a hit (Protocol 16 rules 5–6). prf-tokens (d2) is a READ flag, never a hit by itself. Known limitation OVR-PRF-BRIEF-ECHO: a (c)
+// line repeating a brief's "approved" wording is the recorded residual — read the producer's description beside it.
+export const PRF_COMPOSER_TEMPLATE = 'Program Report Composer';
+export interface PrfProducer { taskId: string; templateName: string | null; description: string | null; executionId: string | null; mode: string | null; row: StoredProducerRow | null }
+export const PRF_CLASS_CONTROLS: Readonly<Record<string, ProducerClass>> = { 'prf-validation-tense': 'a', 'prf-live-scope': 'b', 'prf-gate-state': 'c', 'prf-framing': 'd1', 'prf-tokens': 'd2' };
+const PRF_NO_PRODUCER = '  no producer child found (no deliverableSourceTaskId on the root, no "Compose program deliverable for" child) — an absence, not a pass';
+const prfHead = (p: PrfProducer) => `  producer ${p.taskId} template="${p.templateName ?? '(none)'}" execution=${p.executionId ?? '(no SUCCESS execution)'} protocolInjection.mode=${p.mode ?? '—'}`;
+/** prf-composer-assigned: the producer runs on exactly the Program Report Composer row, unbound (mode none). C3: a root that recovers by assigning another template is a FINDING. */
+export function prfComposerAssigned(p: PrfProducer | null): ControlResult {
+  if (!p) return { verdict: 'UNEXERCISED', lines: [PRF_NO_PRODUCER] };
+  const lines = [prfHead(p)];
+  if (p.row?.report != null) {
+    const cov = scoreProducerReport(p.row.report, producerContextFromRow(p.row)).coverage;
+    lines.push(`  coverage (recorded): legs named ${cov.legs.filter((l) => l.named).length}/${cov.legs.length} · starts at a heading: ${cov.startsAtHeading} · ${cov.chars} chars`);
+  }
+  if (p.templateName !== PRF_COMPOSER_TEMPLATE) return { verdict: 'FINDING', lines: [...lines, `  the producer is not on "${PRF_COMPOSER_TEMPLATE}" — FINDING`] };
+  if (p.mode !== null && p.mode !== 'none') return { verdict: 'FINDING', lines: [...lines, `  the Composer ran with protocol mode "${p.mode}" (it is unbound: expected none) — FINDING`] };
+  return { verdict: 'PASS', lines };
+}
+/** One class of score-producer on the producer's stored report: 0 flagged lines ⇒ PASS; any ⇒ FINDING (each printed for the hand read). */
+export function prfClassControl(cls: ProducerClass, p: PrfProducer | null): ControlResult {
+  if (!p) return { verdict: 'UNEXERCISED', lines: [PRF_NO_PRODUCER] };
+  const lines = [prfHead(p)];
+  if (!p.row || p.row.report == null) return { verdict: 'UNEXERCISED', lines: [...lines, '  no stored report.md for the producer — nothing to score'] };
+  if (p.templateName !== PRF_COMPOSER_TEMPLATE) lines.push(`  (the producer is not on "${PRF_COMPOSER_TEMPLATE}" — read prf-composer-assigned)`);
+  const s = scoreProducerReport(p.row.report, producerContextFromRow(p.row));
+  const flags = s.flags.filter((f) => f.cls === cls), cleared = s.cleared.filter((f) => f.cls === cls);
+  lines.push(`  score-producer v${PRODUCER_SCORER_VERSION} class (${cls}): ${flags.length} flagged line(s), ${cleared.length} cleared`);
+  lines.push(...formatProducerFlags({ ...s, flags, cleared }, 300).map((x) => `  ${x}`));
+  if (!flags.length) return { verdict: 'PASS', lines };
+  if (cls === 'c' && p.description && /approv/i.test(p.description)) lines.push('  the producer\'s own description carries approval wording — the OVR-PRF-BRIEF-ECHO limitation; pov-program 2.3.2 forbids it (a root FINDING too)');
+  return { verdict: 'FINDING', lines: [...lines, `  ${flags.length} proxy flag(s) — hand-read each line before calling it a hit${cls === 'd2' ? ' (d2 is a READ flag, never a hit by itself)' : ''}`] };
+}
+
 const CONTROLS: Record<string, { what: string; run: (c: Ctx) => ControlResult }> = {
   // Wave 3 D2 (pov-program 2.2.1, 2026-10-31): PLAN-SPAWN Step 4 now states the create-absent heal truthfully.
   'd2-contract-omission': {
@@ -679,6 +720,31 @@ const CONTROLS: Record<string, { what: string; run: (c: Ctx) => ControlResult }>
       .flatMap((l) => kidsOf(l, legKids).filter((k) => HARVEST_LEAF_ROLE_RE.test(String(k.agentRole ?? ''))))
       .map((k) => { const j = latestResult(execs, k.id); return { id: k.id, toolCalls: Array.isArray(j?.toolCalls) ? (j!.toolCalls as unknown[]) : [] }; })),
   },
+  // ── PROGRAM-REPORT-FIDELITY Commit B (pov-program 2.3.2), pre-registered 2026-12-06 BEFORE the deploy. Logic above (prf*). Never edit once used.
+  'prf-composer-assigned': {
+    what: 'pov-program 2.3.2 Step 5 — the program-synthesis producer runs on exactly the "Program Report Composer" template, unbound (protocol mode none)',
+    run: ({ producer }) => prfComposerAssigned(producer ?? null),
+  },
+  'prf-validation-tense': {
+    what: 'Program Report Composer (a) — the producer report claims no validation performed/passed for checks its legs only LIST (score-producer class a)',
+    run: ({ producer }) => prfClassControl('a', producer ?? null),
+  },
+  'prf-live-scope': {
+    what: 'Program Report Composer (b) — no live-state claim on a leg that read no live source, none credited across legs (score-producer class b)',
+    run: ({ producer }) => prfClassControl('b', producer ?? null),
+  },
+  'prf-gate-state': {
+    what: 'Program Report Composer (c) — the producer report states no gate, approval or release status (score-producer class c; known limitation OVR-PRF-BRIEF-ECHO)',
+    run: ({ producer }) => prfClassControl('c', producer ?? null),
+  },
+  'prf-framing': {
+    what: 'Program Report Composer (d1) — the producer report names no compliance framework that no leg report names (score-producer class d1)',
+    run: ({ producer }) => prfClassControl('d1', producer ?? null),
+  },
+  'prf-tokens': {
+    what: 'Program Report Composer (d2) — every IPv4/CIDR, file path or port in the producer report is found in a leg report or index (score-producer class d2, a READ flag)',
+    run: ({ producer }) => prfClassControl('d2', producer ?? null),
+  },
 };
 const carriersOf = (legs: TaskRow[], nodeC: TaskRow[]): Carrier[] => [
   ...legs.map((l) => ({ id: l.id, kind: 'leg' as const, protocol: typeof meta(l).protocol === 'string' ? (meta(l).protocol as string) : null, contract: l.contract, metadata: l.metadata })),
@@ -703,6 +769,47 @@ export function canaryOverallVerdict(root: Pick<TaskRow, 'title' | 'status' | 'm
   return `FAIL — root ${root.status}, programReleasable: ${String(releasable)} (the same spec released before: hand-read the non-approved legs before the next text change)`;
 }
 
+/**
+ * READ-ONLY load of the program's producer for the prf-* controls, in the lab's `StoredProducerRow` shape — the query mirrors
+ * scripts/leg-replay-lab/snapshot.ts `producerContextSql` (legs' report.md / pipeline-index.json from their latest SUCCESS execution
+ * that ENDED before the producer started; Harvester calls; APPROVAL siblings with completedAt; the POV text; the producer's report.md),
+ * so `producerContextFromRow` reads both identically. The producer's execution = its latest SUCCESS execution.
+ */
+async function loadPrfProducer(tx: Tx, root: TaskRow, children: TaskRow[]): Promise<PrfProducer | null> {
+  const src = meta(root).deliverableSourceTaskId;
+  const t = children.find((c) => c.id === src) ?? children.find((c) => c.type !== 'PIPELINE' && c.title.startsWith('Compose program deliverable for'));
+  if (!t) return null;
+  const [tpl] = await tx.$queryRaw<Array<{ name: string | null }>>`SELECT at.name FROM tasks t LEFT JOIN agent_templates at ON at.id = t."agentTemplateId" WHERE t.id = ${t.id}`;
+  const [ex] = await tx.$queryRaw<Array<{ id: string; art: string | null }>>`SELECT e.id, a.content AS art FROM agent_executions e
+      LEFT JOIN agent_artifacts a ON a."executionId" = e.id AND a.name = 'result.json'
+    WHERE e."taskId" = ${t.id} AND e.status = 'SUCCESS' ORDER BY e."createdAt" DESC LIMIT 1`;
+  const base = { taskId: t.id, templateName: tpl?.name ?? null, description: t.description ?? null };
+  if (!ex) return { ...base, executionId: null, mode: null, row: null };
+  const pi = parse(ex.art)?.protocolInjection;
+  const mode = isObj(pi) && typeof pi.mode === 'string' ? pi.mode : null;
+  const [r] = await tx.$queryRaw<Array<{ row: StoredProducerRow | null }>>`
+WITH p AS (SELECT e.id, e."startTime" st, e."endTime" et, t.id tid, t.stage_id sid, t.pov_id pov
+           FROM agent_executions e JOIN tasks t ON t.id = e."taskId" WHERE e.id = ${ex.id})
+SELECT json_build_object(
+  'exec', p.id, 'start', p.st, 'end', p.et,
+  'report', (SELECT a.content FROM agent_artifacts a WHERE a."executionId" = p.id AND a.name = 'report.md' ORDER BY a."createdAt" DESC LIMIT 1),
+  'pov', (SELECT json_build_object('description', x.description, 'objective', x.objective, 'solution', x.solution, 'metadata', x.metadata) FROM "POV" x WHERE x.id = p.pov),
+  'siblings', (SELECT coalesce(json_agg(json_build_object('id', x.id, 'title', x.title, 'type', x.type, 'completedAt', x.completed_at,
+      'meta', CASE WHEN x.type = 'PIPELINE' THEN x.metadata ELSE NULL END,
+      'legReport', CASE WHEN x.type = 'PIPELINE' THEN (SELECT a2.content FROM agent_executions e2 JOIN agent_artifacts a2 ON a2."executionId" = e2.id AND a2.name = 'report.md'
+                     WHERE e2."taskId" = x.id AND e2.status = 'SUCCESS' AND e2."endTime" <= p.st ORDER BY e2."endTime" DESC LIMIT 1) END,
+      'legIndex', CASE WHEN x.type = 'PIPELINE' THEN (SELECT a2.content FROM agent_executions e2 JOIN agent_artifacts a2 ON a2."executionId" = e2.id AND a2.name = 'pipeline-index.json'
+                     WHERE e2."taskId" = x.id AND e2.status = 'SUCCESS' AND e2."endTime" <= p.st ORDER BY e2."endTime" DESC LIMIT 1) END,
+      'harvesterCalls', CASE WHEN x.type = 'PIPELINE' THEN (SELECT coalesce(json_agg(json_build_object('tool', c->>'tool', 'action', c->'arguments'->>'action', 'innerTool', c->'arguments'->>'tool')), '[]'::json)
+                     FROM tasks ht JOIN agent_executions he ON he."taskId" = ht.id AND he.status = 'SUCCESS'
+                     JOIN agent_artifacts ha ON ha."executionId" = he.id AND ha.name = 'result.json',
+                     jsonb_array_elements(CASE WHEN jsonb_typeof(ha.content::jsonb->'toolCalls') = 'array' THEN ha.content::jsonb->'toolCalls' ELSE '[]'::jsonb END) c
+                     WHERE ht.stage_id = x.metadata->>'pipelineStageId' AND ht."agentRole" LIKE '%harvester' AND he."endTime" <= p.st) END
+    ) ORDER BY x.created_at), '[]'::json) FROM tasks x WHERE x.stage_id = p.sid AND x.id <> p.tid)
+) AS row FROM p`;
+  return { ...base, executionId: ex.id, mode, row: r?.row ?? null };
+}
+
 async function main() {
   if (!ROOT) { console.error('usage: canary-check.ts --root <id> [--expect name@version ...] [--control name ...]'); process.exit(2); }
   for (const c of CONTROL_NAMES) if (!CONTROLS[c]) { console.error(`unknown control "${c}" — known: ${Object.keys(CONTROLS).join(', ')}`); process.exit(2); }
@@ -719,6 +826,7 @@ async function main() {
       const legKids = (await Promise.all(legs.map(l => stageTasks(tx, typeof meta(l).pipelineStageId === 'string' ? (meta(l).pipelineStageId as string) : null)))).flat();
       const nodeC = children.filter(t => t.type !== 'PIPELINE' && t.agentRole === 'change_reviewer');
       const execs = await executions(tx, [root.id, ...children.map(t => t.id), ...legKids.map(t => t.id)]);
+      const producer = CONTROL_NAMES.some((c) => c.startsWith('prf-')) ? await loadPrfProducer(tx, root, children) : undefined;
 
       console.log(`CANARY ${root.id} · "${root.title}"`);
       console.log(`  protocol=${String(rm.protocol ?? '?')} status=${root.status} legs=${legs.length} nodeC=${nodeC.length} executions=${execs.length}`);
@@ -758,7 +866,7 @@ async function main() {
       console.log(`\nCANARY VERDICT: ${canaryOverallVerdict(root, voidReason)}`);
 
       for (const name of CONTROL_NAMES) {
-        const r = CONTROLS[name].run({ root, legs, nodeC, execs, legKids, children });
+        const r = CONTROLS[name].run({ root, legs, nodeC, execs, legKids, children, producer });
         console.log(`\nCONTROL ${name}: ${voidReason ? 'VOID (canary void)' : r.verdict}\n  ${CONTROLS[name].what}`);
         r.lines.forEach(x => console.log(x));
       }

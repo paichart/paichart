@@ -258,6 +258,9 @@ export function armLevers(v: Variant): string[] {
   if (v.templateEdits?.length) l.push('template-edits');
   if (v.authorModel || v.authorEffort) l.push('author-model');
   if (v.reviewerModel || v.reviewerEffort) l.push('reviewer-model');
+  // PROGRAM-REPORT-FIDELITY (2026-12-06): a whole-template lever (the Program Report Composer arm) is a text lever — the lab carries the
+  // golden declaration. No golden case reads a producer today, so golden-build reports every case unreached for it (recorded, not a pass).
+  if (v.templateSeed) l.push('template-seed');
   return l;
 }
 /** Does the golden rule apply to this experiment? Any arm with a lever ⇒ yes. A companion is never itself re-carried. */
@@ -423,7 +426,7 @@ function buildOneCompanion(labDir: string, lab: LabExperiment, gs: GoldenSet, go
   const leverKey = (v: (typeof lab.variants)[string]) => JSON.stringify({
     e: (v.edits ?? []).map((f) => fs.readFileSync(path.join(labDir, f), 'utf8')), t: (v.templateEdits ?? []).map((f) => fs.readFileSync(path.join(labDir, f), 'utf8')),
     am: v.authorModel ?? null, ae: v.authorEffort ?? null, rm: v.reviewerModel ?? null, re: v.reviewerEffort ?? null,
-    lr: (v as any).liveReadKind ?? null, cv: (v as any).composedVersion ?? null });
+    lr: (v as any).liveReadKind ?? null, cv: (v as any).composedVersion ?? null, ts: (v as any).templateSeed ?? null });
   const representative = new Map<string, string>();
   for (const [arm, v] of Object.entries(lab.variants)) {
     if (!armLevers(v).length) continue;

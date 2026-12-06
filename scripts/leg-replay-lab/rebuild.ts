@@ -75,6 +75,11 @@ export interface RebuildOptions {
    *  refuses for any other reason. A separate value, never a flag on 'force-on', so no record can read a forced-past-the-allow-list
    *  prompt as one production would render: production renders no rule for an unlisted protocol. */
   configSourcesReadRule?: 'as-run' | 'force-on' | 'force-on-unlisted';
+  /** PROGRAM-REPORT-FIDELITY (2026-12-06): `'frozen-config'` — the SYSTEM base is the template copy frozen into `config.systemPrompt`
+   *  at execution create, not the current template row. A producer is an `absent`-provenance node, so without this the rebuild
+   *  reads TODAY's Technical Writer row: identical today (96/96 stored producers), silently different after the next reseed.
+   *  Refused when the execution froze no copy. `templatePromptOverride` (a candidate) still wins over it. */
+  systemTemplateFrom?: 'frozen-config';
 }
 
 export interface RebuiltPrompt {
@@ -174,8 +179,14 @@ export async function rebuildPrompt(snap: Snapshot, which: 'author' | 'reviewer'
   else if (task.inputContext != null) { inputContextSource = 'task.inputContext'; notes.push('config.inputContext absent — used the CURRENT task.inputContext, which a later re-run may have rewritten'); }
 
   const provenance = directiveProvenance(b);
-  const promptTemplate: string = opts.templatePromptOverride ?? templateTextAsRun(b);
+  let frozenBase: string | null = null;
+  if (opts.systemTemplateFrom === 'frozen-config') {
+    if (typeof config.systemPrompt !== 'string' || !config.systemPrompt) throw new Error(`${which} ${b.exec.id}: systemTemplateFrom 'frozen-config' — the execution froze no config.systemPrompt`);
+    frozenBase = config.systemPrompt;
+  }
+  const promptTemplate: string = opts.templatePromptOverride ?? frozenBase ?? templateTextAsRun(b);
   if (opts.templatePromptOverride) notes.push('template promptTemplate OVERRIDDEN (guidance candidate) — system base');
+  else if (frozenBase !== null) notes.push('system base = the frozen config.systemPrompt (the template copy taken at execution create)');
   else if (provenance === 'template-fallback') notes.push('pre-fix node: system base = the frozen config.prompt (the template as it stood at run time)');
   else notes.push(`${provenance === 'own-prompt' ? 'own-prompt' : 'post-fix'} node: system base = the CURRENT template row (the run froze no copy of it)`);
   // §1 by era. Only a pre-fix template-fallback node carries template text in the Directive, and only when replayed as-run.
@@ -340,4 +351,37 @@ export function persistedSingleCallInput(b: ExecBlock): number | null {
   const tl = parsedResult(b)?.toolLoop ?? {};
   const single = tl.totalTurns === 0 && !tl.truncationRetryUsed && !tl.correctionTurnUsed && !tl.diagnosticRetryUsed && !(tl.formCheck?.correction?.attempted);
   return single ? (b.exec.inputTokens ?? 0) + (b.exec.cacheCreationTokens ?? 0) + (b.exec.cacheReadTokens ?? 0) : null;
+}
+
+/**
+ * PROGRAM-REPORT-FIDELITY (DESIGN-model-evaluation.md §1.2): the checks a PRODUCER rebuild adds to `fidelityChecks`. Kept apart so no
+ * existing node's fidelity output moves. `systemBaseUsed` is the template text the rebuild resolved its system base from.
+ *   template.systemPromptFrozen — the base equals the frozen `config.systemPrompt` (on a candidate arm: null, by design);
+ *   chain.s6                    — the §6 segment of the rebuilt user prompt is exactly `renderPipelineContextSection(config.inputContext)`,
+ *                                 and its entry count / chars agree with the stored `result.json.chainedContext`;
+ *   relations.unchangedSinceRun — the POV / phase / stage / team rows §5 renders from were last updated before the run (R-REL).
+ */
+export function producerFidelityChecks(snap: Snapshot, r: RebuiltPrompt, systemBaseUsed: string, candidate: boolean): FidelityCheck[] {
+  const b = snap.author;
+  const cfg = b.exec.config ?? {};
+  const out: FidelityCheck[] = [];
+  out.push({ name: 'template.systemPromptFrozen', ok: candidate ? null : systemBaseUsed === cfg.systemPrompt,
+    detail: candidate ? 'candidate arm: the system base is the candidate row (not the frozen copy, by design)' : (systemBaseUsed === cfg.systemPrompt ? 'system base == frozen config.systemPrompt' : 'system base ≠ frozen config.systemPrompt') });
+  const { renderPipelineContextSection } = require('../../lib/agents/harness/render-pipeline-context') as typeof import('../../lib/agents/harness/render-pipeline-context');
+  const s6 = renderPipelineContextSection(cfg.inputContext).join('\n');
+  const res = parsedResult(b);
+  const cc = res?.chainedContext ?? null;
+  const entries = Array.isArray(cfg.inputContext?.chainedFrom) ? cfg.inputContext.chainedFrom.length : 0;
+  const ccEntries: number | null = cc && typeof cc.predecessors === 'number' ? cc.predecessors + (cc.inheritedPredecessors ?? 0) : null;
+  out.push({ name: 'chain.s6', ok: s6.length > 0 && r.user.includes(s6) && (ccEntries === null || ccEntries === entries),
+    detail: `§6 ${s6.length} chars, ${entries} chained entr${entries === 1 ? 'y' : 'ies'} ${r.user.includes(s6) ? 'in' : 'NOT in'} the rebuilt user prompt · stored chainedContext ${cc ? JSON.stringify(cc).slice(0, 160) : '—'}` });
+  const start = Date.parse(/[zZ]$/.test(String(b.exec.startTime)) ? String(b.exec.startTime) : `${b.exec.startTime}Z`);
+  const later = (['pov', 'phase', 'stage', 'team'] as const).filter((k) => {
+    const u = (b as any)[k]?.updatedAt ?? (b as any)[k]?.updated_at;
+    if (!u) return false;
+    const t = Date.parse(/[zZ]$/.test(String(u)) ? String(u) : `${u}Z`);
+    return Number.isFinite(t) && Number.isFinite(start) && t > start;
+  });
+  out.push({ name: 'relations.unchangedSinceRun', ok: later.length === 0, detail: later.length ? `R-REL: ${later.join(', ')} updated after the run — §5 renders from the CURRENT row` : 'POV / phase / stage / team rows unchanged since the run' });
+  return out;
 }

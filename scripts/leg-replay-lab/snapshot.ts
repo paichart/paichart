@@ -228,3 +228,83 @@ export function fetchTemplateRows(ids: string[]): Array<{ id: string; name: stri
     FROM agent_templates WHERE id IN (${list})) t;`);
   return out.split('\n').filter((l) => l.trim().startsWith('{')).map((l) => JSON.parse(l));
 }
+
+// ───────────────────── PROGRAM-REPORT-FIDELITY: the producer's program context (scorer input, never prompt input) ─────────────────────
+
+export const PRODUCER_CONTEXT_DIR = path.join(CACHE_DIR, 'producer-context');
+
+/**
+ * The truth `score-producer.ts` reads for one stored program-synthesis producer (DESIGN-model-evaluation.md §1.3), READ-ONLY, in the
+ * `StoredProducerRow` shape the Phase 0 corpus carries (one adapter, `producerContextFromRow`, serves both):
+ *   - each sibling of the producer task in the program root's stage; for a PIPELINE sibling (a leg) the leg's own `report.md` and
+ *     `pipeline-index.json` from its latest SUCCESS execution that ENDED before the producer started (the §6 the producer was chained),
+ *     and the tool calls of the leg stage's Harvester(s) (the "read live" fallback for legs older than `liveEvidence`);
+ *   - APPROVAL siblings with `completedAt` (gate timing for class c);
+ *   - the POV's description / objective / solution / metadata;
+ *   - the producer's start / end, and its stored `report.md` artifact (the persisted control reads it).
+ * The prompt never reads this. Cached at cache/producer-context/<execId>.json (gitignored, production data).
+ */
+export function producerContextSql(execId: string): string {
+  const e = id(execId);
+  return `
+WITH p AS (SELECT e.id, e."startTime" st, e."endTime" et, t.id tid, t.stage_id sid, t.pov_id pov
+           FROM agent_executions e JOIN tasks t ON t.id = e."taskId" WHERE e.id = ${e})
+SELECT json_build_object(
+  'exec', p.id, 'start', p.st, 'end', p.et, 'producerTask', p.tid,
+  'report', (SELECT a.content FROM agent_artifacts a WHERE a."executionId" = p.id AND a.name = 'report.md' ORDER BY a."createdAt" DESC LIMIT 1),
+  'pov', (SELECT json_build_object('description', x.description, 'objective', x.objective, 'solution', x.solution, 'metadata', x.metadata) FROM "POV" x WHERE x.id = p.pov),
+  'siblings', (SELECT coalesce(json_agg(json_build_object('id', x.id, 'title', x.title, 'type', x.type, 'status', x.status, 'completedAt', x.completed_at,
+      'meta', CASE WHEN x.type = 'PIPELINE' THEN x.metadata ELSE NULL END,
+      'legReport', CASE WHEN x.type = 'PIPELINE' THEN (SELECT a2.content FROM agent_executions e2 JOIN agent_artifacts a2 ON a2."executionId" = e2.id AND a2.name = 'report.md'
+                     WHERE e2."taskId" = x.id AND e2.status = 'SUCCESS' AND e2."endTime" <= p.st ORDER BY e2."endTime" DESC LIMIT 1) END,
+      'legIndex', CASE WHEN x.type = 'PIPELINE' THEN (SELECT a2.content FROM agent_executions e2 JOIN agent_artifacts a2 ON a2."executionId" = e2.id AND a2.name = 'pipeline-index.json'
+                     WHERE e2."taskId" = x.id AND e2.status = 'SUCCESS' AND e2."endTime" <= p.st ORDER BY e2."endTime" DESC LIMIT 1) END,
+      'harvesterCalls', CASE WHEN x.type = 'PIPELINE' THEN (SELECT coalesce(json_agg(json_build_object('tool', c->>'tool', 'action', c->'arguments'->>'action', 'innerTool', c->'arguments'->>'tool')), '[]'::json)
+                     FROM tasks ht JOIN agent_executions he ON he."taskId" = ht.id AND he.status = 'SUCCESS'
+                     JOIN agent_artifacts ha ON ha."executionId" = he.id AND ha.name = 'result.json',
+                     jsonb_array_elements(CASE WHEN jsonb_typeof(ha.content::jsonb->'toolCalls') = 'array' THEN ha.content::jsonb->'toolCalls' ELSE '[]'::jsonb END) c
+                     WHERE ht.stage_id = x.metadata->>'pipelineStageId' AND ht."agentRole" LIKE '%harvester' AND he."endTime" <= p.st) END
+    ) ORDER BY x.created_at), '[]'::json) FROM tasks x WHERE x.stage_id = p.sid AND x.id <> p.tid)
+) FROM p;`;
+}
+
+/** Load the producer's program context from cache, or fetch it read-only and cache it. */
+export function loadProducerContextRow(execId: string, opts: { refresh?: boolean } = {}): import('./score-producer').StoredProducerRow & { producerTask: string; pov: Record<string, any> | null } {
+  const p = path.join(PRODUCER_CONTEXT_DIR, `${execId}.json`);
+  if (!opts.refresh && fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8'));
+  const out = runReadOnlySql(producerContextSql(execId));
+  const line = out.split('\n').find((l) => l.trim().startsWith('{'));
+  if (!line) throw new Error(`producer context for ${execId}: no row returned`);
+  const row = JSON.parse(line);
+  fs.mkdirSync(PRODUCER_CONTEXT_DIR, { recursive: true });
+  fs.writeFileSync(p, JSON.stringify(row, null, 1));
+  return row;
+}
+
+/**
+ * R-HUB (C11): the hub-guidance rows a run SAW. The hub guidance lists the ACTIVE `mcp_tools` rows (name + tool names); the snapshot
+ * carries TODAY's. `hubRowsAt(<ISO>)` rebuilds the set at a past time from one read-only read of every row (any status), cached at
+ * cache/hub-rows/all.json: a row counts when it was created at or before T and is ACTIVE now, or is not ACTIVE now but was changed
+ * after T (it was retired after the run — the 2026-12-01 retirements). Named residuals, printed by the dry run: a row deleted
+ * outright is invisible; a row's tool list is TODAY's (capabilities are not versioned); production's findMany has no ORDER BY, the
+ * lab orders by name (token count unaffected, byte order not).
+ */
+export const HUB_ROWS_PATH = path.join(CACHE_DIR, 'hub-rows', 'all.json');
+export function loadAllHubRows(opts: { refresh?: boolean } = {}): Array<{ name: string; capabilities: unknown; status: string; createdAt: string; updatedAt: string }> {
+  if (!opts.refresh && fs.existsSync(HUB_ROWS_PATH)) return JSON.parse(fs.readFileSync(HUB_ROWS_PATH, 'utf8')).rows;
+  const out = runReadOnlySql(`SELECT coalesce(json_agg(json_build_object('name', m.name, 'capabilities', m.capabilities, 'status', m.status, 'createdAt', m."createdAt", 'updatedAt', m."updatedAt") ORDER BY m.name), '[]'::json) FROM mcp_tools m;`);
+  const line = out.split('\n').find((l) => l.trim().startsWith('['));
+  if (!line) throw new Error('hub rows: no row returned');
+  const rows = JSON.parse(line);
+  fs.mkdirSync(path.dirname(HUB_ROWS_PATH), { recursive: true });
+  fs.writeFileSync(HUB_ROWS_PATH, JSON.stringify({ fetchedAt: new Date().toISOString(), rows }, null, 1));
+  return rows;
+}
+export function hubRowsAt(all: ReturnType<typeof loadAllHubRows>, at: string): { rows: Array<{ name: string; capabilities: unknown }>; added: string[]; removed: string[]; current: string[] } {
+  const t = utc(at).getTime();
+  if (!Number.isFinite(t)) throw new Error(`hubRowsAt: not a time: ${at}`);
+  const keep = all.filter((r) => utc(r.createdAt).getTime() <= t && (r.status === 'ACTIVE' || utc(r.updatedAt).getTime() > t));
+  const current = all.filter((r) => r.status === 'ACTIVE').map((r) => r.name);
+  const names = keep.map((r) => r.name);
+  return { rows: keep.map((r) => ({ name: r.name, capabilities: r.capabilities })), added: names.filter((n) => !current.includes(n)), removed: current.filter((n) => !names.includes(n)), current };
+}

@@ -124,3 +124,47 @@ export function snapshotWithVariantBinding(snap: Snapshot, protocolName: string)
   }
   return { snap: copy, report: { legTitle: copy.leg.title ?? null, legProtocol, templates } };
 }
+
+/**
+ * PROGRAM-REPORT-FIDELITY (DESIGN-model-evaluation.md §1.4; AUDIT-PLAN.md C1): the WHOLE-TEMPLATE lever — the Program Report Composer
+ * arm. A deep copy of a producer snapshot takes the row the seed module builds in THIS tree for template `name` (`buildTemplateRow`,
+ * never by running the seed): the Author template's name, defaultRole, templateType, promptTemplate, constraints (jsonb key order),
+ * capabilities, outputSchema and metadata; and `exec.config.agentRole` / `task.agentRole` / `config.systemPrompt` become the row's,
+ * as `agent.assign` of that template would make them.
+ * ONE LEVER: the arm changes the template, never the execution parameters. Refused when the row's resolved modelParameters differ
+ * from the stored execution config in model, maxTokens, temperature, timeout or maxRetries (C1: a 240 s / 2-retry row against a
+ * 300 s / 3-retry producer is a second lever) — the model alone may differ when the arm names `authorModel`.
+ * Refused when the module does not export the V-0 shape (TEMPLATES + buildTemplateRow) or owns no such row, and when the row would
+ * restrict the tool list (`metadata.mcpTools` — that is a lever to pre-register by name, not bound silently).
+ */
+export interface SeedTemplateBindingReport { module: string; name: string; from: string; to: string; role: { from: string | null; to: string }; /** the arm's declared model equals the row's model (null: the arm declares none, so the stored model = the row's was checked) */ armModelIsRow?: boolean | null; rowModel?: unknown; promptTemplateSha256: string; constraintsSha256: string;
+  params: Record<'model' | 'maxTokens' | 'temperature' | 'timeout' | 'maxRetries', { stored: unknown; row: unknown }> }
+export const SEED_TEMPLATE_PARAM_KEYS = ['model', 'maxTokens', 'temperature', 'timeout', 'maxRetries'] as const;
+export function snapshotWithSeedTemplate(snap: Snapshot, seedModule: string, name: string, opts: { authorModel?: string | null; seed?: { TEMPLATES?: Array<Record<string, any>>; buildTemplateRow?: (t: any) => Record<string, any> } } = {}): { snap: Snapshot; report: SeedTemplateBindingReport } {
+  if (!/^seed-[a-z0-9-]+-templates$/.test(seedModule)) throw new Error(`templateSeed must name a scripts/seed-*-templates module, got ${seedModule}`);
+  const seed = opts.seed ?? (require(`../${seedModule}`) as { TEMPLATES?: Array<Record<string, any>>; buildTemplateRow?: (t: any) => Record<string, any> });
+  if (!Array.isArray(seed.TEMPLATES) || typeof seed.buildTemplateRow !== 'function') throw new Error(`templateSeed: ${seedModule} does not export TEMPLATES + buildTemplateRow (the V-0 shape)`);
+  const spec = seed.TEMPLATES.find((x) => x.name === name);
+  if (!spec) throw new Error(`templateSeed: ${seedModule} owns no template named "${name}" (rows: ${seed.TEMPLATES.map((x) => x.name).join(', ')})`);
+  const row = seed.buildTemplateRow(spec);
+  const copy: Snapshot = JSON.parse(JSON.stringify(snap));
+  const b = copy.author;
+  const t = b.template;
+  if (!t) throw new Error('templateSeed: the snapshot carries no Author template row');
+  const cfg = (b.exec.config ?? {}) as Record<string, any>;
+  const mp = ((row.metadata as any)?.modelParameters ?? {}) as Record<string, unknown>;
+  if (Array.isArray((row.metadata as any)?.mcpTools)) throw new Error(`templateSeed: "${name}" restricts the tool list (metadata.mcpTools) — a tool lever must be pre-registered by name, not bound silently`);
+  const params = Object.fromEntries(SEED_TEMPLATE_PARAM_KEYS.map((k) => [k, { stored: cfg[k], row: mp[k] }])) as SeedTemplateBindingReport['params'];
+  const differ = SEED_TEMPLATE_PARAM_KEYS.filter((k) => !(k === 'model' && opts.authorModel) && JSON.stringify(params[k].stored) !== JSON.stringify(params[k].row));
+  // MODEL SWITCH (2026-12-06): an arm that names its model is bound with THAT model (the recorded Sonnet arms keep rebuilding after the
+  // row moved to Opus); the report says whether the arm's model is the row's (the arm that ships must equal the row exactly).
+  const armModelIsRow = opts.authorModel ? opts.authorModel === mp.model : null;
+  if (differ.length) throw new Error(`templateSeed: "${name}" changes execution parameters, not only the template — ${differ.map((k) => `${k} ${JSON.stringify(params[k].stored)} → ${JSON.stringify(params[k].row)}`).join(', ')} (one lever: match the stored producer, or name the model change as authorModel)`);
+  const from = String(t.name);
+  t.name = row.name; t.defaultRole = row.defaultRole; t.templateType = row.templateType; t.promptTemplate = row.promptTemplate;
+  t.constraints = jsonbKeyOrder(row.constraints ?? {}); t.capabilities = row.capabilities ?? null; t.outputSchema = row.outputSchema ?? null; t.metadata = row.metadata ?? null;
+  const roleFrom = (cfg.agentRole as string | undefined) ?? null;
+  b.exec.config = { ...cfg, agentRole: row.defaultRole, systemPrompt: row.promptTemplate };
+  b.task.agentRole = row.defaultRole;
+  return { snap: copy, report: { module: seedModule, name, from, to: String(row.name), role: { from: roleFrom, to: String(row.defaultRole) }, promptTemplateSha256: sha(String(row.promptTemplate)), constraintsSha256: sha(JSON.stringify(row.constraints ?? {})), params, armModelIsRow, rowModel: mp.model } };
+}
