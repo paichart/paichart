@@ -164,9 +164,9 @@ export function renderPipelineContextSection(inputContext: unknown, opts: Pipeli
       // LANE DECISIONS, at different layers, and a debugger who knows only one will misread silence:
       //   - which legs are ADJUDICATED AT ALL is decided in the enrichment (desired-state lanes get a
       //     stamped `lane-not-supported` fact meaning "no opinion");
-      //   - which legs' facts REACH §6 is decided in the chainer, which passes null outside
-      //     observability-config while the context-entry residue is unsettled.
-      // So a network-provisioning leg produces a perfectly real adjudicated fact (R19 P4 is 51/51)
+      //   - which legs' facts REACH §6 is decided in the chainer (ROLLBACK_FACT_LANES = the held-capable domains:
+      //     observability, kubernetes-gitops, terraform-iac, network-provisioning — drift fix 2026-12-06; it was obs-only when written).
+      // So a leg OUTSIDE those lanes produces a perfectly real adjudicated fact (R19 P4 was 51/51)
       // and still renders nothing here — because the chainer withheld it, NOT because anything
       // stamped `lane-not-supported`. Looking for that stamp to explain the silence will find an
       // ordinary green fact and suggest this render is broken. Both decisions are upstream, which is

@@ -140,6 +140,12 @@ them means the run failed.
 - **`markerPresence: harvested ✗ derived ✗ consumed ✗`** on the **plan** (the Program Architect's card). Those blocks are written
   by agents that read, work out or pass on values; a plan writes none, so three ✗ are the expected state for a plan. On a leg's
   agent, read the `markerPresence` row in the table above.
+- **`rollbackDisposition: not checked — no Author child found in this leg's stage, so no package was read`** on a program leg.
+  The leg's stage held no Author, so there was no change package and no rollback to check. Whether that is right depends on what the
+  leg was asked to do, and the card answers that on the `containmentDisposition` line (`needs-node-c (no-author-child-leg-kind-undecidable)`):
+  the program decides it from the leg's objective. A leg asked only to gather evidence is fine; a leg asked to make a change is missing its
+  Author and must not be released. Cards stamped before December 2026 print `blocking (hard-gap)` here instead — a wrong word, and it never
+  held a release back (it is not one of the program's release conditions).
 - **Containment and rollback lines on a report run** (an artifact-synthesis pipeline run on its own, not as part of a program). A
   report run has no Author stage and changes nothing, so these checks have nothing to check. Its card says so:
   `containmentDisposition: not checked — artifact-synthesis run with no program parent, interface contract or Author stage when

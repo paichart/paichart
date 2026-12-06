@@ -192,6 +192,25 @@ Lessons:
 
 Record: `cline_docs/reviews/program-gate-facts-report-runs-2026-12-05/` (BLIND-READ.md, RECONCILIATION.md).
 
+## Worked Example — choosing between two verdict words: neither; ship the fact (2026-12-06)
+
+A program leg whose stage held no Author printed `rollbackDisposition: blocking (hard-gap)` — false by the net's own rules. Panel 1 voted
+3–1 to replace it with `needs-node-c` (escalate: "an Author may have been expected"); Panel 2 (Fable) reversed to `benign` with a distinct
+reason. Both are verdicts to a reader. The decision: store `benign (no-author-child-no-package)` (the net's own rule: nothing was quoted
+to adjudicate — NOT an approval) and print the checked facts on the summary line instead of either word: `not checked — no Author child
+found in this leg's stage, so no package was read`. The question the words were fighting over ("was an Author expected?") already had
+an owner — the derivation fact's C2 escalation — so the rollback line must not answer it either way.
+
+Measured: in a pre-registered blind read today's word was Node C's FIRST blocking issue for 2 of 2 control readers (a false park), while
+the facts wording drew 0 misreadings over 6 arms — including a leg whose objective asked for a change (readers blocked it via C2 and cited
+the line only as "no package was read"). Lessons:
+- **When two panels argue over which verdict word, ask whether the line needs a verdict at all.** If another fact already owns the
+  judgement, this line states what was checked and stops.
+- **A premise behind a verdict is a fact claim — verify it.** Panel 1's "a future case is more likely a failed Author" was refuted by the
+  code (a failed Author never reaches this arm; it is `no-author-stamp`) and the corpus (18 of 18 planned).
+
+Record: `cline_docs/reviews/rollback-nac-step2-step5-2026-12-06/` (RECONCILIATION.md, BLIND-READ-RESULT.md).
+
 ---
 
 ## The DENOMINATOR axis — a fact that reports what the check fired on (2026-09-21)

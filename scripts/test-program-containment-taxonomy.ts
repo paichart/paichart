@@ -438,6 +438,15 @@ test('CFO: consuming-leg-no-consumed-block is named in the code, the program pro
   test('DN1 slices found (Step 1, the supersession bullet, Steps 2/3, the gate formula)', () => {
     for (const [k, v] of Object.entries({ step1, supersede, step2, step3, formula, step6 })) assert(v.length > 0, `${k} slice not found`);
   });
+  // POV-PROGRAM-STEP2-STEP5-ABSENCE (2026-12-06, pov-program 2.3.1): Step 2 no longer calls an absent fact benign; Step 5 unchanged.
+  test('ABS-1 Step 2 fails closed on an ABSENT fact and names the observable; the benign-absence clause is gone everywhere', () => {
+    assert(!pov.includes('harvest/author pair to check = benign'), 'the old benign-absence clause is back');
+    assert(!pov.includes('never the benign no-pair case of Step 2'), 'the VALUE LEGS cross-reference to the removed clause is back');
+    assert(step2.includes("a leg's `derivationContainment` fact ABSENT from its card — no `derivationContainment` segment on the Facts line, as on a card whose latest execution FAILED — = a blocking retrieval gap you must NOT approve past"), 'Step 2 absence sentence changed');
+    assert((pov.match(/no `derivationContainment` segment on the Facts line/g) ?? []).length === 1, 'the observable must be stated once');
+    assert(pov.includes('it FAILS CLOSED — treat as blocking and say so; absence is never benign.'), 'Step 5 absence sentence changed (it must stay byte-identical)');
+    assert(pov.includes('An ABSENT `derivationContainment` fact on a value leg is BLOCKING.'), 'VALUE LEGS absence sentence changed');
+  });
   test('DN1 fixture 1 — REPLACED (stamp names ANOTHER task in this stage, no casualties) ⇒ disposed ⇒ excluded from Steps 1, 2, 3, 5, 6', () => {
     assert(step1.includes(DEFINITION), 'the three-conjunct disposed definition is gone or reworded');
     assert(step1.includes('If ANY child that is not DISPOSED has'), 'Step 1 no longer excludes a disposed child from the abort');

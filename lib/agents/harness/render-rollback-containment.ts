@@ -37,6 +37,8 @@
  * @created 2026-09-11 (H3)
  */
 
+import { NO_AUTHOR_CHILD_NO_PACKAGE } from './rollback-containment';
+
 /** How many unmatched lines the §6 block names before it says how many it withheld. */
 const PROMPT_MISSING_LIST_CAP = 10;
 
@@ -78,7 +80,15 @@ export function renderRollbackContainmentForPrompt(
     }
   } else {
     out.push(`- **Rollback provenance (platform fact)**: NOT CHECKED (\`${reason ?? 'no reason given'}\`).`);
-    if (reason === 'no-restore-blocks' || reason === 'no-restore-form-lines') {
+    // ROLLBACK-NO-AUTHOR-CHILD (2026-12-06): facts only, and RETURN before the Disposition and Scope lines — both
+    // speak of "the package", and here no package exists (Fable EF + AR). Keyed on the EXACT disposition reason, so a
+    // stored `blocking (hard-gap)` stamp keeps its old rendering byte-identically (0 stored §6 movers). Wording passed
+    // the pre-registered blind read: cline_docs/reviews/rollback-nac-step2-step5-2026-12-06/BLIND-READ-RESULT.md.
+    if (reason === 'no-author-child' && dReason === NO_AUTHOR_CHILD_NO_PACKAGE) {
+      out.push('  - No Author child was found in this leg\'s stage, so no package was read and no restore line was compared. The platform did not ask the provenance question here. This fact says nothing about whether this leg was meant to author a change; that question is carried by the leg\'s `containmentDisposition`, not by this line.');
+      return out;
+    }
+    if (reason === 'no-restore-blocks'|| reason === 'no-restore-form-lines') {
       out.push('  - The package quoted no restore content for this check to adjudicate. **That is not an approval of anything** — whether the package is complete, and whether its evidence is present and restated, remains entirely your judgement.');
     } else if (reason === 'restore-is-held-base') {
       out.push(`  - Every rollback here is a \`restore H<n>\` of a file the platform holds (${typeof fact.heldRestores === 'number' ? fact.heldRestores : 0}): the platform restores those bytes, so there is no quoted content to check. This is not a finding.`);

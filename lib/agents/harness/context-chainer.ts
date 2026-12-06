@@ -25,8 +25,9 @@ const log = logger.child({ module: 'ContextChainer' });
 
 /** The lanes whose rollback fact is carried to a Reviewer (net #3, ruled 2026-09-11): observability-config, and since
  *  PLATFORM-HELD-BYTES Stage B (V-6, 2026-10-15) its held variant — a scalar became a set, each compared canonically.
- *  held-k8s 1f (EF S-5, AE S-4): DERIVED as HELD_CAPABLE_PROTOCOLS ∪ {HELD_VARIANT_PROTOCOL} — identical today (obs is the
- *  one held-capable protocol). The UNION is load-bearing: the retired variant token is not held-capable, and dropping it
+ *  held-k8s 1f (EF S-5, AE S-4): DERIVED as HELD_CAPABLE_PROTOCOLS ∪ {HELD_VARIANT_PROTOCOL}. ⚠ Drift fix 2026-12-06 (audit of the
+ *  rollback-nac review): no longer obs alone — observability, kubernetes-gitops, terraform-iac and network-provisioning are all
+ *  held-capable (`held-bytes/variant.ts`), so all four carry a leg's rollback fact to Node C, the producer and a consuming harness. The UNION is load-bearing: the retired variant token is not held-capable, and dropping it
  *  would strip the fact from every G3-era leg. When a domain joins HELD_CAPABLE_PROTOCOLS (k8s at step 3) EVERY one of its
  *  Reviewers starts receiving a chained rollback fact — an agent-visible input change for that step's series cut. */
 const ROLLBACK_FACT_LANES: ReadonlySet<string> = new Set(

@@ -20,8 +20,10 @@ import {
   scopeRestoreLines,
   checkRollbackContainment,
   computeRollbackDisposition,
+  NO_AUTHOR_CHILD_NO_PACKAGE,
   type ExclusionClass,
 } from '../lib/agents/harness/rollback-containment';
+import { renderRollbackContainmentForPrompt } from '../lib/agents/harness/render-rollback-containment';
 import { authoritativeReadStub } from './fixtures/authoritative-read-stub';
 import { buildRawWitness } from '../lib/agents/harness/raw-tool-witness';
 
@@ -639,6 +641,54 @@ test('SCOPE: the fact carries its own limits, so a consumer cannot over-claim it
     if (!ROLLBACK_SCOPE_NOTE.includes(claim)) {
       throw new Error(`the scope note must state: ${claim}`);
     }
+  }
+});
+
+// ── ROLLBACK-NO-AUTHOR-CHILD (2026-12-06): no Author task ⇒ benign with its OWN reason; could-not-check arms stay blocking ──
+// Review: cline_docs/reviews/rollback-nac-step2-step5-2026-12-06/ (two panels + audit + blind read).
+
+test('NAC-1: no-author-child ⇒ benign (no-author-child-no-package) — its own reason, never the derivation reason', () => {
+  const d = computeRollbackDisposition({ checked: false, reason: 'no-author-child' });
+  expectEq(d.disposition, 'benign', 'disposition: ');
+  expectEq(d.reason, 'no-author-child-no-package', 'reason: ');
+  if (d.reason === 'no-author-child-leg-kind-undecidable' || d.reason === 'no-author-child') {
+    throw new Error('must not reuse the derivation reason or the bare hoist reason');
+  }
+});
+
+test('NAC-2 (negative): the could-not-check arms stay blocking (hard-gap)', () => {
+  for (const reason of ['no-author-stamp', 'no-child-stage', 'author-stamp-unparseable', 'enrichment-error',
+    'no-harvest-tool-results', 'some-future-reason', undefined]) {
+    const d = computeRollbackDisposition({ checked: false, reason });
+    expectEq(`${d.disposition} (${d.reason})`, 'blocking (hard-gap)', `${String(reason)}: `);
+  }
+});
+
+test('NAC-3: the card literal mirrors NO_AUTHOR_CHILD_NO_PACKAGE (plain-JS card, no TS import)', () => {
+  const card = fs.readFileSync(path.join(__dirname, '..', 'lib/mcp/server/tools/advanced/lean-card-facts.js'), 'utf8');
+  expectEq(NO_AUTHOR_CHILD_NO_PACKAGE, 'no-author-child-no-package', 'constant: ');
+  if (!card.includes(`rdp.reason === '${NO_AUTHOR_CHILD_NO_PACKAGE}'`)) throw new Error('card key drifted from the constant');
+});
+
+test('NAC-4: §6 render of a NEW stamp — facts only, returns before the Disposition and Scope lines', () => {
+  const lines: string[] = renderRollbackContainmentForPrompt({ checked: false, reason: 'no-author-child',
+    rollbackDisposition: computeRollbackDisposition({ checked: false, reason: 'no-author-child' }) }) ?? [];
+  const text = lines.join('\n');
+  expectEq(lines.length, 2, 'line count: ');
+  for (const must of ['No Author child was found in this leg\'s stage, so no package was read', 'carried by the leg\'s `containmentDisposition`']) {
+    if (!text.includes(must)) throw new Error(`missing: ${must}`);
+  }
+  for (const never of ['fails closed', 'Disposition:', 'Scope:', 'benign', 'blocking']) {
+    if (text.includes(never)) throw new Error(`must not contain: ${never}`);
+  }
+});
+
+test('NAC-5: §6 render of a STORED stamp (blocking hard-gap) is byte-identical to the pre-change render', () => {
+  const lines: string[] = renderRollbackContainmentForPrompt({ checked: false, reason: 'no-author-child',
+    rollbackDisposition: { disposition: 'blocking', reason: 'hard-gap' } }) ?? [];
+  expectEq(lines.length, 4, 'line count: ');
+  if (!lines[1].includes('fails closed') || !lines[2].includes('Disposition: `blocking` (`hard-gap`)')) {
+    throw new Error('stored stamps must keep the old rendering: ' + lines.join(' | '));
   }
 });
 

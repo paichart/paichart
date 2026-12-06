@@ -306,6 +306,11 @@ export function checkRollbackContainment(
 
 export type RollbackDispositionState = 'benign' | 'blocking' | 'needs-node-c';
 
+/** The disposition reason for a leg whose stage has no Author task (ROLLBACK-NO-AUTHOR-CHILD, 2026-12-06). The card
+ *  (`lean-card-facts.js`) and the §6 renderer key on this EXACT string, so stored `blocking (hard-gap)` stamps re-render
+ *  byte-identically. Mirrored as a literal in lean-card-facts.js (plain JS, no TS import); test:rollback-containment pins both. */
+export const NO_AUTHOR_CHILD_NO_PACKAGE = 'no-author-child-no-package';
+
 export interface RollbackDisposition {
   disposition: RollbackDispositionState;
   reason: string;
@@ -347,6 +352,15 @@ export function computeRollbackDisposition(fact: Record<string, unknown>): Rollb
       // held bytes, so there is no quoted content to contain. Not publicly mirrored until promotion (cf. value-leg-no-package).
       case 'restore-is-held-base':
         return { disposition: 'benign', reason: reason!, inputs };
+      // ROLLBACK-NO-AUTHOR-CHILD (2026-12-06): the leg's stage holds NO Author task, so no package exists and nothing
+      // was quoted to adjudicate — the same class as `no-restore-blocks`, whatever the leg kind. Its OWN reason string
+      // (never the derivation's `no-author-child-leg-kind-undecidable`, and never bare `no-author-child`): whether an
+      // Author was EXPECTED is the derivation fact's question (BRANCH C2, discharged at the program tier) and this line
+      // must not answer it. An Author task that exists but never stamped is `no-author-stamp` — could-not-check, still
+      // blocking below. Card + §6 print facts in place of the word for this exact reason (lean-card-facts.js,
+      // render-rollback-containment.ts). Review: cline_docs/reviews/rollback-nac-step2-step5-2026-12-06/.
+      case 'no-author-child':
+        return { disposition: 'benign', reason: NO_AUTHOR_CHILD_NO_PACKAGE, inputs };
       // The check SHOULD have run and could not. Fail closed — the one arm that does.
       default:
         return { disposition: 'blocking', reason: 'hard-gap', inputs };

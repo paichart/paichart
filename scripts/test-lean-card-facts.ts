@@ -1288,6 +1288,45 @@ test('NA11 the closed list is exactly artifact-synthesis and the predicate is ex
   expectEq(isNoAuthorStandaloneReportStamp(null), false);
 });
 
+// ── ROLLBACK-NO-AUTHOR-CHILD (2026-12-06) — NA12..NA14 ────────────────────────────────────────────────────────────────
+// A NEW stamp (`benign (no-author-child-no-package)`) prints facts in place of the word; stored `blocking (hard-gap)` stamps are untouched (NA6).
+const NA_NEW_RB_TEXT = "rollbackDisposition: not checked — no Author child found in this leg's stage, so no package was read (stored value in pipeline-index.json)";
+const naProgramLeg = (rd: Record<string, any>) => naMut((x) => {
+  x.protocolInjection.delta.name = 'kubernetes-gitops-protocol';
+  x.dialectLint.contractApplicability = { expected: true, basis: 'program-parent', programParentId: 'cmvc1ziin' };
+  x.contractPropagation = { checked: true, violations: [], contractApplicability: { expected: true, basis: 'program-parent', programParentId: 'cmvc1ziin' } };
+  x.rollbackContainment.rollbackDisposition = rd;
+});
+
+test('NA12 a NEW program-leg stamp prints the checked facts, never the stored word; the containment line is unchanged', () => {
+  const line = naCard(naProgramLeg({ disposition: 'benign', reason: 'no-author-child-no-package' }));
+  expectEq(line.includes(NA_NEW_RB_TEXT), true);
+  expectEq(/rollbackDisposition: (benign|blocking|needs-node-c)/.test(line), false);
+  expectEq(line.includes(NA_TODAY_CONT), true); // C2 still governs the leg kind
+});
+
+test('NA13 a NEW report-run stamp still prints the report scope text on both lines (report branch keys on the hoist reason)', () => {
+  const line = naCard(naMut((x) => { x.rollbackContainment.rollbackDisposition = { disposition: 'benign', reason: 'no-author-child-no-package' }; }));
+  expectEq(line.includes(`rollbackDisposition: ${NA_SCOPE}`), true);
+  expectEq(line.includes(NA_NEW_RB_TEXT), false);
+});
+
+test('NA14 exact-key negatives: any other reason or hoist prints the stored word (no widening)', () => {
+  for (const rd of [{ disposition: 'benign', reason: 'no-author-child' }, { disposition: 'benign', reason: 'value-leg-no-package' },
+    { disposition: 'needs-node-c', reason: 'no-author-child-leg-kind-undecidable' }]) {
+    const line = naCard(naProgramLeg(rd));
+    expectEq(line.includes(`rollbackDisposition: ${rd.disposition} (${rd.reason})`), true);
+  }
+  const otherHoist = naCard(naMut((x) => {
+    x.protocolInjection.delta.name = 'kubernetes-gitops-protocol';
+    x.dialectLint.contractApplicability = { expected: true, basis: 'program-parent', programParentId: 'p' };
+    x.rollbackContainment = { checked: false, reason: 'no-author-stamp', rollbackDisposition: { disposition: 'benign', reason: 'no-author-child-no-package' } };
+  }));
+  expectEq(otherHoist.includes(NA_NEW_RB_TEXT), false);
+  // vocabulary: no word SYNTHESIZE acts on as a pass or a block
+  for (const w of ['benign', 'blocking', 'approved', 'clean', 'not applicable', 'evidence-only']) expectEq(NA_NEW_RB_TEXT.toLowerCase().includes(w), false);
+});
+
 // --- Summary ---
 console.log('\n=====================================');
 console.log(`Results: ${passed} passed, ${failed} failed`);

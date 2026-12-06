@@ -313,7 +313,7 @@ async function main() {
   });
 
   // ── rollback (B4.4, audit A4) ──
-  await test('ROLLBACK: a value leg with no author ⇒ value-leg-no-package BENIGN; a non-value leg is unchanged (hard-gap)', async () => {
+  await test('ROLLBACK: a value leg with no author ⇒ value-leg-no-package BENIGN; a non-value leg keeps its own reason (no-author-child ⇒ benign no-author-child-no-package, ROLLBACK-NO-AUTHOR-CHILD 2026-12-06)', async () => {
     const db = world({ kids: KIDS_VALUE }) as unknown as Parameters<typeof hoistRollbackContainment>[0];
     const v = await hoistRollbackContainment(db, { stageId: LEG_STAGE, valueLeg: true });
     const rd = v.rollbackDisposition as { disposition: string; reason: string };
@@ -321,7 +321,11 @@ async function main() {
     const before = await hoistRollbackContainment(db, { stageId: LEG_STAGE });
     const after = await hoistRollbackContainment(db, { stageId: LEG_STAGE, valueLeg: false });
     assert(JSON.stringify(before) === JSON.stringify(after) && before.reason === 'no-author-child', JSON.stringify(before));
-    assert((before.rollbackDisposition as { disposition: string }).disposition === 'blocking', 'non-value stays fail-closed');
+    const brd = before.rollbackDisposition as { disposition: string; reason: string };
+    // 2026-12-06: was `blocking (hard-gap)` (a wrong word — no Author task ⇒ no package ⇒ nothing quoted). The value leg keeps its
+    // OWN reason, never the non-value one: the two arms must stay distinguishable on the stored fact.
+    assert(brd.disposition === 'benign' && brd.reason === 'no-author-child-no-package', JSON.stringify(brd));
+    assert(rd.reason !== brd.reason, 'value and non-value legs must carry different reasons');
   });
 
   // ── E3b-5: nesting survives the whitelist ──

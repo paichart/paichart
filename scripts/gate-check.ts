@@ -170,6 +170,13 @@ async function legChecks(tx: Tx, leg: T, kind: 'VALUE' | 'CHANGE') {
   } else {
     // a consuming leg is checked against upstream, not recomputed, so it carries no violations list: only a real violation counts
     line((viol ?? 0) === 0 && disp?.disposition === 'benign', `containment: ${String(disp?.reason ?? '—')} (${String(disp?.disposition ?? '—')})${viol === null ? '' : `, ${viol} violation(s)`}`);
+    // ROLLBACK-NO-AUTHOR-CHILD (2026-12-06): standing first-occurrence control (owner Q4). A change leg whose stage held NO Author
+    // task is rare (4 of 278 program legs, last 2026-10-17) and its new card wording was never exercised live — say so loudly.
+    const rcf = isObj(pi?.rollbackContainment) ? (pi!.rollbackContainment as Record<string, unknown>) : null;
+    const rcd = rcf && isObj(rcf.rollbackDisposition) ? (rcf.rollbackDisposition as Record<string, unknown>) : null;
+    if (rcf?.reason === 'no-author-child') {
+      line(null, `⚠ no Author child in this leg's stage — no package, rollback not checked (stored: ${String(rcd?.disposition ?? '—')} (${String(rcd?.reason ?? '—')})). Before releasing, read the leg's objective: it must ask for evidence only. An objective that asks for a change means the Author is missing — do not release. First live occurrence since 2026-10-17: send the run to the maintainer (ROLLBACK-NO-AUTHOR-CHILD watch)`);
+    }
     if (Array.isArray(dc?.consumedValues)) line(true, `consumed value(s): ${JSON.stringify(dc!.consumedValues)} — checked against upstream`);
     if (isObj(dc?.carriedInDerivedBlock)) line(null, `carriedInDerivedBlock: ${JSON.stringify(dc!.carriedInDerivedBlock)} (checked as consumed)`);
     if (he) {
