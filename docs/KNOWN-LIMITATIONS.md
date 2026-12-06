@@ -209,10 +209,8 @@ same switch are not supported yet. Use one block that serves both. More: [PIPELI
 
 ## Running pipelines and programs
 
-<!-- Source: cline_docs/reviews/canary-package-verification-2026-12-06/STEPS.md (Step 5: the program report of canary cmxb1u9od
-     said "Validation performed" for checks never run, turned "0 pods in the file" into a live claim, and told the reader to submit a
-     gate already released; Step 4: re-applying the old file left a new Kubernetes object in place). Register PROGRAM-REPORT-FIDELITY,
-     REPORT-HOW-TO-APPLY, K8S-ROLLBACK-ADDED-OBJECT. -->
+<!-- Source: maintainer canary verification 2026-12-06 (the program report misstated validation, live state and a gate; re-applying the
+     old file left an added Kubernetes object in place). -->
 ### The program report is a summary: apply from the leg's change package
 
 **What happens.** A program's report (the program task's `report.md`) is written by an agent from the legs' reports. It is a
