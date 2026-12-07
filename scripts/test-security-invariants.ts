@@ -3046,6 +3046,37 @@ async function platformDriftSection(): Promise<void> {
     JSON.stringify([...found].sort()) === JSON.stringify(want));
 }
 
+// ── RKO. RUN-KEYS-OWN-TASK (2026-12-07; owner D1–D4): an agent run writes run keys only on its own task ──────────────────────
+// (cline_docs/reviews/run-keys-own-task-2026-12-07/). Behaviour is pinned by test:agent-run-key-scope; these pin the wiring.
+{
+  const upd = fs.readFileSync(path.join(ROOT, 'lib/mcp/tasks/action/handlers/task/task-update-handler.ts'), 'utf8');
+  const cmp = fs.readFileSync(path.join(ROOT, 'lib/mcp/tasks/action/handlers/task/task-complete-handler.ts'), 'utf8');
+  const ars = fs.readFileSync(path.join(ROOT, 'lib/services/agent-run-key-scope.ts'), 'utf8');
+  const ptm = fs.readFileSync(path.join(ROOT, 'lib/tasks/services/protected-task-metadata.ts'), 'utf8');
+  check('RKO the child-writable list is exactly the two measured keys',
+    /export const CHILD_WRITABLE_RUN_KEYS = \['suppressDefaultReportMd', 'cannotRun'\] as const satisfies readonly \(typeof PLATFORM_RUN_KEYS\)\[number\]\[\];/.test(ptm));
+  const iRef = upd.indexOf('await refuseAgentLoopForeignRunKeys(');
+  check('RKO task.update awaits the scope check before the transaction',
+    iRef > 0 && iRef < upd.indexOf('await withSerializationRetry(() => prisma.$transaction('));
+  check('RKO task.update scopes run keys AND the resolved status on the SERVER-set callingExecutionId (routeOpts, never parameters)',
+    /refuseAgentLoopForeignRunKeys\(runKeyScopeDb\(prisma\), \{\s*taskId: finalTaskId,\s*metadata: \(updateData as any\)\._pendingMetadataMerge,\s*status: updateData\.status,\s*callingExecutionId: routeOpts\?\.callingExecutionId,/.test(upd));
+  check('RKO the task.update check sits after BOTH metadata channels and the status fold',
+    iRef > upd.indexOf('(updateData as any)._pendingMetadataMerge = updates.metadata;') && iRef > upd.indexOf('(updateData as any)._pendingMetadataMerge = metadata;')
+    && iRef > upd.indexOf('updateData.status = status;'));
+  const iCmp = cmp.indexOf('await refuseAgentLoopForeignComplete(');
+  check('RKO task.complete awaits the own-task check before the completion core',
+    iCmp > 0 && iCmp < cmp.indexOf('await completeTaskTerminally(') && /callingExecutionId: routeOpts\?\.callingExecutionId/.test(cmp.slice(iCmp, iCmp + 200)));
+  check('RKO an unknown calling execution refuses (fail closed)',
+    /if \(!f\.callingTaskId\) return \{ reason: 'calling-execution-unknown'/.test(ars));
+  check('RKO a read error refuses typed (could-not-check), never a raw throw',
+    /catch \{ refuse\(action, taskId, callingExecutionId, null, \{ reason: 'could-not-check'/.test(ars));
+  check('RKO a status on another task is refused', /if \(f\.setsStatus\) return \{ reason: 'status-not-own-task'/.test(ars));
+  check('RKO no cast hides the read shape (typed runKeyScopeDb adapter at both call sites)',
+    !/refuseAgentLoopForeign(RunKeys|Complete)\(prisma as never/.test(upd + cmp));
+  check('RKO a scope refusal is tagged securityEvent; only could-not-check (a read fault) is not', /const securityEvent = v\.reason !== 'could-not-check';/.test(ars) && /\.\.\.\(securityEvent \? \{ securityEvent: true \} : \{\}\), errorCode: 'AGENT_RUN_KEY_NOT_OWN_TASK'/.test(ars));
+  check('RKO the editor run-key drop is still NOT on the MCP path (P4 unchanged)', !/dropPlatformRunKeys\s*\(/.test(upd));
+}
+
 function finish(): never {
 if (fails.length) {
   console.error(`\n❌ security-invariants gate FAILED (${fails.length}/${passed + fails.length}) — a pentest-hardened invariant regressed:`);
@@ -3053,7 +3084,7 @@ if (fails.length) {
   console.error('\nSee memory project_prelaunch_pentest_2026_05_26 for the original finding before "fixing" the test.\n');
   process.exit(1);
 }
-console.log(`✅ security-invariants gate PASSED (${passed} invariants: SSRF, MA-1, M-2, JWT-alg, M-1, api-key-RS256, resource-authz, oauth-wave2, R9-sanitizer, R10-redactor(k8s+tf), K4-denial, identity-fact-fieldset, contract-inheritance-copy-site, X26-tag-scoped-handlers, X27-comment-trim, R-git-file-source-pin, IF-2 descriptor-URL, IF-3 shared eligibility, SF-1 run-provenance mutation guard, SEC-VIEWER-PINS, SEC-UPSTREAM-REPORT, PD platform-drift call exemption).`);
+console.log(`✅ security-invariants gate PASSED (${passed} invariants: SSRF, MA-1, M-2, JWT-alg, M-1, api-key-RS256, resource-authz, oauth-wave2, R9-sanitizer, R10-redactor(k8s+tf), K4-denial, identity-fact-fieldset, contract-inheritance-copy-site, X26-tag-scoped-handlers, X27-comment-trim, R-git-file-source-pin, IF-2 descriptor-URL, IF-3 shared eligibility, SF-1 run-provenance mutation guard, RKO run keys own task, SEC-VIEWER-PINS, SEC-UPSTREAM-REPORT, PD platform-drift call exemption).`);
 process.exit(0);
 }
 

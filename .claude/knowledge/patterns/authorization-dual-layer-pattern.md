@@ -78,6 +78,25 @@ WHERE role = 'DEMO_USER'
 
 ---
 
+## 🤖 A Third Layer: Agent-Run Attenuation (added 2026-12-07)
+
+Ownership and role answer "may this USER do it?". An agent run acts under its launcher's identity, so it inherits that whole answer.
+A third, orthogonal layer **narrows** what a user's identity may do **from inside an agent run**, and never widens it. It keys on the server-set
+`routeOpts.callingExecutionId`, which is never read from client input. No role bypasses it: an admin's agent has the widest reach and is the best target.
+
+| Refuser | Scope from inside a run |
+|---|---|
+| `refuseAgentLoopForeignRunKeys` / `refuseAgentLoopForeignComplete` (`lib/services/agent-run-key-scope.ts`) | run keys + `status` only on the run's own task (child keys `suppressDefaultReportMd`/`cannotRun` on its own child stage); `task.complete` own task only |
+| `refuseAgentLoopModelParameters` (`lib/services/leg-child-override.ts`) | no `modelParameters` on task.create / task.update |
+| `refuseAgentLoopConfigure`, `refuseLegChildOverrides` (same file) | no `agent.configure` on, and only the `modelParameters` override for, a pipeline child |
+| hub `refuseAgentMutationOfRowNotProvisionedByRun` (SF-1) | delete/update only a service row the run registered |
+| `held.get` | refused to agent callers |
+
+Rules learned (RUN-KEYS-OWN-TASK panel):
+1. A scope rule on one verb is half a rule until every adapter of the same core is checked. `task.complete` was scoped, but `task.update status: COMPLETED` reaches the same completion core.
+2. A link an agent can rebind may widen a REFUSAL, never an ALLOWANCE.
+3. Detection is only as good as the marker's transport. The Tier-2 HTTP fallback drops `callingExecutionId` (register TIER2-AGENT-FAIL-CLOSED), and the perform path and the hub use different agent predicates (AGENT-CALLER-PREDICATE).
+
 ## ⚖️ Are They Compatible? YES!
 
 ### **They Serve Different Purposes**

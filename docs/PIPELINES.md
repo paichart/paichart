@@ -145,7 +145,8 @@ Nothing in the pipeline writes. When the gate releases and you apply:
    - **placeholders > 0** → *not applicable as-is*: the candidate contains a redacted secret (`<<REDACTED-SECRET>>`), which
      devices accept as a literal. Never apply it; re-author with the secret referenced (`${env:NAME}`) or as an operator step.
 3. **Apply** the candidate (the Kubernetes, Terraform and Network sections below say how — copy into place, or a pull request), run the package's validators
-   and post-apply checks. Rollback = the `restore` in the package (the kept original).
+   and post-apply checks. Rollback = the `restore` in the package (the kept original). On Kubernetes, restoring the file does not
+   remove an object the change **added** unless your reconciler prunes: delete it as well (`kubectl delete <kind> <name> -n <namespace>`).
 
 The base check is an operator tool, run from a copy of this repository.
 
@@ -173,7 +174,8 @@ check that file by hand. The Git file source is admin-only, and reads only the o
   change does not touch in the block only if the leg needs to see it.
 - **What changes in the package.** The file you named is `H1`; the Author edits it in place (a new document can be appended to
   it). A brand-new file appears as `create H2 on H1 <path>` beside it. Rollback is `restore H1` for a kept file and a `git revert`
-  of the adding commit only for a file the change created.
+  of the adding commit only for a file the change created. Restoring a file does not remove a document (a new object) the change
+  appended to it unless your reconciler prunes — delete that object too (`kubectl delete`).
 - **The cluster is evidence, never the kept file.** With a `git-file` and a `live-read` line, **pAIchart itself** compares the
   kept file with the cluster and records a **drift fact** per file: *compared — no differences*, *compared — differences* (the
   differing field paths, never the values), *compared — with gaps*, or *not checked* with a reason. The agents read that fact and

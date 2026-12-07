@@ -133,6 +133,7 @@ import {
 import { annotateQualityGateVerdictMismatch } from '@/lib/agents/harness/verdict-mismatch-guard';
 import { applyHeldEditCarrier } from '@/lib/agents/harness/held-edit-carrier';
 import { enforceProtocolStampImmutable, stripAuditFacts } from '@/lib/tasks/services/protected-task-metadata';
+import { refuseAgentLoopForeignRunKeys, runKeyScopeDb } from '@/lib/services/agent-run-key-scope';
 import { checkDependencyCycle, GraphLimits } from '@/lib/utils/graph';
 
 export async function handleTaskUpdate(
@@ -539,6 +540,17 @@ export async function handleTaskUpdate(
       }
     }
   }
+
+  // RUN-KEYS-OWN-TASK (2026-12-07): from inside an agent run, platform run keys and `status` go only on the run's own task
+  // (plus the two child-writable keys on a child in its own child stage). AFTER both metadata channels and the `updates.status`
+  // fold are resolved; BEFORE the verdict guard, the carrier and the tx, so a refusal writes nothing. Human MCP callers (no
+  // callingExecutionId) are untouched — this path is their run-key repair channel.
+  await refuseAgentLoopForeignRunKeys(runKeyScopeDb(prisma), {
+    taskId: finalTaskId,
+    metadata: (updateData as any)._pendingMetadataMerge,
+    status: updateData.status,
+    callingExecutionId: routeOpts?.callingExecutionId,
+  }, mcpLogger);
 
   // Verdict-mismatch guard (2026-07-14): when SYNTHESIZE stamps metadata.qualityGate on a PIPELINE
   // task, deterministically reconcile the stamped outcome against the reviewer child's transcribed

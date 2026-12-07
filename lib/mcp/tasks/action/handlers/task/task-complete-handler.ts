@@ -63,6 +63,7 @@
 import { TokenPayload } from '@/lib/types/auth';
 import { prisma } from '@/lib/prisma';
 import { validatePOVAccess } from '@/lib/auth/validate-pov-access';
+import { refuseAgentLoopForeignComplete, runKeyScopeDb } from '@/lib/services/agent-run-key-scope';
 import { mcpLogger } from '@/lib/logger';
 import { validateTaskStatusTransition } from '@/lib/tasks/services/task';
 import { completeTaskTerminally } from '@/lib/tasks/services/complete-task-terminally';
@@ -137,6 +138,10 @@ export async function handleTaskComplete(
     requireWrite: true,  // 2026-05-26: isDemo read-only (demo-write fix)
     logContext: 'Task Complete'
   });
+
+  // RUN-KEYS-OWN-TASK D4 (2026-12-07): from inside an agent run, only the run's own task may be completed (640 of 640 stored
+  // agent task.complete calls were own-task). Human MCP callers are untouched. Before the completion core: nothing is written.
+  await refuseAgentLoopForeignComplete(runKeyScopeDb(prisma), { taskId, callingExecutionId: routeOpts?.callingExecutionId }, mcpLogger);
 
   // P2 wave 2 (completion-path unification 3.4): this handler is now a THIN ADAPTER over the
   // shared core. The core owns: fresh in-tx read + transition validation + APPROVAL dep-guard +

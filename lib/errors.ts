@@ -395,6 +395,9 @@ export const ErrorCode = {
   LEG_CHILD_CONFIGURE_REFUSED: 'LEG_CHILD_CONFIGURE_REFUSED',
   // RWF A-agent (2026-09-27): task.create/task.update carrying modelParameters from inside an agent run.
   AGENT_MODEL_PARAMETERS_REFUSED: 'AGENT_MODEL_PARAMETERS_REFUSED',
+  // RUN-KEYS-OWN-TASK (2026-12-07): an agent run writing a platform run key outside its own task (or completing another
+  // task). See lib/services/agent-run-key-scope.ts.
+  AGENT_RUN_KEY_NOT_OWN_TASK: 'AGENT_RUN_KEY_NOT_OWN_TASK',
 } as const;
 
 export type ErrorCodeType = typeof ErrorCode[keyof typeof ErrorCode];
@@ -418,6 +421,7 @@ function getStatusCodeForError(code: ErrorCodeType): number {
     case ErrorCode.LEG_CHILD_OVERRIDE_REFUSED:
     case ErrorCode.LEG_CHILD_CONFIGURE_REFUSED:
     case ErrorCode.AGENT_MODEL_PARAMETERS_REFUSED:
+    case ErrorCode.AGENT_RUN_KEY_NOT_OWN_TASK:
       return 400;
     case ErrorCode.RECORD_NOT_FOUND:
     case ErrorCode.NOT_FOUND:

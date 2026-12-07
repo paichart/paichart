@@ -18,10 +18,15 @@ import type { NextRequest } from 'next/server';
  * 2. XFF / x-real-ip — ONLY when TRUSTED_PROXY is set (BC54: else spoofable).
  * 3. 'direct' — dev/local fallback (no Cloudflare in front). (Next 15 removed NextRequest.ip; it was already empty here.)
  *
- * Why CF-Connecting-IP must be primary: TRUSTED_PROXY is unset in prod, so
- * without (1) every request fell to (3), which is a CONSTANT behind the
- * nginx→localhost custom server (request.ip was empty there) — collapsing every IP-keyed
- * limiter into ONE global bucket (false-locks the platform at scale).
+ * Why CF-Connecting-IP must be primary: when TRUSTED_PROXY is unset (it was found unset
+ * in the running prod processes on 2026-06-13), every request without (1) fell to (3), a
+ * CONSTANT behind the nginx→localhost custom server (request.ip was empty there),
+ * collapsing every IP-keyed limiter into ONE global bucket (false-locks the platform at scale).
+ *
+ * TRUSTED_PROXY in prod: SET to 'true' for both apps (ecosystem.config.js; seen in the
+ * running processes on 2026-12-07). (2) is still unreachable from outside: 443 accepts
+ * only Cloudflare ranges, so (1) is always present, and :80 only issues a 301 redirect.
+ * Keep (1) first. If (1) moves below (2), anyone can set the XFF header and bypass the rate limits.
  *
  * Pure (header reads + env only) → Edge-runtime safe.
  *
@@ -43,5 +48,5 @@ export function getClientIP(request: NextRequest): string {
     if (ip) return ip.trim();
   }
   // Fallback (dev/local, no Cloudflare): stable identifier, not spoofable headers.
-  return 'direct'; // prod resolves CF-Connecting-IP above; XFF is read only when TRUSTED_PROXY is set (unset in prod)
+  return 'direct'; // prod resolves CF-Connecting-IP above; XFF is read only when TRUSTED_PROXY is set (set in prod, but unreachable there: see above)
 }

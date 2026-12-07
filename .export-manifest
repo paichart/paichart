@@ -1293,6 +1293,7 @@ lib/security/prompt-injection-prevention.ts
 lib/server-init.ts
 lib/server/dev-mcp-proxy.ts
 lib/services/agent-execution-create.ts
+lib/services/agent-run-key-scope.ts
 lib/services/agent/function-registry.ts
 lib/services/agentArtifactPolicy.ts
 lib/services/agentExecutionConfigBuilder.ts
@@ -1804,6 +1805,7 @@ scripts/replay-r10-versions.ts
 scripts/replay-report-preload.js
 scripts/replay-reviewer-warnings.ts
 scripts/replay-rollback-containment.ts
+scripts/replay-run-key-scope.ts
 scripts/replay-service-descriptors.ts
 scripts/replay-snapshot-gc.sh
 scripts/report-form-correction-kill-criteria.sh
@@ -1854,6 +1856,7 @@ scripts/test-agent-model-parameters.ts
 scripts/test-agent-results-limit.ts
 scripts/test-agent-results-tool-strip.ts
 scripts/test-agent-results-verbose-cap.ts
+scripts/test-agent-run-key-scope.ts
 scripts/test-agent-stamped-cannot-run-behavioral.ts
 scripts/test-agent-stamped-cannot-run-scope.ts
 scripts/test-agent-template.ts

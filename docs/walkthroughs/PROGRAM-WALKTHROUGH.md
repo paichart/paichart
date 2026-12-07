@@ -9,7 +9,8 @@ that change real config files), approved at five human gates, checked across the
 the program gate reads is true.
 
 **The legs are walked separately:** `K8S-LEG-WALKTHROUGH.md`, `TERRAFORM-LEG-WALKTHROUGH.md`, and (for a value leg in depth)
-`NETWORK-LEG-WALKTHROUGH.md`. `OBSERVABILITY-LEG-WALKTHROUGH.md` walks the observability legs of a later program (2026-11-25). This
+`NETWORK-LEG-WALKTHROUGH.md`. `OBSERVABILITY-LEG-WALKTHROUGH.md` walks the observability legs of a later program (2026-11-25), and
+`K8S-LEG-WALKTHROUGH.md` now walks the Kubernetes leg of a later program too (2026-12-06). This
 walkthrough is everything around them.
 
 ## The map (what talks to what)

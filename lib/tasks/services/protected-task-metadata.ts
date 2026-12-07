@@ -15,6 +15,9 @@
  *       values legitimately change mid-run, so a differing inbound is the signature of an
  *       INNOCENT stale snapshot, not a user error (PhasesSection auto-saves without the user
  *       even pressing Save).
+ *       AGENT-LOOP WRITE SCOPE of (b) (RUN-KEYS-OWN-TASK, 2026-12-07): from inside an agent run, run keys only on the run's own
+ *       task, except CHILD_WRITABLE_RUN_KEYS on a child in the run's own child stage (lib/services/agent-run-key-scope.ts).
+ *       An attribute of class (b), not a fourth class; humans keep full MCP write access (the repair channel).
  *   (c) AUDIT_STRIP_KEYS — guard-written audit facts, stripped on ALL client surfaces INCLUDING
  *       MCP (a client-writable audit fact is a spoofable claim). Different from (b): the MCP
  *       path must KEEP writing run keys while NEVER writing audit facts.
@@ -188,6 +191,15 @@ export const PLATFORM_RUN_KEYS = [
   'mcpStorageVersion',
   'mcpStorageLocation',
 ] as const;
+
+/**
+ * RUN-KEYS-OWN-TASK (2026-12-07): the ONLY run keys an agent run may write on a task other than its own, and only on a
+ * child in that run's own child stage (its `metadata.pipelineStageId`). Enforced by `lib/services/agent-run-key-scope.ts`
+ * on MCP task.update when the call comes from an agent's tool loop. Measured: these two keys are every cross-task run-key
+ * write in the stored agent corpus (562 `suppressDefaultReportMd` on Step-5a leaves, 4 `cannotRun` superseded/disposed
+ * children; cline_docs/reviews/run-keys-own-task-2026-12-07/). Adding a key here needs a measured, protocol-prescribed writer.
+ */
+export const CHILD_WRITABLE_RUN_KEYS = ['suppressDefaultReportMd', 'cannotRun'] as const satisfies readonly (typeof PLATFORM_RUN_KEYS)[number][];
 
 /** Guard-written audit facts — stripped on ALL client surfaces INCLUDING MCP (class (c)). */
 export const AUDIT_STRIP_KEYS = [
