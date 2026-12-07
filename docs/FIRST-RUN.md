@@ -280,7 +280,8 @@ What differs from the first run:
   its README lists what must be running. The lab recipes are in this repository under `usecases/` (`network-lab`,
   `kubernetes-lab`, `terraform-lab`, `observability-lab`).
 - **Run it in a project that is not marked as a demo:** a demo project does not show the switch files to the agent that
-  writes the change.
+  writes the change, and it switches off the kept-file edits, so a change leg comes back `needs-revision` with nothing applied.
+  To show a finished run to demo users, mark the project as a demo only **after** its run has finished.
 
 The release is still your decision. A run can show every leg approved and the final review approved and still record
 `programReleasable: false` on a mechanical check. Read the facts ([READING-A-RUN.md](READING-A-RUN.md)), not the adjectives.

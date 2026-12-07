@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { compareSpecToContract, printable, specTokens, SPEC_FINDER_ERROR_CAP, type SpecLeg } from './gate-check-spec';
 import { contractFilesOf } from './gate-check-contract-files';
+import { planningStillRunning, PLANNING_ACTIVE_STATUSES, PLANNING_RUNNING_LINE } from './gate-check-planning';
 import { obsNoPlaceholderKey } from './canary-req-sources';
 import { CONFIG_SOURCE_AWAITING_TEXT, CONFIG_SOURCE_LANES, DEVICE_SOURCE_LANES } from '../lib/agents/harness/held-bytes/variant';
 import { configSourcesReadKeys } from '../lib/agents/harness/plan-spawn-carry';
@@ -422,6 +423,21 @@ test('GC7 gate-check.ts uses the helper (the legacy configRepo-only read is gone
   const src = fs.readFileSync(path.join(__dirname, 'gate-check.ts'), 'utf8');
   assert(/contractFilesOf\(tok, ic\)/.test(src), 'the plan gate must call contractFilesOf');
   assert(!/none \(a service-held or device leg — check its descriptor\)/.test(src), 'the old misleading "none" wording is back');
+});
+
+// GATE-CHECK-DURING-PLAN-SPAWN (2026-12-07): a PLAN gate is read as "planning" while the root's execution is active — both directions.
+test('PLANNING: an active root execution (RUNNING / PENDING / QUEUED) ⇒ still planning; the report counts nothing', () => {
+  for (const s of ['RUNNING', 'PENDING', 'QUEUED']) assert(planningStillRunning(['SUCCESS', s]) === true, s);
+  eq([...PLANNING_ACTIVE_STATUSES].sort(), ['PENDING', 'QUEUED', 'RUNNING'], 'active set: ');
+  assert(/re-run this report/.test(PLANNING_RUNNING_LINE) && !/✓|hold/.test(PLANNING_RUNNING_LINE), 'line says re-run and claims no check');
+});
+test('PLANNING (negative): a finished root (SUCCESS / FAILED / CANCELLED, or no execution) ⇒ the plan is checked as before', () => {
+  for (const s of [[], ['SUCCESS'], ['SUCCESS', 'SUCCESS'], ['FAILED'], ['CANCELLED'], [null, 1, undefined]]) assert(planningStillRunning(s as unknown[]) === false, JSON.stringify(s));
+});
+test('PLANNING wiring: gate-check.ts consults it in the PLAN branch before counting legs (static pin)', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'gate-check.ts'), 'utf8');
+  const i = src.indexOf('planningStillRunning('); const j = src.indexOf('leg(s) created (check:');
+  assert(i > 0 && j > 0 && i < j, 'the planning check must run before the leg count');
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

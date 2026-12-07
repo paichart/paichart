@@ -423,12 +423,14 @@ export const ArtifactViewer: React.FC<ArtifactViewerProps> = ({ task }) => {
     });
     const firstMatching = (pred: (x: { artifact: ArtifactWithExecution; mode: string | null }) => boolean) =>
       withMode.find(pred)?.artifact;
-    return (
+    const chosen =
       firstMatching((x) => x.mode === 'SYNTHESIZE' && x.artifact.executionStatus === 'SUCCESS') ||
       firstMatching((x) => x.mode === 'CREATE' && x.artifact.executionStatus === 'SUCCESS') ||
       firstMatching((x) => x.artifact.executionStatus === 'SUCCESS') ||
-      artifacts[0]
-    );
+      artifacts[0];
+    // 2026-12-07: the stages above pick the right EXECUTION but, by matching on mode, land on its
+    // pipeline-index.json. A person opens the viewer to read the report: prefer that execution's report.md.
+    return artifacts.find((a) => a.executionId === chosen.executionId && a.name === 'report.md') ?? chosen;
   }
   
   return (

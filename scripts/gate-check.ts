@@ -30,6 +30,7 @@ import { DEVICE_SOURCE_LANES, deviceSourceContractKeyOf } from '../lib/agents/ha
 import { configSourcesReadKeys } from '../lib/agents/harness/plan-spawn-carry';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { isNoAuthorStandaloneReportStamp } = require('../lib/mcp/server/tools/advanced/lean-card-facts');
+import { planningStillRunning, PLANNING_RUNNING_LINE } from './gate-check-planning';
 import { compareSpecToContract, printable } from './gate-check-spec';
 import { contractFilesOf } from './gate-check-contract-files';
 
@@ -58,6 +59,15 @@ const tokenOf = (title: string) => (title.match(/\(protocol:\s*([a-z0-9-]+)\)/i)
 
 async function planGate(tx: Tx, gate: T, architect: T, spec: { path: string; text: string } | null) {
   console.log(`PLAN gate — the Architect's plan (${architect.id})`);
+  // GATE-CHECK-DURING-PLAN-SPAWN (2026-12-07): the program root owns this stage; while its execution is still active it may still be
+  // creating legs and gates, so a count read now can be short ("1 leg(s) created" on a 2-leg plan). Say so, count nothing, stop.
+  const rootExec = await tx.$queryRaw<Array<{ status: string }>>`SELECT e.status FROM agent_executions e JOIN tasks r ON r.id = e."taskId"
+    WHERE r.metadata->>'pipelineStageId' = ${gate.stage_id}`;
+  if (planningStillRunning(rootExec.map((r) => r.status))) {
+    unfinished++;
+    line(null, PLANNING_RUNNING_LINE);
+    return;
+  }
   const siblings = await stageTasks(tx, gate.stage_id);
   const legs = siblings.filter(t => t.type === 'PIPELINE');
   line(legs.length > 0, `${legs.length} leg(s) created (check: one per system you expected)`);
@@ -233,7 +243,7 @@ async function main() {
         else await legChecks(tx, up, tokenOf(up.title).includes('derivation') ? 'VALUE' : 'CHANGE');
       }
       if (spec && !specUsed) console.log('  · --spec was given, but this is not a PLAN gate: the spec comparison is made at the plan gate only (nothing compared)');
-      if (unfinished) console.log(`\n${unfinished} leg(s) not finished — nothing to decide yet. Re-run this report when ${unfinished > 1 ? 'they complete' : 'it completes'}.`);
+      if (unfinished) console.log(`\n${unfinished} part(s) of the program not finished (planning or legs) — nothing to decide yet. Re-run this report when ${unfinished > 1 ? 'they complete' : 'it completes'}.`);
       else console.log(`\n${holds} check(s) hold · ${fails} do not${fails ? ' — read each ✗ before releasing' : ''}. Releasing is your decision (task.complete with a note of what you checked).`);
     }, { timeout: 120_000 });
   } finally { await prisma.$disconnect(); }

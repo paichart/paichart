@@ -270,6 +270,10 @@ test('P3: helper parses content.protocolValidation.mode per artifact', () => {
   expect(source).toMatch(/JSON\.parse\(a\.content\)[\s\S]{0,200}protocolValidation\?\.mode/);
 });
 
+test('P5: the chosen execution\'s report.md is preferred over its pipeline-index.json (2026-12-07)', () => {
+  expect(source).toMatch(/artifacts\.find\(\(a\) => a\.executionId === chosen\.executionId && a\.name === 'report\.md'\) \?\? chosen/);
+});
+
 test('P4: default-select calls pickCanonicalArtifact (not just flat[0])', () => {
   expect(source).toMatch(/setSelectedArtifactId\(\(prev\)\s*=>\s*prev\s*\?\?\s*pickCanonicalArtifact\(flat\)\.id\)/);
 });

@@ -20,7 +20,7 @@ retired; the same files are now in `paichart/paichart-configs`.
 | Walkthrough | Covers | Status |
 |---|---|---|
 | `PROGRAM-WALKTHROUGH.md` | requirements.md, the program task (3 runs), Program Architect and plan, gates, the value leg, producer, Node C, program synthesis and the release AND; leg task vs the agents inside it | done (draft 2026-10-28) |
-| `K8S-LEG-WALKTHROUGH.md` | a later run (root `cmxbky4qk000kyx1ne8i9e8wi`, 2026-12-06, git-only, pov-program 2.3.2): the kubernetes-gitops leg (harness, Harvester, Architect, Author, Reviewer, leg synthesis) and where a reader starts, the program report with its platform-written apply section | done (rewritten 2026-12-07) |
+| `K8S-LEG-WALKTHROUGH.md` | the reference run (root `cmxcmwpz4005vyxifnpp2r1e5`, 2026-12-07, git-only, pov-program 2.3.2): the kubernetes-gitops leg (harness, Harvester, Architect, Author, Reviewer, leg synthesis), a demo-user apply recipe, and where a reader starts — the program report, which opens with the platform-written apply section | done (rewritten 2026-12-07) |
 | `TERRAFORM-LEG-WALKTHROUGH.md` | the terraform-iac leg (state never held, planted artifacts and injection, plan-based validation) | done (draft 2026-10-28) |
 | `OBSERVABILITY-LEG-WALKTHROUGH.md` | a later run (root `cmww10alv000kyxuysy9wyzct`, 2026-11-25, observability-config 1.12.0): three observability legs sharing one `## Config sources` block, the read rule, the Git-versus-served comparison, the gates and the facts to check | done (rewritten 2026-11-26) |
 | `NETWORK-LEG-WALKTHROUGH.md` | the network legs: A. value (derivation, arithmetic, containment); B. change (Device sources, Git and device bases, redaction, apply procedure, forced outcomes, Git-vs-device comparison) | done (draft 2026-10-28) |
