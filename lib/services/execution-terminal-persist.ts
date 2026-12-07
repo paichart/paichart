@@ -61,7 +61,7 @@ import { getReportMdDecision } from './agentArtifactPolicy';
 import { selectAuthoritativeExecution } from './execution-selection';
 import { buildTokenUsageColumns, rollUpAndDeleteExecutions, sanitizeLLMForMarkdown, orderResultJsonForPersist } from './execution-artifacts';
 import { appendReviewerWarningsSection, appendApplyBlockPlaceholderSection, appendHeldEditOutcomeSection } from './report-warnings-section';
-import { appendProgramApplyGuideSection } from '@/lib/agents/harness/program-apply-guide';
+import { placeProgramApplyGuideSection } from '@/lib/agents/harness/program-apply-guide';
 import { selectExecutionsToDelete, PRUNE_ON_COMPLETE_RETENTION } from './execution-retention';
 import { markForwardConeBlocked } from './mark-forward-cone';
 import { sliceSurrogateSafe, stringifyWellFormed } from '@/lib/utils/surrogate-safe';
@@ -657,7 +657,13 @@ export async function runTerminalSuccessTx(
       // extraction-failure report is the one a human reads closely — R3). No lines / out of scope ⇒ the report is
       // byte-identical. Appended BEFORE R10 below, so redaction covers it. Facts only, commands nothing (the banner
       // ruling above). A report.md produced without the stamp (a non-SYNTHESIZE execution) records `not-stamped`.
-      if (reportMdContent !== null && reportMdSource) {
+      // APPLY-GUIDE-FIRST (2026-12-07, owner): on a PROGRAM ROOT (⇔ the `programApplyGuide` stamp is present — NOT_STAMPED on every
+      // other task) this section moves to the very END of the report, after the narrative and every other platform section: it is
+      // audit detail, and the apply guide now opens the report. Every other report keeps this exact placement, byte-identical.
+      const guideFact = (input.resultJson as Record<string, unknown>).programApplyGuide;
+      const warningsLast = guideFact !== undefined;
+      const appendWarnings = () => {
+        if (reportMdContent === null || !reportMdSource) return;
         const rwFact = (input.resultJson as Record<string, unknown>).reviewerWarnings;
         if (rwFact === undefined) {
           reportMdSource = { ...reportMdSource, reviewerWarnings: 'not-stamped' };
@@ -668,7 +674,8 @@ export async function runTerminalSuccessTx(
             reportMdSource = { ...reportMdSource, reviewerWarningsAppended: appended };
           }
         }
-      }
+      };
+      if (!warningsLast) appendWarnings();
 
       // ── PLATFORM WARNINGS SECTION (PLACEHOLDER-APPLIES-AS-LITERAL interim guard, 2026-10-13; owner decision (a)) ───
       // Rendered from the deliverable SOURCE's own `applyBlockPlaceholder` stamp (the Author leaf), captured from the
@@ -695,28 +702,28 @@ export async function runTerminalSuccessTx(
         }
       }
 
-      // ── HOW TO UNDERSTAND AND APPLY THIS CHANGE (REPORT-HOW-TO-APPLY, owner-reshaped 2026-12-06) ─────────────────────────────
+      // ── HOW TO UNDERSTAND AND APPLY THIS CHANGE (REPORT-HOW-TO-APPLY, owner-reshaped 2026-12-06; APPLY-GUIDE-FIRST 2026-12-07) ────
       // A PROGRAM ROOT only: rendered from the `programApplyGuide` stamp (stamped pre-tx by stampExecutionNets, NOT_STAMPED on every
       // other task) — never by reading a leg, a gate or a held ref here. No stamp ⇒ nothing is recorded and every leg / leaf report is
       // byte-identical. Facts only (the 2026-08-18 banner ruling): the section names the leg reports, the held file + commit and who
-      // released each gate; it never restates a leg. No agent reads the root's report.md after this save. Appended BEFORE R10 below.
-      // NEVER THROWS INTO THE SAVE: any error omits the section and logs.
-      if (reportMdContent !== null && reportMdSource) {
-        const guideFact = (input.resultJson as Record<string, unknown>).programApplyGuide;
-        if (guideFact !== undefined) {
-          try {
-            const { content, appended } = appendProgramApplyGuideSection(reportMdContent, guideFact,
-              { qualityGateOutcome: (freshMeta?.qualityGate as Record<string, unknown> | undefined)?.outcome });
-            if (appended) reportMdContent = content;
-            const why = (guideFact as Record<string, unknown> | null)?.reason;
-            reportMdSource = { ...reportMdSource, applyGuideAppended: appended,
-              ...(appended ? {} : { applyGuideOmittedReason: typeof why === 'string' ? why : 'unreadable-fact' }) };
-          } catch (err) {
-            logger.warn({ executionId, err }, 'program apply guide render failed; report.md saved without the section');
-            reportMdSource = { ...reportMdSource, applyGuideAppended: false, applyGuideOmittedReason: 'render-error' };
-          }
+      // released each gate; it never restates a leg. No agent reads the root's report.md after this save. PLACED AT THE TOP (after
+      // the verdict banner and the H1 title, before the narrative) since 2026-12-07; the key keeps its name `applyGuideAppended` so
+      // the stored series does not fork. BEFORE R10 below. NEVER THROWS INTO THE SAVE: any error omits the section and logs.
+      if (reportMdContent !== null && reportMdSource && guideFact !== undefined) {
+        try {
+          const { content, placed } = placeProgramApplyGuideSection(reportMdContent, guideFact,
+            { qualityGateOutcome: (freshMeta?.qualityGate as Record<string, unknown> | undefined)?.outcome });
+          if (placed) reportMdContent = content;
+          const why = (guideFact as Record<string, unknown> | null)?.reason;
+          reportMdSource = { ...reportMdSource, applyGuideAppended: placed,
+            ...(placed ? {} : { applyGuideOmittedReason: typeof why === 'string' ? why : 'unreadable-fact' }) };
+        } catch (err) {
+          logger.warn({ executionId, err }, 'program apply guide render failed; report.md saved without the section');
+          reportMdSource = { ...reportMdSource, applyGuideAppended: false, applyGuideOmittedReason: 'render-error' };
         }
       }
+      // Program root: the reviewer warnings go last (see the REVIEWER WARNINGS block above).
+      if (warningsLast) appendWarnings();
     }
   }
 

@@ -14,15 +14,19 @@
  *     (mechanical-nets.ts) on a pov-program ROOT only; every other task is NOT_STAMPED (`not-program-root`). It reads
  *     through an `ApplyGuideReader`, so the replay runner (scripts/replay-program-apply-guide.ts) drives the SAME compute
  *     from a read-only dump.
- *   - `appendProgramApplyGuideSection` — the PURE render half, called by the terminal persist
+ *   - `placeProgramApplyGuideSection` — the PURE render half, called by the terminal persist
  *     (execution-terminal-persist.ts) BEFORE R10, from the stamp alone. No query inside the terminal transaction.
+ *     Since 2026-12-07 (APPLY-GUIDE-FIRST) it PLACES the section at the top of the report (after the verdict banner and the
+ *     H1 title) — it was appended at the end; on a program root the reviewer-warnings section now goes LAST instead.
+ *     Step 2 names the change leg's Author task from the leg's stored `reportMdSource` (APPLY-GUIDE-NAMES-AUTHOR); step 4's
+ *     "delete any object the change added" is printed for kubernetes-gitops legs only.
  *
  * PROTOCOL 10: facts only. The section never says a change is approved, safe, tested, correct or ready. The word
  * "released" is printed for a gate ONLY when a stored COMPLETED activity names who completed the gate task and when
  * ("released by <name> at <time>"); every other gate prints its stored status and "no release recorded". The program's
  * own quality-gate outcome is transcribed only when it is NOT `approved` (the verdict banner at the top already says so).
  *
- * WHO READS IT: no agent. The section is appended to the ROOT's report.md at the root's own terminal persist, after
+ * WHO READS IT: no agent. The section is placed in the ROOT's report.md at the root's own terminal persist, after
  * the producer's report (a different artifact) has been read by the root; nothing runs after a program root.
  *
  * NEVER THROWS INTO THE SAVE: the compute's failure is the registry's `errorFact()` (checked:false); the render returns
@@ -30,9 +34,19 @@
  */
 
 import { isValueLegTask } from './value-leg-containment-enrichment';
-import { openFenceOf } from '@/lib/utils/markdown-fence';
+import { resolveTaskProtocol } from './program-protocol';
 
-export const APPLY_GUIDE_VERSION = 1;
+// v2 (APPLY-GUIDE-FIRST + APPLY-GUIDE-NAMES-AUTHOR, 2026-12-07): every leg carries `reportSource` (null or the leg report's
+// stored source), so a v1 stamp (no key) and a v2 leg with no recorded source (null) never read alike.
+export const APPLY_GUIDE_VERSION = 2;
+/** The one role whose output is "the Author's package" (held-edit-step.ts HELD_EDIT_AUTHOR_ROLE; repeated here so the pure render
+ *  module does not import the persist's step). */
+export const APPLY_GUIDE_AUTHOR_ROLE = 'config_change_author';
+/** The leg protocol whose rollback must also delete an object the change ADDED (restoring a Git file does not remove it unless the
+ *  reconciler prunes — K8S-ROLLBACK-ADDED-OBJECT, checked on a lab cluster 2026-12-06). Every other protocol's undo points at the
+ *  leg report's own rollback (terraform: restoring the file and applying destroys what the change added; a manual delete would
+ *  fight state). */
+export const APPLY_GUIDE_DELETE_ADDED_PROTOCOLS: ReadonlySet<string> = new Set(['kubernetes-gitops-protocol']);
 export const APPLY_GUIDE_HEADING = '## How to understand and apply this change';
 /** Program-root protocols that get the section — the same closed set as the program reviewer-warnings section. */
 export const APPLY_GUIDE_PROTOCOLS: ReadonlySet<string> = new Set(['pov-program-protocol']);
@@ -55,6 +69,22 @@ export interface ApplyGuideLeg {
   executionId: string | null;
   /** The leg's hoisted `editApplication` (held legs only), reduced to what the guide prints. null ⇔ none stamped. */
   edit: { state: string; files: ApplyGuideFile[]; authorExecutionId: string | null } | null;
+  /** v2: where the leg's report.md came from — its stored `reportMdSource` (mode `upstream` with a `sourceTaskId`), plus the role
+   *  of that task's authoritative execution and what the platform changed around the copied text. null ⇔ no upstream source
+   *  recorded (no selectable execution, a self-composed report, or none stored). */
+  reportSource: ApplyGuideReportSource | null;
+}
+export interface ApplyGuideReportSource {
+  taskId: string;
+  /** The source task's authoritative execution's `config.agentRole` (else its template's `defaultRole`); null ⇔ unreadable. */
+  role: string | null;
+  /** `reportMdSource.extractFailureReason`: the leg report is an error header, not the source's text. */
+  extractFailureReason: string | null;
+  /** `reportMdSource.preambleStripped`: characters before the package that the extraction removed. */
+  preambleStripped: number | null;
+  /** Platform text in the leg report besides the copied source, by name, in the persist's order: `not-released-banner` (the
+   *  leg's report.md opens with the verdict banner), then each `reportMdSource.*Appended` key with a count > 0 or true. */
+  platformAdded: string[];
 }
 export interface ApplyGuideGate {
   taskId: string;
@@ -79,8 +109,11 @@ export interface ProgramApplyGuideFact {
 export interface ApplyGuideReader {
   /** The root stage's children, createdAt asc then id asc, at most `cap`. */
   stageTasks(stageId: string, cap: number): Promise<Array<{ id: string; title: string; type: string; status: string; protocol: string | null }>>;
-  /** The leg's authoritative execution and its stamped `editApplication` (the raw jsonb value; null when absent). */
-  legEdit(legTaskId: string): Promise<{ executionId: string | null; editApplication: unknown }>;
+  /** The leg's authoritative execution, its stamped `editApplication` and `reportMdSource` (raw jsonb values; null when absent),
+   *  and whether that execution's report.md opens with the verdict banner. */
+  legEdit(legTaskId: string): Promise<{ executionId: string | null; editApplication: unknown; reportMdSource?: unknown; reportBanner?: boolean }>;
+  /** The role of a task's authoritative execution (`config.agentRole`, else its template's `defaultRole`); null when none. */
+  taskRole(taskId: string): Promise<string | null>;
   /** The BASE held-file refs written by one Author execution. */
   heldBaseRefs(authorExecutionId: string, cap: number): Promise<Array<{ path: string; target: string; sourceRevision: string | null }>>;
   /** COMPLETED activities on the gate tasks, newest first. `name` is the user's display name (null when unset). */
@@ -88,6 +121,34 @@ export interface ApplyGuideReader {
 }
 
 function str(v: unknown): string | null { return typeof v === 'string' && v.length > 0 ? v : null; }
+
+/** The `reportMdSource` keys that record a platform section appended to a leg report, in the terminal persist's order. */
+export const APPLY_GUIDE_APPENDED_KEYS: ReadonlyArray<readonly [string, string]> = [
+  ['reviewerWarningsAppended', 'reviewer-warnings'],
+  ['applyBlockPlaceholderAppended', 'apply-block-placeholder'],
+  ['heldEditOutcomeAppended', 'held-edit-outcome'],
+  ['applyGuideAppended', 'apply-guide'],
+];
+
+/** The upstream source of a leg report, or null. Reads ONLY the stored `reportMdSource` (+ the banner flag); the role is read
+ *  separately because it is a second query. */
+export function reportSourceOf(rms: unknown, banner: boolean): Omit<ApplyGuideReportSource, 'role'> | null {
+  const r = rms && typeof rms === 'object' ? (rms as Record<string, unknown>) : null;
+  if (!r || r.mode !== 'upstream') return null;
+  const taskId = str(r.sourceTaskId);
+  if (!taskId) return null;
+  const platformAdded: string[] = banner ? ['not-released-banner'] : [];
+  for (const [k, name] of APPLY_GUIDE_APPENDED_KEYS) {
+    const v = r[k];
+    if (v === true || (typeof v === 'number' && v > 0)) platformAdded.push(name);
+  }
+  return {
+    taskId,
+    extractFailureReason: str(r.extractFailureReason),
+    preambleStripped: typeof r.preambleStripped === 'number' && r.preambleStripped > 0 ? r.preambleStripped : null,
+    platformAdded,
+  };
+}
 
 function reduceEdit(raw: unknown, baseRefs: Array<{ path: string; target: string; sourceRevision: string | null }>):
   ApplyGuideLeg['edit'] {
@@ -114,15 +175,21 @@ export async function computeProgramApplyGuideFact(reader: ApplyGuideReader, sta
   const truncated = children.length >= APPLY_GUIDE_STAGE_CAP;
   const legs: ApplyGuideLeg[] = [];
   for (const c of children.filter((t) => t.type === 'PIPELINE')) {
-    const { executionId, editApplication } = await reader.legEdit(c.id);
+    const { executionId, editApplication, reportMdSource, reportBanner } = await reader.legEdit(c.id);
     const authorEx = str((editApplication as Record<string, unknown> | null)?.authorExecutionId);
     const refs = authorEx ? await reader.heldBaseRefs(authorEx, APPLY_GUIDE_REF_CAP) : [];
+    const src = reportSourceOf(reportMdSource, reportBanner === true);
+    const reportSource: ApplyGuideReportSource | null = src
+      ? { taskId: src.taskId, role: await reader.taskRole(src.taskId), extractFailureReason: src.extractFailureReason,
+        preambleStripped: src.preambleStripped, platformAdded: src.platformAdded }
+      : null;
     legs.push({
       taskId: c.id, title: c.title, status: c.status,
       // The platform's one value-leg predicate: the stamped protocol, else the title's `(protocol: …)` (an unstamped leg).
       kind: isValueLegTask({ title: c.title, metadata: c.protocol !== null ? { protocol: c.protocol } : {} }) ? 'value' : 'change',
       protocol: c.protocol, executionId,
       edit: reduceEdit(editApplication, refs),
+      reportSource,
     });
   }
   const gateRows = children.filter((t) => t.type === 'APPROVAL');
@@ -173,17 +240,34 @@ export function prismaApplyGuideReader(
     },
     async legEdit(legTaskId) {
       const executionId = await selectExecution(legTaskId);
-      if (!executionId) return { executionId: null, editApplication: null };
+      if (!executionId) return { executionId: null, editApplication: null, reportMdSource: null, reportBanner: false };
       // A PIPELINE leg writes pipeline-index.json, never result.json (as the reviewerWarnings program arm reads it).
-      const rows = await prisma.$queryRaw<Array<{ v: string | null }>>`
-        SELECT (content::jsonb)->>'editApplication' AS v FROM agent_artifacts
+      const rows = await prisma.$queryRaw<Array<{ v: string | null; s: string | null }>>`
+        SELECT (content::jsonb)->>'editApplication' AS v, (content::jsonb)->>'reportMdSource' AS s FROM agent_artifacts
         WHERE name = 'pipeline-index.json' AND content LIKE '{%'
           AND "executionId" = ${executionId}
         ORDER BY "createdAt" DESC LIMIT 1`;
-      const v = rows[0]?.v ?? null;
-      let editApplication: unknown = null;
-      if (v) { try { editApplication = JSON.parse(v); } catch { editApplication = null; } }
-      return { executionId, editApplication };
+      const parse = (x: string | null | undefined): unknown => {
+        if (!x) return null;
+        try { return JSON.parse(x); } catch { return null; }
+      };
+      // The verdict banner (execution-terminal-persist.ts) is the report's first bytes when present: a prefix test, no body read.
+      // starts_with + an explicit ::text — `left(content, $n)` fails (Prisma binds a JS number as bigint; there is no
+      // left(text, bigint)), which the 2026-12-07 nets replay caught as 98 errored statements.
+      const md = await prisma.$queryRaw<Array<{ b: boolean }>>`
+        SELECT starts_with(content, ${APPLY_GUIDE_BANNER_PREFIX}::text) AS b FROM agent_artifacts
+        WHERE name = 'report.md' AND "executionId" = ${executionId}
+        ORDER BY "createdAt" DESC LIMIT 1`;
+      return { executionId, editApplication: parse(rows[0]?.v), reportMdSource: parse(rows[0]?.s), reportBanner: md[0]?.b === true };
+    },
+    async taskRole(taskId) {
+      const executionId = await selectExecution(taskId);
+      if (!executionId) return null;
+      const rows = await prisma.$queryRaw<Array<{ r: string | null }>>`
+        SELECT COALESCE(NULLIF(e.config->>'agentRole', ''), t."defaultRole") AS r FROM agent_executions e
+        LEFT JOIN agent_templates t ON t.id = e."agentTemplateId"
+        WHERE e.id = ${executionId} LIMIT 1`;
+      return str(rows[0]?.r);
     },
     async heldBaseRefs(authorExecutionId, cap) {
       const rows = (await prisma.heldFileRef.findMany({
@@ -205,6 +289,9 @@ export function prismaApplyGuideReader(
     },
   };
 }
+
+/** The first bytes of the verdict banner the terminal persist prepends to a non-approved report.md. */
+export const APPLY_GUIDE_BANNER_PREFIX = '> ⚠ **NOT RELEASED';
 
 // ── Render half (PURE) ──────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -248,6 +335,33 @@ function isGate(x: unknown): x is ApplyGuideGate {
   const g = x as ApplyGuideGate;
   return !!g && typeof g === 'object' && typeof g.taskId === 'string' && typeof g.title === 'string' && typeof g.status === 'string';
 }
+/** Whether this leg's undo must also delete an object the change added: its stamped protocol, else the title's `(protocol: …)` —
+ *  the same ladder as the value-leg typing. Unknown ⇒ false (the leg report's rollback is the instruction). */
+export function legDeletesAddedObjects(l: Pick<ApplyGuideLeg, 'title' | 'protocol'>): boolean {
+  const p = resolveTaskProtocol({ title: l.title, metadata: l.protocol !== null && l.protocol !== undefined ? { protocol: l.protocol } : {} }).protocol;
+  return p !== null && APPLY_GUIDE_DELETE_ADDED_PROTOCOLS.has(p);
+}
+const DELETE_ADDED_CLAUSE = ', and delete any object the change added (restoring a file does not remove an object the change created)';
+
+/**
+ * Step 2's source sentence for one change leg, or '' (today's wording) when the stored record does not say the report came from an
+ * Author: no upstream source, a non-Author role, an unreadable role, or a failed extraction. "copied exactly" only when the platform
+ * neither removed a preamble nor added text; otherwise each difference is named. Redaction is NOT mentioned: no persist stores a
+ * leg report's redaction count (it is only logged), and the guide never states what no record holds.
+ */
+export function authorSourceSentence(l: Pick<ApplyGuideLeg, 'reportSource'>): string {
+  const s = l.reportSource;
+  if (!s || typeof s !== 'object' || typeof s.taskId !== 'string' || s.role !== APPLY_GUIDE_AUTHOR_ROLE || s.extractFailureReason) return '';
+  const id = code(s.taskId);
+  const added = Array.isArray(s.platformAdded) ? s.platformAdded.filter((x) => typeof x === 'string') : [];
+  const stripped = typeof s.preambleStripped === 'number' && s.preambleStripped > 0 ? s.preambleStripped : 0;
+  if (!added.length && !stripped) return ` Its report is the Author's package, copied exactly (Author task ${id}).`;
+  const diffs: string[] = [];
+  if (stripped) diffs.push(`the platform removed ${stripped} characters that came before the package`);
+  if (added.length) diffs.push(`the platform added its own sections (${added.map((a) => code(a)).join(', ')})`);
+  return ` Its report is the Author's package (Author task ${id}); ${diffs.join(', and ')}.`;
+}
+
 function appliedFiles(l: ApplyGuideLeg): ApplyGuideFile[] {
   if (!l.edit || l.edit.state !== 'applied' || !Array.isArray(l.edit.files)) return [];
   return l.edit.files.filter((f) => f && typeof f.path === 'string' && f.path.length > 0);
@@ -284,10 +398,10 @@ export function renderProgramApplyGuide(fact: unknown, opts: { qualityGateOutcom
 
   // 2 — the change
   if (!changeLegs.length) out.push('2. **See the change.** This program has no change leg.');
-  else if (changeLegs.length === 1) out.push(`2. **See the change.** Read change leg ${legRef(changeLegs[0])}. Its edit block is the change; the same report lists the checks to run and the rollback.`);
+  else if (changeLegs.length === 1) out.push(`2. **See the change.** Read change leg ${legRef(changeLegs[0])}.${authorSourceSentence(changeLegs[0])} Its edit block is the change; the same report lists the checks to run and the rollback.`);
   else {
     out.push('2. **See the change.** Read each change leg. Its edit block is the change; the same report lists the checks to run and the rollback:');
-    for (const l of changeLegs) out.push(`   - ${legRef(l)}`);
+    for (const l of changeLegs) out.push(`   - ${legRef(l)}${authorSourceSentence(l) ? `.${authorSourceSentence(l)}` : ''}`);
   }
 
   // 3 — apply; 4 — undo (per change leg, from the held edit the platform recorded)
@@ -298,11 +412,18 @@ export function renderProgramApplyGuide(fact: unknown, opts: { qualityGateOutcom
     const name = `"${plainLine(l.title)}"`;
     if (files.length) {
       applyLines.push(`   - Leg ${name}: make its edit to ${files.map(fileAt).join(', ')}, then run the checks its report lists.`);
-      undoLines.push(`   - Leg ${name}: restore ${files.map((x) => code(x.path)).join(', ')} to the content at the commit above, and delete any object the change added (restoring a file does not remove an object the change created).`);
+      // "at the commit above" only when every file printed a commit on its apply line (a held file from a service, e.g. an
+      // observability config, has no source revision — found by the 2026-12-07 replay on a 4-leg program).
+      const restoreTo = files.every((x) => x.sourceRevision) ? 'to the content at the commit above' : 'to its content before the change';
+      undoLines.push(legDeletesAddedObjects(l)
+        ? `   - Leg ${name}: restore ${files.map((x) => code(x.path)).join(', ')} ${restoreTo}${DELETE_ADDED_CLAUSE}.`
+        : `   - Leg ${name}: restore ${files.map((x) => code(x.path)).join(', ')} ${restoreTo}, then follow the rollback in that leg's report.`);
     } else {
       const state = l.edit ? `held edit state ${code(l.edit.state)}` : 'no held edit recorded';
       applyLines.push(`   - Leg ${name}: the platform holds no applied copy of the file this leg changes (${state}); its report states the change and where it goes. Run the checks its report lists.`);
-      undoLines.push(`   - Leg ${name}: follow the rollback in its report, and delete any object the change added.`);
+      undoLines.push(legDeletesAddedObjects(l)
+        ? `   - Leg ${name}: follow the rollback in its report, and delete any object the change added.`
+        : `   - Leg ${name}: follow the rollback in its report.`);
     }
   }
   if (!changeLegs.length) {
@@ -328,17 +449,35 @@ export function renderProgramApplyGuide(fact: unknown, opts: { qualityGateOutcom
   return out.join('\n');
 }
 
+/** The verdict banner block the terminal persist prepends (`> ` lines, then a blank line), when the report opens with it. */
+function leadingBannerBlock(reportMd: string): string {
+  if (!reportMd.startsWith(APPLY_GUIDE_BANNER_PREFIX)) return '';
+  const end = reportMd.indexOf('\n\n');
+  return end < 0 ? '' : reportMd.slice(0, end + 2);
+}
+
 /**
- * @returns the report with the section appended (after a rule), and whether it was. Unchanged ⇔ appended:false.
+ * APPLY-GUIDE-FIRST (2026-12-07, owner): the section goes at the TOP of the program report — facts first, the agent narrative
+ * second. Placement, in order: the verdict banner stays the first thing (it is the platform's own NOT RELEASED fact and must not be
+ * pushed down); then, if the next line is an ATX H1 (`# …`), the section follows that line; else it opens the report. A horizontal
+ * rule separates it from the narrative. The narrative's bytes are untouched (an open fence at its end stays its own; nothing is
+ * appended after it here).
+ * @returns the report with the section placed, and whether it was. Unchanged ⇔ placed:false.
  */
-export function appendProgramApplyGuideSection(
+export function placeProgramApplyGuideSection(
   reportMd: string,
   fact: unknown,
   opts: { qualityGateOutcome?: unknown } = {},
-): { content: string; appended: boolean } {
+): { content: string; placed: boolean; afterH1: boolean } {
   const body = renderProgramApplyGuide(fact, opts);
-  if (!body) return { content: reportMd, appended: false };
-  const fence = openFenceOf(reportMd);
-  const closed = fence !== null ? `${reportMd.trimEnd()}\n${fence}\n` : reportMd;
-  return { content: `${closed.trimEnd()}\n\n---\n\n${body}\n`, appended: true };
+  if (!body) return { content: reportMd, placed: false, afterH1: false };
+  const banner = leadingBannerBlock(reportMd);
+  const rest = reportMd.slice(banner.length);
+  const nl = rest.indexOf('\n');
+  const first = nl < 0 ? rest : rest.slice(0, nl);
+  if (/^# \S/.test(first)) {
+    const after = (nl < 0 ? '' : rest.slice(nl + 1)).replace(/^\n+/, '');
+    return { content: `${banner}${first}\n\n${body}\n\n---\n\n${after}`, placed: true, afterH1: true };
+  }
+  return { content: `${banner}${body}\n\n---\n\n${rest.replace(/^\n+/, '')}`, placed: true, afterH1: false };
 }
