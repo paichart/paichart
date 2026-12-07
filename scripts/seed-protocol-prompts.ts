@@ -2247,6 +2247,8 @@ The difference is **when the agent runs**.
 - you want to review the configuration before anything runs
 - you plan to re-run with different settings
 
+> **Not on an APPROVAL task.** An agent never runs on an APPROVAL task — a person completes it with \`task.complete\`. \`agent.assign\`, \`agent.configure\` and \`agent.execute\` refuse it with \`APPROVAL_TASK_NOT_EXECUTABLE\`. To have an agent help with an approval, put the agent on an ACTION task upstream of the APPROVAL task.
+
 ### 4A. Quick path — \`agent.assign\` (attach **and auto-start**)
 \`\`\`
 [1] ASSIGN ──(auto-runs)──▶ [2] POLL ──▶ [3] READ
@@ -4147,7 +4149,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
         required: false,
       },
     },
-    version: '2.1.1', // 2026-10-07: confidence-gate row states what the 50-69 retry is — one reflection pass without tools (diagnostic-retry.ts), not 'retry with feedback' (HOWTO-RETRY-FEEDBACK-FALSE). // 2026-07-14: + waitForCompletion:false prompt-return (client-timeout recovery section updated; default synchronous behavior unchanged). // 2026-07-09: v2 rewrite (Claude Desktop collab) — prerequisites-first restructure, assign-vs-configure decision tree, Failure Modes & Recovery, verified poll cadence + worked example, description-IS-the-prompt on the quick path. Corrections applied vs the draft: retry-while-running is a 409 not a duplicate (active-execution unique index); priority accepts URGENT (convention reserves it for POV/agent level); verbose can overflow on very large results. // 1.1.0 2026-07-08: +BYOK note. // new single-agent HOWTO.
+    version: '2.1.2', // 2026-12-08: '+ Not on an APPROVAL task' — agent.assign / configure / execute refuse an APPROVAL task (AGENT-RELEASES-GATE-BY-EXECUTION, D7; caller-read). // 2.1.1 2026-10-07: confidence-gate row states what the 50-69 retry is — one reflection pass without tools (diagnostic-retry.ts), not 'retry with feedback' (HOWTO-RETRY-FEEDBACK-FALSE). // 2026-07-14: + waitForCompletion:false prompt-return (client-timeout recovery section updated; default synchronous behavior unchanged). // 2026-07-09: v2 rewrite (Claude Desktop collab) — prerequisites-first restructure, assign-vs-configure decision tree, Failure Modes & Recovery, verified poll cadence + worked example, description-IS-the-prompt on the quick path. Corrections applied vs the draft: retry-while-running is a 409 not a duplicate (active-execution unique index); priority accepts URGENT (convention reserves it for POV/agent level); verbose can overflow on very large results. // 1.1.0 2026-07-08: +BYOK note. // new single-agent HOWTO.
     estimatedTime: 300,
     createdBy: SEED_OWNER,
   },

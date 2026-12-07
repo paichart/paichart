@@ -8,7 +8,8 @@ import { taskLogger } from '@/lib/logger';
 import { createAgentExecution } from '@/lib/services/agent-execution-create';
 import { listUnsatisfiedDeps } from '@/lib/services/taskReadyReactorService';
 import { DependencyNotSatisfiedError } from '@/lib/errors';
-import { DuplicateActiveExecutionError } from '@/lib/errors';
+import { DuplicateActiveExecutionError, ApiError, ErrorCode } from '@/lib/errors';
+import { refuseIfApproval } from '@/lib/services/approval-task-rule';
 import { readJsonBody, payloadTooLargeResponse } from '@/lib/utils/read-json-body';
 
 type ApiHandler<T = any> = (
@@ -147,6 +148,10 @@ const executeAgentHandler: ApiHandler = async (
         },
       };
     }
+
+    // AGENT-RELEASES-GATE-BY-EXECUTION b2 (2026-12-08): after the access check, before the dependency check (agent-exec build F4).
+    // The chokepoint refuses too; this gives the type answer first. Thrown ApiError → rethrown below → createHandler's 400.
+    refuseIfApproval(task.type, task.id, { action: 'execute', agentRun: false, source: 'api-task-execute' }, taskLogger);
 
     // Dependency-settledness gate (2026-09-10) — gate parity with the MCP execute path (F18/H-5).
     {
@@ -325,6 +330,9 @@ const executeAgentHandler: ApiHandler = async (
     };
   } catch (error) {
     const tooLarge = payloadTooLargeResponse(error); if (tooLarge) return tooLarge;
+    // AGENT-RELEASES-GATE-BY-EXECUTION b2: the chokepoint's APPROVAL refusal keeps its code and 400 (createHandler maps an ApiError),
+    // instead of being reported as INTERNAL_ERROR below.
+    if (error instanceof ApiError && error.code === ErrorCode.APPROVAL_TASK_NOT_EXECUTABLE) throw error;
     taskLogger.error({ err: error, endpoint: 'POST /api/tasks/[taskId]/agent/execute' }, 'Failed to execute agent');
     return {
       error: {

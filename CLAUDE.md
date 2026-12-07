@@ -158,6 +158,7 @@ npm run test:security        # POV domain security validation
 - `/prompt HOWTO-register-service` - Step-by-step service registration tutorial
 - `/prompt HOWTO-get-started` - Interactive hub onboarding (role-based paths)
 - `/prompt HOWTO-use-workflows` - Multi-service workflow orchestration guide
+- `/prompt cloud_security_posture_plan` - Build a multi-cloud security posture project plan (records only; nothing installed or run)
 - `services(action: 'discover', capability: '…')` - Find services by capability
 - `services(action: 'health', service_name: '…')` - Check a service's health
 - ⚠️ Prompt names drift — `list_prompts()` is the authoritative list. (The pre-consolidation names `register_guide`/`get_started`/`workflow_guide` and the `discover_services`/`get_service_health` tools are gone — corrected 2026-08-12.)

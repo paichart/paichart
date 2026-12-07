@@ -202,8 +202,10 @@ text.
 10. **The Reviewer's verdict.** Read its blocking items and its VERIFIED / ACCEPTED grading. Do the "accepted" items matter for this change?
 
 **Applying it.** Apply from this leg's change package (its edit block, against the base commit it names), and run its validation
-commands yourself — the package lists them, it does not run them. The program's report is a summary written by an agent; do not
-apply from it.
+commands yourself — the package lists them, it does not run them. The program's report opens with a section the platform writes
+from stored records, "How to understand and apply this change": which leg report to read first, which task's package is the change,
+the apply and undo steps per leg, and the gates with who released them. Below a divider, the rest is a summary written by an agent;
+do not apply from that summary.
 
 **Getting the exact reviewed file instead of copying the edit block** (optional). If you own the service that holds the file,
 ask pAIchart for it from your MCP client: `project(action: "held.get", executionId: "<the leg Author's execution id>", handle: "H1",

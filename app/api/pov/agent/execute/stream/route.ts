@@ -28,6 +28,7 @@ import { createAgentExecution, stripReservedContextKeys } from '@/lib/services/a
 import { AuthError, NoTemplateAssignedError, DuplicateActiveExecutionError } from '@/lib/errors';
 import { listUnsatisfiedDeps } from '@/lib/services/taskReadyReactorService';
 import { DependencyNotSatisfiedError } from '@/lib/errors';
+import { refuseIfApproval } from '@/lib/services/approval-task-rule';
 import { readJsonBody } from '@/lib/utils/read-json-body';
 
 /**
@@ -185,6 +186,12 @@ export const POST = createHandler(
         { status: 404 }
       );
     }
+
+    // AGENT-RELEASES-GATE-BY-EXECUTION b2 (2026-12-08): refuse an APPROVAL task HERE — after the access check, before the dependency
+    // check (an APPROVAL task with open upstreams must not get DEPENDENCY_NOT_SATISFIED, which implies it will run later) and before
+    // this route's claim below. The chokepoint (createAgentExecution) refuses too, but only after the claim has set executionStatus
+    // RUNNING, which would strand the gate. This route needs no attach (body.agentConfig), so attach-time refusals do not cover it.
+    refuseIfApproval(task.type, task.id, { action: 'execute', agentRun: false, source: 'api-pov-stream' }, mcpLogger);
 
     // Dependency-settledness gate (2026-09-10) — GATE PARITY across execution entry paths. The MCP
     // path (agent-execute-handler) refuses to run a task whose upstream is not completed or is

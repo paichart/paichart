@@ -29,13 +29,22 @@ function fakeDelegate(name: string, impl: Record<string, (args: any) => unknown>
 const OWNER = 'cmowner00000000000000000b';
 const FOREIGN = 'cmforeign000000000000000a';
 const TASK = 'cmtask00000000000000000001';
-function install(opts: { backPointer?: boolean; ownedViaPipelineStageId?: boolean; stageId?: string | null }) {
+// 2026-12-08 (AGENT-RELEASES-GATE-BY-EXECUTION (a)): agent.configure from a run now also passes the own-task-or-own-child scope
+// (agent-run-key-scope.ts refuseAgentLoopForeignTarget), which reads the CALLING execution. `caller` models it:
+//   'stage-owner' (default) — a PIPELINE harness whose pipelineStageId is the task's stage (the real X17 shape);
+//   'self' — the run's own task;   'other' — an unrelated ACTION run.
+function install(opts: { backPointer?: boolean; ownedViaPipelineStageId?: boolean; stageId?: string | null; caller?: 'stage-owner' | 'self' | 'other' }) {
   const p = prismaModule.prisma as any;
   const replace = (key: string, value: unknown) => Object.defineProperty(p, key, { value, configurable: true, writable: true });
   replace('task', fakeDelegate('task', {
     findUnique: () => ({ id: TASK, stageId: opts.stageId === undefined ? 'cmstage00000000000000001' : opts.stageId,
       pov: { id: 'cmpov00000000000000000001', ownerId: OWNER, metadata: {}, team: { members: [] } } }),
   }));
+  const caller = opts.caller ?? 'stage-owner';
+  replace('agentExecution', fakeDelegate('agentExecution', { findUnique: () => (
+    caller === 'self' ? { taskId: TASK, task: { type: 'ACTION', metadata: {} } }
+    : caller === 'other' ? { taskId: 'cmother0000000000000000001', task: { type: 'ACTION', metadata: {} } }
+    : { taskId: 'cmharness00000000000000001', task: { type: 'PIPELINE', metadata: { pipelineStageId: 'cmstage00000000000000001' } } }) }));
   replace('stage', fakeDelegate('stage', { findUnique: () => ({ metadata: opts.backPointer ? { harnessTaskId: 'cmh' } : {} }) }));
   // A call that is NOT refused proceeds to the template lookup; stop it there, provably PAST the X17 check.
   const stop = () => { throw new Error('REACHED_TEMPLATE_LOOKUP'); };
@@ -77,10 +86,16 @@ async function outcome(run: () => Promise<unknown>): Promise<any> { try { await 
     assert(e?.message === 'REACHED_TEMPLATE_LOOKUP', `human call did not proceed past the check: ${e?.code} ${e?.message}`);
     assert(!calls.some((c) => c.delegate === 'stage' || c.delegate === '$queryRaw'), 'a human call must not pay the child query');
   });
-  await test('C4 an agent run configuring a STANDALONE task is NOT refused', async () => {
-    install({ backPointer: false, ownedViaPipelineStageId: false });
+  await test('C4 an agent run configuring its OWN standalone task is NOT refused', async () => {
+    install({ backPointer: false, ownedViaPipelineStageId: false, caller: 'self' });
     const e = await outcome(() => handleAgentConfigure(params, user(OWNER), 'c4', loop));
-    assert(e?.message === 'REACHED_TEMPLATE_LOOKUP', `standalone did not proceed past the check: ${e?.code} ${e?.message}`);
+    assert(e?.message === 'REACHED_TEMPLATE_LOOKUP', `own standalone did not proceed past the check: ${e?.code} ${e?.message}`);
+  });
+  await test('C4b (2026-12-08) an agent run configuring ANOTHER standalone task is refused by the own-task-or-child scope, before any lookup', async () => {
+    install({ backPointer: false, ownedViaPipelineStageId: false, caller: 'other' });
+    const e = await outcome(() => handleAgentConfigure(params, user(OWNER), 'c4b', loop));
+    assert(e?.code === 'AGENT_RUN_TARGET_NOT_OWN_TASK' && e.statusCode === 400, `got ${e?.code}: ${e?.message}`);
+    assert(writes().length === 0 && !calls.some((c) => c.delegate === 'agentTemplate'), 'wrote or looked up a template');
   });
   await test('C5 cross-tenant: refused by ACCESS first — the child check never runs on a foreign task', async () => {
     install({ backPointer: true });

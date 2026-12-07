@@ -248,13 +248,6 @@ export const bulkOperationLimiter = createRateLimiter({
   message: 'Bulk operation rate limit exceeded (10/hour)'
 });
 
-// Agent Template Application: 100 per hour per IP (CRITICAL operation)
-export const applyTemplateRateLimiter = createRateLimiter({
-  limit: 100,
-  windowMs: 60 * 60 * 1000, // 1 hour
-  message: 'Template application rate limit exceeded (100/hour)'
-});
-
 // Agent Template Mutation: 50 per hour per IP
 export const templateMutationLimiter = createRateLimiter({
   limit: 50,

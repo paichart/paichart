@@ -218,6 +218,11 @@ readable summary, and it can misstate them: in one run it called the validation 
 live pods had been checked on a run that read only Git, and asked the reader to submit an approval gate that had already been
 released. The leg's own change package was correct, byte for byte and on a live cluster.
 
+Since 2026-12-07 the report opens with a section the platform writes from stored records, "How to understand and apply this
+change": the leg reports to read, the Author task whose package is the change, the apply and undo steps per leg (for Kubernetes,
+including deleting an object the change added) and who released each gate. Start there. The summary below its divider is still
+written by an agent, so the advice below still applies to it.
+
 **What to do.**
 - Apply from the **leg's** change package (the leg's `report.md`: its edit block and its validation commands), not from the program
   report.

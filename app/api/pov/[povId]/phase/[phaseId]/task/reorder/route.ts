@@ -36,7 +36,9 @@ export const POST = withPOVAccess(async (
     },
   });
 
-  if (!phase) {
+  // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): the access check is on the URL's POV — the phase must belong to it (same 404 as
+  // missing, so another tenant's phase is never confirmed). The task updates below are already scoped to this phase.
+  if (!phase || phase.povId !== params.povId) {
     return NextResponse.json(
       { error: 'Phase not found' },
       { status: 404 }

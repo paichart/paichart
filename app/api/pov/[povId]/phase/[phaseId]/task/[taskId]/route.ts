@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTaskHandler, updateTaskHandler } from '@/lib/tasks/handlers/task';
 import { taskLogger } from '@/lib/logger';
-import { DependencyNotSatisfiedError, PipelineInvariantError, InvalidTransitionError, ProtocolStampImmutableError } from '@/lib/errors';
+import { ApiError, DependencyNotSatisfiedError, PipelineInvariantError, InvalidTransitionError, ProtocolStampImmutableError } from '@/lib/errors';
 import { readJsonBody, payloadTooLargeResponse } from '@/lib/utils/read-json-body';
 
 export async function GET(
@@ -14,6 +14,10 @@ export async function GET(
     const response = await getTaskHandler(req, params.povId, params.phaseId, params.taskId);
     return NextResponse.json(response);
   } catch (error) {
+    // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): typed client errors (e.g. PHASE_NOT_IN_POV → 404) keep their status, never a 500.
+    if (error instanceof ApiError && error.statusCode < 500) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.statusCode });
+    }
     taskLogger.error({ err: error, taskId: params.taskId }, 'task GET error');
     return NextResponse.json(
       { error: 'Failed to fetch task' },
@@ -45,6 +49,10 @@ export async function PUT(
     return NextResponse.json(response);
   } catch (error) {
     const tooLarge = payloadTooLargeResponse(error); if (tooLarge) return tooLarge;
+    // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): typed client errors (e.g. PHASE_NOT_IN_POV → 404) keep their status, never a 500.
+    if (error instanceof ApiError && error.statusCode < 500) {
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.statusCode });
+    }
     taskLogger.error({ err: error, taskId: params.taskId }, 'task PUT error');
 
     // 2.14 (completion-path P2): typed guard errors are structured 4xx FACTS, never a 500.

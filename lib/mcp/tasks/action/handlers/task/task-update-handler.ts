@@ -133,7 +133,9 @@ import {
 import { annotateQualityGateVerdictMismatch } from '@/lib/agents/harness/verdict-mismatch-guard';
 import { applyHeldEditCarrier } from '@/lib/agents/harness/held-edit-carrier';
 import { enforceProtocolStampImmutable, stripAuditFacts } from '@/lib/tasks/services/protected-task-metadata';
-import { refuseAgentLoopForeignRunKeys, runKeyScopeDb } from '@/lib/services/agent-run-key-scope';
+import { refuseAgentLoopForeignRunKeys, refuseAgentLoopForeignTarget, runKeyScopeDb } from '@/lib/services/agent-run-key-scope';
+import { refuseApprovalTask, refuseAgentLoopGateEdgeRewrite } from '@/lib/services/approval-task-rule';
+import { assertTaskRefsInPov } from '@/lib/tasks/helpers/task-refs-in-pov';
 import { checkDependencyCycle, GraphLimits } from '@/lib/utils/graph';
 
 export async function handleTaskUpdate(
@@ -517,6 +519,8 @@ export async function handleTaskUpdate(
   // REST endpoint pattern: check each new dep BEFORE the tx against current
   // state. Same race trade-off as REST — accepted by sec-ops + api-efficiency
   // reviews of the canonical graph.ts.
+  // TASK-BODY-IDS-POV-UNBOUND (2026-12-07): every dependency target must be a task of THIS task's PoV (agents reach this path).
+  await assertTaskRefsInPov(prisma, taskForAuth.pov.id, { dependencyIds });
   if (dependencyIds && Array.isArray(dependencyIds) && dependencyIds.length > 0) {
     for (const dependsOnId of dependencyIds) {
       try {
@@ -552,6 +556,27 @@ export async function handleTaskUpdate(
     callingExecutionId: routeOpts?.callingExecutionId,
   }, mcpLogger);
 
+  // AGENT-RELEASES-GATE-BY-EXECUTION (2026-12-08). After RUN-KEYS-OWN-TASK, before the tx — a refusal writes nothing.
+  //  b6: an agent template (any spelling: top-level, flat, by name, updates.agentTemplateId) never goes on an APPROVAL task.
+  //  (a): from inside an agent run, a template or a dependency rewrite only on the run's own task or own child.
+  //  D4 edge rule: from inside an agent run, never remove an edge to a not-completed APPROVAL task, never rewrite a gate's own edges.
+  const setsAgentTemplate = !!(finalAgentTemplateId || finalAgentTemplateNameParam || updates?.agentTemplateId || updateData.agentTemplateId);
+  if (setsAgentTemplate) {
+    await refuseApprovalTask(prisma, finalTaskId, { action: 'assign an agent template to', agentRun: !!routeOpts?.callingExecutionId,
+      source: 'mcp-direct' }, mcpLogger);
+  }
+  if (setsAgentTemplate || hasDependencyUpdate) {
+    await refuseAgentLoopForeignTarget(runKeyScopeDb(prisma), {
+      action: setsAgentTemplate ? 'task.update agentTemplateId' : 'task.update dependencyIds', taskId: finalTaskId,
+      callingExecutionId: routeOpts?.callingExecutionId,
+    }, mcpLogger);
+  }
+  if (hasDependencyUpdate) {
+    await refuseAgentLoopGateEdgeRewrite(prisma, {
+      taskId: finalTaskId, nextDependencyIds: dependencyIds, callingExecutionId: routeOpts?.callingExecutionId,
+    }, mcpLogger);
+  }
+
   // Verdict-mismatch guard (2026-07-14): when SYNTHESIZE stamps metadata.qualityGate on a PIPELINE
   // task, deterministically reconcile the stamped outcome against the reviewer child's transcribed
   // terminal verdict (result.json.reviewerVerdict). FLAG-only — annotates the pending merge with
@@ -580,10 +605,13 @@ export async function handleTaskUpdate(
   // BC19 FIX: Transaction-wrapped update with diff computation (RepeatableRead for atomic read-modify-write)
   // TS4 / BC19 (2026-06-08): the RepeatableRead isolation is the lost-update guard (concurrent writer aborts
   // 40001, never silent-clobbers) — a plain $transaction would NOT suffice. See transaction-atomicity-pattern.md.
-  const { task, diff, mergedMetadataLog, stageBackPointerLog, approvalDepRemovalLog, completionTx } = await withSerializationRetry(() => prisma.$transaction(async (tx) => {
+  const { task, diff, mergedMetadataLog, stageBackPointerLog, approvalDepRemovalLog, gateEdgeRemovalLog, completionTx } = await withSerializationRetry(() => prisma.$transaction(async (tx) => {
     let mergedMetadataLog: MergedMetadataLog | null = null;
     let stageBackPointerLog: StageBackPointerLog | null = null;
     let approvalDepRemovalLog: { removedDepIds: string[]; priorDepIds: string[] } | null = null;
+    // AGENT-RELEASES-GATE-BY-EXECUTION (sec-ops F-2): the CONSUMER side — an edge TO an APPROVAL task removed (a person; an agent
+    // run is refused before the tx when the gate is not completed).
+    let gateEdgeRemovalLog: { gateIds: string[] } | null = null;
     // BC19 FIX: If agent template was assigned, atomically read-modify-write inputContext
     if (updateData._needsInputContextRoleMerge) {
       delete updateData._needsInputContextRoleMerge;
@@ -836,6 +864,9 @@ export async function handleTaskUpdate(
         if (depTask?.type === 'APPROVAL') {
           approvalDepRemovalLog = { removedDepIds, priorDepIds };
         }
+        const removedGates = await tx.task.findMany({ where: { id: { in: removedDepIds }, type: 'APPROVAL' }, select: { id: true },
+          take: removedDepIds.length }); // bounded by the removed-id list (exact, not a truncating cap)
+        if (removedGates.length > 0) gateEdgeRemovalLog = { gateIds: removedGates.map((g) => g.id) };
       }
       // Delete existing dependencies and create new ones
       await tx.taskDependency.deleteMany({ where: { taskId: finalTaskId } });
@@ -878,7 +909,7 @@ export async function handleTaskUpdate(
       // Continue without diff - don't fail the operation
     }
 
-    return { task, diff, mergedMetadataLog, stageBackPointerLog, approvalDepRemovalLog, completionTx };
+    return { task, diff, mergedMetadataLog, stageBackPointerLog, approvalDepRemovalLog, gateEdgeRemovalLog, completionTx };
   }, {
     timeout: 5000,  // 5s timeout for safety
     isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead  // BC19 FIX: Upgraded for atomic read-modify-write
@@ -922,6 +953,20 @@ export async function handleTaskUpdate(
         taskId: finalTaskId,
         userId: user.userId,
         action: `Dependency edges removed from APPROVAL task: ${approvalDepRemovalLog!.removedDepIds.join(', ')}`,
+      })
+    ).catch(() => {});
+  }
+
+  if (gateEdgeRemovalLog) {
+    mcpLogger.warn(
+      { taskId: finalTaskId, ...gateEdgeRemovalLog, newDepIds: dependencyIds, userId: user.userId },
+      'Dependency on an APPROVAL task REMOVED via task.update (gate-relevant — audited fact)'
+    );
+    import('@/lib/tasks/services/taskActivityService').then(({ createTaskActivity }) =>
+      createTaskActivity({
+        taskId: finalTaskId,
+        userId: user.userId,
+        action: `Dependency on APPROVAL task removed: ${gateEdgeRemovalLog!.gateIds.join(', ')}`,
       })
     ).catch(() => {});
   }

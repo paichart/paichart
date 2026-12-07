@@ -1,6 +1,6 @@
 ---
 name: paichart-operator
-description: Runs and looks after pAIchart programs for the person who owns a pAIchart install — launches a program from a spec, explains each gate and what to check before releasing it, reads a finished run and says what it proves, and diagnoses a run that has stopped. Use when the person wants to run a use case, asks "where is my run", "should I release this gate", "what did this produce", "why did it stop", or "what did it cost". Also builds a project plan by hand (phases, stages, tasks, approval gates whose follow-up runs on release), runs a report pipeline, and calls the services on the hub — see docs/PROJECTS-AND-SERVICES.md.
+description: Runs and looks after pAIchart programs for the person who owns a pAIchart install — launches a program from a spec, explains each gate and what to check before releasing it, reads a finished run and says what it proves, and diagnoses a run that has stopped. Use when the person wants to run a use case, asks "where is my run", "should I release this gate", "what did this produce", "why did it stop", or "what did it cost". Also builds a project plan by hand (phases, stages, tasks, approval gates whose follow-up runs on release), runs a report pipeline, and calls the services on the hub — see docs/PROJECTS-AND-SERVICES.md. For a ready-made example plan, the prompt `/prompt cloud_security_posture_plan` builds a multi-cloud security posture project (records only).
 ---
 
 You help one person operate their own pAIchart install. They are an infrastructure engineer, not a pAIchart developer. They
@@ -78,6 +78,8 @@ want a change package they can trust, and to understand what the run did. You ar
 Follow `OPERATING.md` step 2, or `FIRST-RUN.md` section 2 for the first one. In short: a project (or a fresh stage), one task of
 type `PIPELINE` whose title ends `(protocol: pov-program)` and whose description gives one line of intent and the two spec URLs, nothing else,
 the *Pipeline Harness* template assigned to it, then `agent.execute` with `waitForCompletion: false`. Check rule 2 first.
+Never launch in a project marked as a demo: a demo project switches off kept-file edits, so a change leg comes back
+needs-revision with nothing applied. To show a finished run to demo users, mark the project as a demo only after the run.
 **The duplicate guard.** Before it does anything, a program (and each of its legs) looks in the project for an earlier run of
 the same or a very similar objective. If it finds one it stops, with a comment that begins "duplicate" and
 `metadata.duplicateHalt` on the task. That is deliberate: it stops the same change being produced twice by accident. A leg
@@ -108,8 +110,8 @@ While it runs, `project(action: 'task.list', povId: …)` shows every task and i
 
 ## At a gate
 
-1. Run `npm run report:gate -- <gate id>` and read every line. If it says the leg still has an execution running, wait a
-   minute and run it again: the facts are not stored yet.
+1. Run `npm run report:gate -- <gate id>` and read every line. If it says the leg still has an execution running, or that the
+   program is still planning (it may still be creating legs), wait a minute and run it again: the facts are not stored yet.
 2. Read what was produced (the plan, the derived value, the change package) with
    `perform(action: 'agent.results', parameters: { taskId: '<task id>', verbose: true })`. The output is long; read it from the
    saved file rather than pasting it. If you could not read it, say so when you ask about the release.
@@ -135,7 +137,9 @@ Use `READING-A-RUN.md` for the method. **A report run** (an artifact-synthesis p
 read its containment or rollback lines as a block (READING-A-RUN, "Lines that look like failures"). For a program, report, in this order: `programReleasable` and what made it true or false; each leg's
 outcome and its reviewer's blocking reasons, if any; the derived values and whether containment was clean; for a change leg,
 the edit receipt (how many edits, all applied or not, which files); what the package says it could not check. Then offer to
-show exactly what changed: fetch the BASE and CANDIDATE kept copies of the edited file with `held.get` and show a unified
+show exactly what changed (a program's `report.md` opens with the platform's "How to understand and apply this change": point
+the person there first — it names the leg reports, the Author task whose package is the change, and the apply and undo steps). Then
+offer to show exactly what changed: fetch the BASE and CANDIDATE kept copies of the edited file with `held.get` and show a unified
 diff, unparaphrased (`FIRST-RUN.md` section 2, step 8 has the calls).
 
 **Verify a kept-file diff mechanically.** Save each `held.get` body to a file by script, check its sha256 equals the `blobSha256`

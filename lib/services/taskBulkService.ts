@@ -1,4 +1,6 @@
 import crypto from 'crypto';
+import { assertTaskRefsInPov, hasTaskRefs } from '@/lib/tasks/helpers/task-refs-in-pov';
+import { ApiError } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
 import { taskLogger } from '@/lib/logger';
 import { enforceProtocolStampImmutable, dropPlatformRunKeys, stripAuditFacts } from '@/lib/tasks/services/protected-task-metadata';
@@ -154,6 +156,32 @@ export class TaskBulkService {
       let validTaskIds = taskIds.filter(id =>
         !result.errors.some(error => error.taskId === id)
       );
+
+      // TASK-BODY-IDS-POV-UNBOUND (2026-12-07): ids in `updates` (phase, stage, parent, dependencies) must belong to EACH task's own
+      // PoV. Unconditional (not behind validatePermissions/skipValidation). Grouped by PoV; a task whose refs are not in its PoV fails
+      // with the per-task NOT_FOUND shape and is not written. Also enforces bulk MOVE (phaseId = target) against each task's PoV.
+      const refs = { phaseId: updates?.phaseId, stageId: updates?.stageId, parentTaskId: updates?.parentTaskId, dependencyIds: updates?.dependencyIds };
+      if (hasTaskRefs(refs) && validTaskIds.length > 0) {
+        const rows = await prisma.task.findMany({ where: { id: { in: validTaskIds } }, select: { id: true, povId: true }, take: 200 });
+        const byPov = new Map<string | null, string[]>();
+        for (const r of rows) byPov.set(r.povId, [...(byPov.get(r.povId) ?? []), r.id]);
+        const refused = new Set<string>();
+        for (const [povId, ids] of byPov) {
+          try {
+            await assertTaskRefsInPov(prisma, povId, refs);
+          } catch (e) {
+            if (!(e instanceof ApiError) || e.statusCode >= 500) throw e;
+            for (const id of ids) {
+              refused.add(id);
+              result.errors.push({ taskId: id, error: e.message, code: 'NOT_FOUND' });
+            }
+          }
+        }
+        if (refused.size > 0) {
+          result.failedUpdates += refused.size;
+          validTaskIds = validTaskIds.filter(id => !refused.has(id));
+        }
+      }
 
       // P2 wave 3 (TD4/TD7): terminal bulk runs per-row through the completion core, so rows
       // COMMIT independently — a dependent listed before its in-batch dependency would

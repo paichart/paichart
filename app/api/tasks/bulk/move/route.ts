@@ -107,7 +107,9 @@ const bulkMoveTasksHandler: ApiHandler = async (
     }
 
     // Validate tasks belong to the same POV as target phase (optional check)
-    if (options?.validatePovConsistency !== false) {
+    // TASK-BODY-IDS-POV-UNBOUND (2026-12-07, owner D2): ALWAYS enforced — the `validatePovConsistency: false` opt-out moved tasks into
+    // another tenant's phase with no access check. The service enforces it too (each task's PoV), so this is the early, clear error.
+    {
       const { prisma } = await import('@/lib/prisma');
       const tasks = await prisma.task.findMany({
         where: { id: { in: taskIds } },

@@ -279,7 +279,7 @@ pm2 logs | grep -i "security\|validation"
 - POST /api/agent-templates
 - PUT /api/agent-templates/[id]
 - POST /api/agent-templates/builder (fixed!)
-- POST /api/agent-templates/[id]/apply (Week 5 - exists!)
+- ~~POST /api/agent-templates/[id]/apply~~ (deleted 2026-12-07: it never tied the task id to the caller's access)
 - POST /api/agent-templates/prompt-library
 - PUT /api/agent-templates/prompt-library/[id]
 - POST /api/phase-templates

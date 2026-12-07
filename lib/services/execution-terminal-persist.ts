@@ -967,6 +967,15 @@ export async function runTerminalSuccessTx(
     select: { type: true, metadata: true, status: true, stageId: true, title: true },
   });
   const isPipelineTask = currentTaskType?.type === 'PIPELINE';
+  // AGENT-RELEASES-GATE-BY-EXECUTION b3, belt A (2026-12-08): an execution never writes status on an APPROVAL task (a person completes
+  // it). Keyed on THIS fresh in-tx read — zero new statements. Should be unreachable: createAgentExecution refuses APPROVAL (b1), so
+  // only an execution created before that rule, or a task re-typed to APPROVAL mid-run, reaches here. executionStatus SUCCESS stays
+  // (the execution fact, owner D9); agent.execute counts an APPROVAL upstream only when COMPLETED (b5), so SUCCESS releases nothing.
+  const isApprovalTask = currentTaskType?.type === 'APPROVAL';
+  if (isApprovalTask) {
+    logger.error({ securityEvent: true, errorCode: 'APPROVAL_EXECUTION_TERMINAL_BELT', taskId: task.id, executionId },
+      'Execution reached terminal persist on an APPROVAL task — status left unchanged (belt A)');
+  }
 
   // COMPLETE-THEN-FAIL (v2 §3.0 / §4, DB-DB-7): re-assert the rescue predicate from THIS read — zero new statements.
   // A mismatch throws inside the tx, so every statement above rolls back and the core rethrows the original error.
@@ -1322,7 +1331,8 @@ export async function runTerminalSuccessTx(
       // the task is done. F17/F20 exception: a program leg with a settled
       // terminal outcome is transitioned here (programLegCompletion, above)
       // — its overrides win the spread.
-      ...(isPipelineTask ? {} : { status: 'COMPLETED' }),
+      // APPROVAL (belt A, above): never — a person completes it.
+      ...(isPipelineTask || isApprovalTask ? {} : { status: 'COMPLETED' }),
       ...programLegCompletion,
       // R4 Layer 2: the truncation-stall honesty record (merged over the fresh metadata). Only set
       // on the truncation branch; normal completions leave metadata untouched.

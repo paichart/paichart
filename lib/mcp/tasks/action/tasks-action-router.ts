@@ -216,7 +216,8 @@ export class TasksActionRouter {
         break;
 
       case 'agent.assign':
-        result = await handleAgentAssign(parameters, user, actionId);
+        // AGENT-RELEASES-GATE-BY-EXECUTION (a): routeOpts carries callingExecutionId (agent tool loop only).
+        result = await handleAgentAssign(parameters, user, actionId, routeOpts);
         break;
 
       case 'agent.execute':

@@ -6,6 +6,44 @@ pAIchart still does not do is on [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md).
 Version numbers of the pipeline protocols (for example `kubernetes-gitops 1.20.0`) are the texts the agents read. A run records
 the version it used on each execution, so you can tell which text produced a package.
 
+<!-- Drafted 2026-12-08 from the maintainers' series-cut ledger (entries 2026-12-03T05:27Z through 2026-12-07T16:29Z) and the
+     2026-12-07/08 commits (artifact viewer, report:gate planning, cloud_security_posture_plan). Version and date set at tagging. -->
+## Unreleased (since v1.0.0)
+
+### Program reports
+
+- **The program report opens with a section the platform writes: "How to understand and apply this change".** It comes from stored
+  records, not from an agent: which leg report to read first, which task's package is the change (the Author task is named), the
+  apply and undo steps for each leg (for Kubernetes, undo also deletes any object the change added), and who released each gate.
+  Reviewer warnings close the report. Apply from the leg's change package, as before.
+- **The program's summary is written by a new role, the Program Report Composer** (pov-program 2.3.2). In a pre-registered
+  comparison it made no misstatement about validation, live state or gates in 21 reports; the previous writer misstated
+  validation in 28 of 45. Program briefs no longer say a package is "approved".
+- **A report run (an artifact-synthesis pipeline on its own) no longer shows change-package checks as failures.** Its results card
+  says containment and rollback were not checked, because a report run has no change package.
+- **A program leg with no Author step no longer reads as a blocking rollback gap.** pov-program 2.3.1 also stops at Step 2 when a
+  fact it needs is absent, and names what was missing.
+
+### Operating
+
+- **`report:gate` waits for the plan.** Read while the program is still creating its legs, a plan gate now says "still planning"
+  and counts nothing, instead of reporting a short plan as ready.
+- **The artifact viewer opens a pipeline's `report.md`** instead of its `pipeline-index.json`.
+- **A confidence score is read from the agent's own closing line.** A score quoted from a source no longer wins over it.
+- **New prompt: `cloud_security_posture_plan`.** It builds a multi-cloud security posture project plan (AWS against CIS, Azure
+  against NIS2 and ISO 27001, Google Cloud against Security Command Center and SecOps), one approval gate per cloud. It creates
+  records only; the MCP servers its tasks name are recommendations to check before installing.
+
+### Security
+
+- **Agent runs act only on their own task.** An agent run sets run state, and completes or changes tasks, only on its own task or
+  its own child; an approval task is never executed or given an agent, and a run cannot remove or pre-release a gate.
+- **Every task and project write is tied to its project.** The phase, stage, parent and dependency ids a write takes, and the
+  routes under a project's phases, must belong to that project; the project editor's save writes only that project's tasks and
+  stages, and applies team changes only for someone allowed to manage the team.
+- **The hub refuses an oversized answer from an external service** (`RESPONSE_TOO_LARGE`) instead of passing it on.
+- Fourteen Dependabot alerts were cleared.
+
 <!-- DRAFT 2026-11-30 (pipeline-harness, close-out D2b). Baseline: public export 0fad58d (= private bb94fcae3), the last export
      before the obligation-audit close-out began. Sources per line: the maintainers' series-cut ledger entries 2026-11-28T02:37Z
      through 2026-11-30T00:48:07.562Z, and the public commits b314711, 76e451a, dbcd3ed, 8c95a1d, dbbcb13. Date and tag to be set

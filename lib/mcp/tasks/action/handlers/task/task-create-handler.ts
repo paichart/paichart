@@ -126,6 +126,7 @@
  */
 
 import { TokenPayload } from '@/lib/types/auth';
+import { assertTaskRefsInPov } from '@/lib/tasks/helpers/task-refs-in-pov';
 import { prisma } from '@/lib/prisma';
 import { validatePOVAccess } from '@/lib/auth/validate-pov-access';
 import { getNextTaskOrder } from '@/lib/mcp/tasks/action/utilities/order-utils';
@@ -136,6 +137,7 @@ import { TaskPriority, TaskStatus, Prisma } from '@prisma/client';
 import { logTaskCreated } from '@/lib/tasks/services/taskActivityService';
 import type { ActivityMetadata } from '@/lib/types/activity';
 import { mcpLogger } from '@/lib/logger';
+import { refuseAgentLoopBornCompletedGate } from '@/lib/services/approval-task-rule';
 import { checkDependencyCycle, GraphLimits } from '@/lib/utils/graph';
 import { resolveCreateContract, resolveAbsentLegContract, canonicalContractSha, operatorEventOnce, type InterfaceContractSourceFact, type AbsentLegDecision } from '@/lib/agents/harness/plan-spawn-carry';
 import { interfaceContractKeySeen } from '@/lib/mcp/tasks/action/utilities/contract-key-seen';
@@ -229,6 +231,12 @@ export async function handleTaskCreate(
       `Create the harness task OPEN/IN_PROGRESS and let it complete through the pipeline lifecycle.`
     );
   }
+
+  // AGENT-RELEASES-GATE-BY-EXECUTION D5 (2026-12-08): from inside an agent run, an APPROVAL task is born only IN_PROGRESS or OPEN —
+  // a run may not create a gate that is already released. On the NORMALISED status (DONE/FINISHED/CLOSED → COMPLETED). Humans
+  // unchanged (owner D1 2026-07-24: born-COMPLETED backfill stays accepted). 0 of 440 stored agent APPROVAL creates refused.
+  refuseAgentLoopBornCompletedGate({ type: typeof type === 'string' ? type.toUpperCase() : type, status: finalStatus,
+    callingExecutionId: routeOpts?.callingExecutionId }, mcpLogger);
 
   // CRITICAL FIX: Strict validation to prevent orphaned tasks
   if (!title) {
@@ -645,6 +653,9 @@ export async function handleTaskCreate(
   // MAX_DEPTH, our new task pushes it over. Use a placeholder that won't
   // collide with any real task ID; checkDependencyCycle returns hasCycle=false
   // (placeholder unreachable) plus the measured depth.
+  // TASK-BODY-IDS-POV-UNBOUND (2026-12-07): the phase and every dependency target must be in this task's PoV (agents reach this
+  // path). Before the cycle check and before any write. The stage is resolved inside the PoV by stage-resolver.
+  await assertTaskRefsInPov(prisma, povId, { phaseId: finalPhaseId, dependencyIds });
   if (dependencyIds && Array.isArray(dependencyIds) && dependencyIds.length > 0) {
     const PLACEHOLDER = '__MCP_NEW_TASK_PLACEHOLDER__';
     for (const dependsOnId of dependencyIds) {

@@ -7,7 +7,7 @@ import { TaskService } from '@/lib/tasks/services/task';
 import { UpdateTaskSchema } from '@/lib/validation/task-validation';
 import { getTaskWithPOV } from '@/lib/tasks/helpers/pov-access';
 import { validatePOVAccess } from '@/lib/auth/validate-pov-access';
-import { DependencyNotSatisfiedError, PipelineInvariantError, InvalidTransitionError } from '@/lib/errors';
+import { ApiError, DependencyNotSatisfiedError, PipelineInvariantError, InvalidTransitionError } from '@/lib/errors';
 import { taskListCache } from '@/lib/tasks/handlers/get';
 import {
   logFieldChange,
@@ -297,6 +297,11 @@ const updateTaskHandler: ApiHandler = async (
     }
     if (error instanceof PipelineInvariantError) {
       return { error: { message: error.message, code: 'PIPELINE_INVARIANT' } };
+    }
+    // TASK-BODY-IDS-POV-UNBOUND (2026-12-07): a body id outside the task's PoV is a typed 404 naming the field.
+    // ...and a same-PoV stage that contradicts an explicit phase is a 400 (createHandler maps NOT_FOUND → 404, any other code → 400).
+    if (error instanceof ApiError && error.statusCode < 500) {
+      return { error: { message: error.message, code: error.statusCode === 404 ? 'NOT_FOUND' : 'INVALID_REQUEST' } };
     }
 
     if (error instanceof Error) {

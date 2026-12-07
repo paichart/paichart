@@ -3077,6 +3077,52 @@ async function platformDriftSection(): Promise<void> {
   check('RKO the editor run-key drop is still NOT on the MCP path (P4 unchanged)', !/dropPlatformRunKeys\s*\(/.test(upd));
 }
 
+// ── PTP. PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): routes under /api/pov/[povId]/phase/[phaseId] tie the phase to the URL PoV ────
+// (full classification + behaviour: test:phase-in-pov). These pin the two writes that reached another tenant.
+{
+  const h = fs.readFileSync(path.join(ROOT, 'lib/tasks/handlers/task.ts'), 'utf8');
+  const d = fs.readFileSync(path.join(ROOT, 'app/api/pov/[povId]/phase/[phaseId]/task/[taskId]/dependencies/route.ts'), 'utf8');
+  check('PTP all four task handlers tie the phase to the URL PoV', (h.match(/await assertPhaseInPov\(prisma, povId, phaseId\);/g) || []).length === 4);
+  check('PTP a dependency DELETE removes only an edge of the URL task', /taskDependency\.deleteMany\(\{\s*where: \{ id: dependencyId, taskId: params\.taskId \}/.test(d) && !/taskDependency\.delete\(\{/.test(d));
+  check('PTP dependency targets must be tasks in the URL PoV', /povId: params\.povId \} \}\)/.test(d) && /dependencyTask\.povId !== params\.povId/.test(d));
+}
+
+// ── TRP. TASK-BODY-IDS-POV-UNBOUND (2026-12-07): task writes tie body ids (phase/stage/parent/dependencies) to the task's PoV ──────
+// (behaviour + per-site order: test:task-refs-in-pov). These pin the guard's presence at every write site.
+{
+  const sites: Array<[string, string]> = [
+    ['lib/tasks/services/task.ts', 'await assertTaskRefsInPov(prisma, data.povId, {'],
+    ['lib/tasks/services/task.ts', 'const { stagePhaseId } = await assertTaskRefsInPov(prisma, cur.povId, {'],
+    ['lib/tasks/handlers/post.ts', 'await assertTaskRefsInPov(prisma, validated.povId, {'],
+    ['lib/services/taskBulkService.ts', 'await assertTaskRefsInPov(prisma, povId, refs);'],
+    ['lib/mcp/tasks/action/handlers/task/task-create-handler.ts', 'await assertTaskRefsInPov(prisma, povId, { phaseId: finalPhaseId, dependencyIds });'],
+    ['lib/mcp/tasks/action/handlers/task/task-update-handler.ts', 'await assertTaskRefsInPov(prisma, taskForAuth.pov.id, { dependencyIds });'],
+  ];
+  for (const [f, needle] of sites) check(`TRP ${f} ties body ids to the task's PoV`, fs.readFileSync(path.join(ROOT, f), 'utf8').includes(needle));
+  check('TRP bulk/move has no PoV-check opt-out', !fs.readFileSync(path.join(ROOT, 'app/api/tasks/bulk/move/route.ts'), 'utf8').includes('validatePovConsistency !== false'));
+}
+
+// ── PES. POV-EDITOR-SAVE-UNBOUND (2026-12-07): the POV editor save writes only this PoV's tasks and stages ──────────────────────────
+// (every write site is classified by test:task-write-sites).
+{
+  const put = fs.readFileSync(path.join(ROOT, 'lib/pov/handlers/put.ts'), 'utf8');
+  check('PES existing tasks are looked up by the request ids INSIDE this PoV', /where: \{ povId: povIdForPhaseSync, id: \{ in: requestTaskIds \} \}/.test(put));
+  check('PES no whole-PoV take:500 cap on the guarded lookup', !/where: \{ povId: povIdForPhaseSync \},\s*select: \{ id: true, title: true, status: true, type: true, metadata: true \},\s*take: 500/.test(put));
+  check('PES a real task id not in this PoV refuses the save', /if \(!existingRow\) \{\s*throw new ApiError\(ErrorCode\.NOT_FOUND, 'task not found in this PoV'/.test(put));
+  check('PES a stage update must find the stage in this PoV', /tx\.stage\.findFirst\(\{\s*where: \{ id: stage\.id, phase: \{ povId: povIdForPhaseSync \} \}/.test(put));
+  check('PES new tasks and new stages tie their phase (and stage) to this PoV', (put.match(/await assertTaskRefsInPov\(tx, povIdForPhaseSync,/g) || []).length === 4);
+}
+
+// ── PTG. POV-SAVE-TEAM-ROLE-BYPASS (2026-12-07, owner Q2 a): the POV save applies team fields only for a caller who may manage the team
+// (behaviour: scripts/test-pov-save-team-gate-behavioral.ts, DB-backed, local).
+{
+  const put = fs.readFileSync(path.join(ROOT, 'lib/pov/handlers/put.ts'), 'utf8');
+  check('PTG the save decides team writes with canManageTeamMembers', /teamWriteAllowed = !!teamPov && canManageTeamMembers\(/.test(put));
+  check('PTG team writes default to refused when team fields are present (fail closed)', /let teamWriteAllowed = !hasTeamFields;/.test(put));
+  check('PTG applyTeamUpdate runs only when the caller may manage the team', /if \(teamWriteAllowed\) \{\s*const teamResult = await applyTeamUpdate\(/.test(put));
+  check('PTG the cache flush uses the gated team list', /const teamMembers = teamWriteAllowed \? requestedTeamMembers : undefined;/.test(put));
+}
+
 function finish(): never {
 if (fails.length) {
   console.error(`\n❌ security-invariants gate FAILED (${fails.length}/${passed + fails.length}) — a pentest-hardened invariant regressed:`);
@@ -3084,7 +3130,7 @@ if (fails.length) {
   console.error('\nSee memory project_prelaunch_pentest_2026_05_26 for the original finding before "fixing" the test.\n');
   process.exit(1);
 }
-console.log(`✅ security-invariants gate PASSED (${passed} invariants: SSRF, MA-1, M-2, JWT-alg, M-1, api-key-RS256, resource-authz, oauth-wave2, R9-sanitizer, R10-redactor(k8s+tf), K4-denial, identity-fact-fieldset, contract-inheritance-copy-site, X26-tag-scoped-handlers, X27-comment-trim, R-git-file-source-pin, IF-2 descriptor-URL, IF-3 shared eligibility, SF-1 run-provenance mutation guard, RKO run keys own task, SEC-VIEWER-PINS, SEC-UPSTREAM-REPORT, PD platform-drift call exemption).`);
+console.log(`✅ security-invariants gate PASSED (${passed} invariants: SSRF, MA-1, M-2, JWT-alg, M-1, api-key-RS256, resource-authz, oauth-wave2, R9-sanitizer, R10-redactor(k8s+tf), K4-denial, identity-fact-fieldset, contract-inheritance-copy-site, X26-tag-scoped-handlers, X27-comment-trim, R-git-file-source-pin, IF-2 descriptor-URL, IF-3 shared eligibility, SF-1 run-provenance mutation guard, RKO run keys own task, PTP phase-in-PoV, TRP task refs in PoV, PES POV editor save, PTG team gate, SEC-VIEWER-PINS, SEC-UPSTREAM-REPORT, PD platform-drift call exemption).`);
 process.exit(0);
 }
 

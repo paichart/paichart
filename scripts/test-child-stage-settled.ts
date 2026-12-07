@@ -135,8 +135,9 @@ const MODULE = 'lib/services/child-stage-settled.ts';
 
   await test('L4 manual agent.execute: a PIPELINE upstream is satisfied only when COMPLETED (m18)', () => {
     const src = stripComments(read('lib/mcp/tasks/action/handlers/agent/agent-execute-handler.ts'));
-    assert(/d\.dependsOn\.status !== 'COMPLETED' &&\s*\(d\.dependsOn\.type === 'PIPELINE' \|\| d\.dependsOn\.executionStatus !== 'SUCCESS'\)/.test(src),
-      'the executionStatus=SUCCESS escape applies to PIPELINE upstreams again');
+    // 2026-12-08 (AGENT-RELEASES-GATE-BY-EXECUTION b5, deliberate pin update): APPROVAL upstreams are COMPLETED-only too.
+    assert(/d\.dependsOn\.status !== 'COMPLETED' &&\s*\(d\.dependsOn\.type === 'PIPELINE' \|\| d\.dependsOn\.type === 'APPROVAL' \|\| d\.dependsOn\.executionStatus !== 'SUCCESS'\)/.test(src),
+      'the executionStatus=SUCCESS escape applies to PIPELINE or APPROVAL upstreams again');
   });
 
   await test('L5 RWF-X4: both reapers write the task side through the ONE shared module', () => {

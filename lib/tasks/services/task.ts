@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { assertTaskRefsInPov, hasTaskRefs, TASK_REF_NOT_IN_POV } from '@/lib/tasks/helpers/task-refs-in-pov';
 import { withSerializationRetry } from '@/lib/database/serialization-retry';
 import { TaskPriority, TaskStatus, CreateTaskData, TaskType } from '../types/index';
 import { taskFullSelect, taskSelect, taskAgentRuntimeFields, taskDepsSelect } from '../prisma/select';
@@ -19,7 +20,7 @@ import { NON_SELECTABLE_ROLES, SYSTEM_ACCOUNT_EMAIL_SUFFIX } from '@/lib/utils/t
 import { VALID_TASK_TRANSITIONS, validateTaskStatusTransition } from './status-transitions';
 export { VALID_TASK_TRANSITIONS, validateTaskStatusTransition };
 import { completeTaskTerminally } from './complete-task-terminally';
-import { InvalidTransitionError } from '@/lib/errors';
+import { ApiError, ErrorCode, InvalidTransitionError } from '@/lib/errors';
 
 export class TaskService {
   /**
@@ -451,6 +452,12 @@ export class TaskService {
         }
       }
       
+      // TASK-BODY-IDS-POV-UNBOUND (2026-12-07): every id from the body must belong to the task's PoV (the PoV the caller's access
+      // check ran on). Before any write; a typed 404 naming the field.
+      await assertTaskRefsInPov(prisma, data.povId, {
+        phaseId: data.phaseId, stageId: data.stageId, parentTaskId: data.parentTaskId, dependencyIds: data.dependencyIds,
+      });
+
       // Extract dependency IDs
       const { dependencyIds, ...taskData } = data;
 
@@ -666,6 +673,8 @@ export class TaskService {
       ...(taskData.status !== undefined && { status: taskData.status as PrismaTaskStatus }),
       ...(taskType !== undefined && { type: taskType }),
       ...(taskData.stageId !== undefined && { stageId: taskData.stageId || null }),
+      // TASK-BODY-IDS-POV-UNBOUND Q2: phaseId is written only after assertTaskRefsInPov tied it (or the picked stage's phase) to the task's PoV.
+      ...(taskData.phaseId && { phaseId: taskData.phaseId }),
       ...(taskData.order !== undefined && { order: taskData.order }),
       ...(taskData.agentRole !== undefined && { agentRole: taskData.agentRole }),
       ...(taskData.agentTemplateId !== undefined && { agentTemplateId: taskData.agentTemplateId }),
@@ -747,6 +756,28 @@ export class TaskService {
         });
         if (!assignee) {
           throw new Error('Invalid assignee');
+        }
+      }
+
+      // TASK-BODY-IDS-POV-UNBOUND (2026-12-07): on update the task's PoV is the STORED one — a caller may neither move the task to
+      // another PoV nor point it at another PoV's phase, stage, parent or dependency. Before any write (incl. the completion core).
+      // Owner Q2 (2026-12-07): a stage picked from another phase of the SAME PoV moves the task to that stage's phase (the edit dialog
+      // offers every phase's stages and sends only `stageId`); only an explicit phase + stage that disagree is refused (400). An UNCHANGED
+      // stage is checked against the PoV only, so a task whose stage and phase already disagree (e.g. after bulk/move) can still be saved.
+      const refsOrPov = { phaseId: data.phaseId, stageId: data.stageId, parentTaskId: data.parentTaskId, dependencyIds: data.dependencyIds };
+      if (hasTaskRefs(refsOrPov) || (data.povId !== undefined && data.povId !== null)) {
+        const cur = await prisma.task.findUnique({ where: { id: taskId }, select: { povId: true, phaseId: true, stageId: true } });
+        if (!cur) throw new Error('Task not found');
+        if (data.povId !== undefined && data.povId !== null && data.povId !== cur.povId) {
+          throw new ApiError(ErrorCode.NOT_FOUND, 'povId not found in this PoV', { field: 'povId', code: TASK_REF_NOT_IN_POV });
+        }
+        const stageChanged = !!data.stageId && data.stageId !== cur.stageId;
+        const { stagePhaseId } = await assertTaskRefsInPov(prisma, cur.povId, {
+          ...refsOrPov,
+          effectivePhaseId: stageChanged && data.phaseId ? data.phaseId : undefined,
+        });
+        if (stageChanged && !data.phaseId && stagePhaseId && stagePhaseId !== cur.phaseId) {
+          data = { ...data, phaseId: stagePhaseId }; // move the task to the picked stage's phase (written by assembleUpdateData)
         }
       }
 

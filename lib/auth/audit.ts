@@ -313,55 +313,6 @@ export function calculateDeleteSeverity(affectedCount: number): 'LOW' | 'MEDIUM'
 }
 
 /**
- * Log agent template application (Week 5 Task 1.6)
- */
-export async function logTemplateApplication(
-  userId: string,
-  templateId: string,
-  metadata: {
-    taskId: string;
-    variableCount: number;
-    variableNames: string[]; // Names only, not values (privacy)
-    injectionDetected?: boolean;
-    riskScore?: number;
-    severity?: string;
-    success: boolean;
-    errors?: string[];
-    warnings?: string[];
-  }
-): Promise<void> {
-  try {
-    await prisma.activity.create({
-      data: {
-        userId,
-        type: 'AGENT_TEMPLATE_APPLICATION',
-        action: metadata.success ? 'APPLY_SUCCESS' : 'APPLY_BLOCKED',
-        metadata: {
-          templateId,
-          taskId: metadata.taskId,
-          variableCount: metadata.variableCount,
-          variableNames: metadata.variableNames,
-          injectionDetected: metadata.injectionDetected || false,
-          riskScore: metadata.riskScore || 0,
-          severity: metadata.severity || 'LOW',
-          success: metadata.success,
-          errors: metadata.errors,
-          warnings: metadata.warnings,
-          timestamp: new Date().toISOString()
-        }
-      }
-    });
-
-    // Log to console for immediate visibility
-    if (metadata.injectionDetected) {
-      authLogger.warn({ userId, templateId, taskId: metadata.taskId, riskScore: metadata.riskScore, errorCount: metadata.errors?.length }, 'injection attempt blocked');
-    }
-  } catch (error) {
-    authLogger.error({ err: error }, 'audit log write failed');
-  }
-}
-
-/**
  * Log security violation (prompt injection attempt) (Week 5 Task 1.6)
  */
 export async function logSecurityViolation(

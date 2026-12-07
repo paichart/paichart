@@ -411,10 +411,6 @@ export class PhaseService {
     return result.updated
   }
 
-  async deleteStage(id: string) {
-    return prisma.stage.delete({ where: { id } })
-  }
-
   async reorderStages(phaseId: string, stageIds: string[], userId?: string) {
     // ✅ ENHANCED: Atomic transaction with row-level locking (Week 4 Phase 2.2)
     //
@@ -492,48 +488,6 @@ export class PhaseService {
   }
 
   // Task Management
-  async moveTask(taskId: string, newStageId: string, newOrder: number) {
-    const task = await prisma.task.findUnique({ where: { id: taskId } })
-    if (!task) throw new Error("Task not found")
-
-    const stage = await prisma.stage.findUnique({ where: { id: newStageId } })
-    if (!stage) throw new Error("Stage not found")
-
-    // Get tasks in the target stage
-    const stageTasks = await prisma.task.findMany({
-      where: { stageId: newStageId },
-      orderBy: { order: 'asc' },
-      take: 200,
-    })
-
-    // Reorder tasks
-    const updatedTasks = await prisma.$transaction(async (tx) => {
-      // Move the task to the new stage
-      await tx.task.update({
-        where: { id: taskId },
-        data: { stageId: newStageId, order: newOrder },
-      })
-
-      // Reorder other tasks in the stage
-      for (let i = newOrder; i < stageTasks.length; i++) {
-        if (stageTasks[i].id !== taskId) {
-          await tx.task.update({
-            where: { id: stageTasks[i].id },
-            data: { order: i + 1 },
-          })
-        }
-      }
-
-      return tx.task.findMany({
-        where: { stageId: newStageId },
-        orderBy: { order: 'asc' },
-        take: 200,
-      })
-    })
-
-    return updatedTasks
-  }
-
   async createTask(stageId: string, data: {
     title: string;
     description?: string;

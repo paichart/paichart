@@ -61,6 +61,7 @@ import { logActivityWithDetails } from '@/lib/tasks/services/taskActivityService
 import { TaskActivityAction } from '@/lib/types/activity';
 import { prepareTaskForExecutionWithRecord } from '@/lib/agents/harness/prepare-task-for-execution';
 import { classifyOrchestratorReExecution, enforceOrchestratorReExecutionRules } from './orchestrator-reexecution';
+import { refuseApprovalTask } from './approval-task-rule';
 import { buildExecutionContext } from './execution-context-build';
 import type { ChainedRecord } from '@/lib/agents/harness/chained-predecessors';
 
@@ -227,6 +228,13 @@ export async function createAgentExecution(
       args.contextExtras = stripReservedContextKeys(ce);
     }
   }
+
+  // AGENT-RELEASES-GATE-BY-EXECUTION b1 (2026-12-08): an APPROVAL task is never executed, for every caller. The FIRST database
+  // statement — before the active check, prepare (which writes), the insert and the claim — so a refusal writes nothing. A plain
+  // typed ApiError, NEVER CanNeverRunError (that branch marks the task FAILED and cones the program). See approval-task-rule.ts.
+  await refuseApprovalTask(prisma, args.taskId, { action: 'execute',
+    agentRun: !!validatedTriggeredBy.parentExecutionId && !SERVER_CONTEXT_SOURCES.has(validatedTriggeredBy.source),
+    source: validatedTriggeredBy.source }, log);
 
   // Pipeline context chaining (2026-06-06). Single pre-execution step at THE
   // enforced row-creation chokepoint, so every path (explicit, both task-ready

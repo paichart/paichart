@@ -34,27 +34,6 @@ export interface AgentTemplateConfig {
 }
 
 /**
- * Agent Template Application Result
- */
-export interface AgentTemplateApplication {
-  success: boolean;
-  templateId: string;
-  appliedConfig: Record<string, any>;
-  generatedPrompt: string;
-  context: Record<string, any>;
-  validationResults: {
-    isValid: boolean;
-    errors: string[];
-    warnings: string[];
-  };
-  performance: {
-    estimatedExecutionTime: number;
-    complexityScore: number;
-    confidenceLevel: number;
-  };
-}
-
-/**
  * Prompt Generation Context
  */
 export interface PromptGenerationContext {
@@ -133,180 +112,6 @@ export class AgentTemplateService {
     } catch (error) {
       logger.error({ err: error }, 'Failed to create template');
       throw error;
-    }
-  }
-
-  /**
-   * Apply agent template to a task
-   */
-  static async applyAgentTemplate(
-    templateId: string,
-    taskId: string,
-    context: PromptGenerationContext
-  ): Promise<AgentTemplateApplication> {
-    logger.info({ templateId, taskId }, 'Applying template to task');
-
-    try {
-      // Parallel query optimization (Dec 2025 - 2 independent queries → ~50% faster)
-      const [template, task] = await Promise.all([
-        // Get template
-        prisma.agentTemplate.findUnique({
-          where: { id: templateId }
-        }),
-        // Get task context
-        prisma.task.findUnique({
-          where: { id: taskId },
-          include: {
-            pov: true,
-            phase: true,
-            assignee: true
-          }
-        })
-      ]);
-
-      if (!template) {
-        throw new Error(`Template not found: ${templateId}`);
-      }
-
-      if (!task) {
-        throw new Error(`Task not found: ${taskId}`);
-      }
-
-      // Generate enhanced context
-      const enhancedContext = await this.generateTaskContext(task, template, context);
-
-      // Generate prompt from template
-      const generatedPrompt = await this.generatePromptFromTemplate(
-        template.promptTemplate,
-        enhancedContext
-      );
-
-      // Validate configuration compatibility
-      const validation = await this.validateAgentConfig(template, task, enhancedContext);
-
-      // Calculate performance metrics
-      const performance = await this.calculatePerformanceMetrics(template, task, enhancedContext);
-
-      // Apply template to task
-      await prisma.task.update({
-        where: { id: taskId },
-        data: {
-          agentTemplateId: templateId,
-          agentRole: template.defaultRole,
-          prompt: generatedPrompt,
-          inputContext: enhancedContext,
-          maxRetries: template.maxRetries,
-          timeout: template.timeout
-        }
-      });
-
-      // Update template usage statistics
-      await this.updateTemplateUsage(templateId);
-
-      const result: AgentTemplateApplication = {
-        success: true,
-        templateId,
-        appliedConfig: {
-          role: template.defaultRole,
-          capabilities: template.capabilities,
-          constraints: template.constraints,
-          priority: template.priority,
-          maxRetries: template.maxRetries,
-          timeout: template.timeout
-        },
-        generatedPrompt,
-        context: enhancedContext,
-        validationResults: validation,
-        performance
-      };
-
-      logger.info({ templateId, taskId }, 'Template applied to task successfully');
-      return result;
-    } catch (error) {
-      logger.error({ err: error, templateId, taskId }, 'Failed to apply template to task');
-      throw error;
-    }
-  }
-
-  /**
-   * Validate agent configuration
-   */
-  static async validateAgentConfig(
-    template: any,
-    task: any,
-    context: Record<string, any>
-  ): Promise<AgentTemplateValidation> {
-    logger.debug('Validating agent configuration');
-
-    const errors: string[] = [];
-    const warnings: string[] = [];
-    const suggestions: string[] = [];
-
-    try {
-      // Validate template structure
-      if (!template.promptTemplate || template.promptTemplate.trim().length === 0) {
-        errors.push('Prompt template is required and cannot be empty');
-      }
-
-      if (!template.defaultRole || template.defaultRole.trim().length === 0) {
-        errors.push('Default role is required and cannot be empty');
-      }
-
-      // Validate capabilities
-      if (!template.capabilities || Object.keys(template.capabilities).length === 0) {
-        warnings.push('No capabilities defined - agent may have limited functionality');
-      }
-
-      // Validate task compatibility
-      if (task.type && template.category) {
-        const compatibleCategories = this.getCompatibleCategories(task.type);
-        if (!compatibleCategories.includes(template.category)) {
-          warnings.push(`Template category ${template.category} may not be optimal for task type ${task.type}`);
-          suggestions.push(`Consider using a template with category: ${compatibleCategories.join(', ')}`);
-        }
-      }
-
-      // Validate context requirements
-      if (template.inputSchema) {
-        const missingFields = this.validateInputSchema(template.inputSchema, context);
-        if (missingFields.length > 0) {
-          warnings.push(`Missing required context fields: ${missingFields.join(', ')}`);
-        }
-      }
-
-      // Validate timeout and retry settings
-      if (template.timeout && template.timeout < 30) {
-        warnings.push('Timeout is very low (< 30s) - may cause premature failures');
-      }
-
-      if (template.maxRetries && template.maxRetries > 5) {
-        warnings.push('High retry count (> 5) - may cause excessive delays');
-      }
-
-      // Calculate compatibility score
-      const compatibilityScore = this.calculateCompatibilityScore(template, task, errors, warnings);
-
-      // Calculate performance score
-      const performanceScore = this.calculatePerformanceScore(template, context);
-
-      return {
-        isValid: errors.length === 0,
-        errors,
-        warnings,
-        suggestions,
-        compatibilityScore,
-        performanceScore
-      };
-    } catch (error) {
-      logger.error({ err: error }, 'Agent config validation error');
-      return {
-        isValid: false,
-        errors: [`Validation failed: ${error instanceof Error ? error.message : 'Unknown error'}`],
-        warnings,
-        suggestions,
-        compatibilityScore: 0,
-        performanceScore: 0
-      };
     }
   }
 
@@ -419,6 +224,9 @@ export class AgentTemplateService {
         throw new Error(`Task not found: ${taskId}`);
       }
 
+      // b6: no template is ever recommended for an APPROVAL task (the attach would be refused).
+      if (task.type === 'APPROVAL') return [];
+
       // Get compatible categories
       const compatibleCategories = this.getCompatibleCategories(task.type);
 
@@ -513,44 +321,6 @@ export class AgentTemplateService {
     };
   }
 
-  private static async generateTaskContext(task: any, template: any, context: PromptGenerationContext): Promise<Record<string, any>> {
-    return {
-      ...context.variables,
-      task: {
-        id: task.id,
-        title: task.title,
-        description: task.description,
-        type: task.type,
-        priority: task.priority,
-        status: task.status,
-        dueDate: task.dueDate
-      },
-      pov: task.pov ? {
-        id: task.pov.id,
-        title: task.pov.title,
-        description: task.pov.description,
-        status: task.pov.status
-      } : null,
-      phase: task.phase ? {
-        id: task.phase.id,
-        name: task.phase.name,
-        type: task.phase.type
-      } : null,
-      assignee: task.assignee ? {
-        id: task.assignee.id,
-        name: task.assignee.name
-      } : null,
-      template: {
-        role: template.defaultRole,
-        capabilities: template.capabilities,
-        constraints: template.constraints
-      },
-      timestamp: new Date().toISOString(),
-      ...context.userContext,
-      ...context.systemContext
-    };
-  }
-
   private static async generatePromptFromTemplate(promptTemplate: string, variables: Record<string, any>): Promise<string> {
     // ✅ CRITICAL FIX: Use safe template application with injection prevention (Week 5 Task 1.3)
 
@@ -600,44 +370,14 @@ export class AgentTemplateService {
     return flattened;
   }
 
-  private static getNestedValue(obj: any, path: string): any {
-    return path.split('.').reduce((current, key) => current?.[key], obj);
-  }
-
-  private static async updateTemplateUsage(templateId: string): Promise<void> {
-    await prisma.agentTemplate.update({
-      where: { id: templateId },
-      data: {
-        usageCount: { increment: 1 }
-      }
-    });
-  }
-
-  private static async calculatePerformanceMetrics(template: any, task: any, context: Record<string, any>): Promise<any> {
-    // Calculate estimated execution time based on template complexity and task type
-    const baseTime = template.averageTime || 60; // Default 60 seconds
-    const complexityMultiplier = this.getComplexityMultiplier(template, task);
-    const estimatedExecutionTime = Math.round(baseTime * complexityMultiplier);
-
-    // Calculate complexity score based on template and context
-    const complexityScore = this.calculateComplexityScore(template, context);
-
-    // Calculate confidence level based on template success rate and compatibility
-    const confidenceLevel = Math.round((template.successRate || 50) * 0.8 + 20);
-
-    return {
-      estimatedExecutionTime,
-      complexityScore,
-      confidenceLevel: Math.min(100, Math.max(0, confidenceLevel))
-    };
-  }
-
   private static getCompatibleCategories(taskType: string): AgentCategory[] {
     const categoryMap: Record<string, AgentCategory[]> = {
       'ACTION': [AgentCategory.GENERAL, AgentCategory.AUTOMATION],
       'DECISION': [AgentCategory.ANALYSIS, AgentCategory.GENERAL],
       'MILESTONE': [AgentCategory.MONITORING, AgentCategory.GENERAL],
-      'APPROVAL': [AgentCategory.REVIEW, AgentCategory.GENERAL],
+      // AGENT-RELEASES-GATE-BY-EXECUTION b6 (2026-12-08): none — an APPROVAL task is never given an agent (the platform refuses it).
+      // An empty array is truthy, so the GENERAL fallback below does not fire.
+      'APPROVAL': [],
       'DOCUMENT': [AgentCategory.DOCUMENTATION, AgentCategory.GENERAL],
       'MCP_SERVICE': [AgentCategory.MCP_SERVICE, AgentCategory.GENERAL],
       'PIPELINE': [AgentCategory.AUTOMATION, AgentCategory.GENERAL],
@@ -651,95 +391,6 @@ export class AgentTemplateService {
     return categoryMap[taskType] || [AgentCategory.GENERAL];
   }
 
-  private static validateInputSchema(schema: Record<string, any>, context: Record<string, any>): string[] {
-    const missingFields: string[] = [];
-    
-    if (schema.required && Array.isArray(schema.required)) {
-      for (const field of schema.required) {
-        if (!(field in context)) {
-          missingFields.push(field);
-        }
-      }
-    }
-
-    return missingFields;
-  }
-
-  private static calculateCompatibilityScore(template: any, task: any, errors: string[], warnings: string[]): number {
-    let score = 100;
-    
-    // Deduct points for errors and warnings
-    score -= errors.length * 20;
-    score -= warnings.length * 5;
-
-    // Bonus for category compatibility
-    const compatibleCategories = this.getCompatibleCategories(task.type);
-    if (compatibleCategories.includes(template.category)) {
-      score += 10;
-    }
-
-    return Math.max(0, Math.min(100, score));
-  }
-
-  private static calculatePerformanceScore(template: any, context: Record<string, any>): number {
-    let score = 50; // Base score
-
-    // Factor in template success rate
-    if (template.successRate) {
-      score += (template.successRate - 50) * 0.5;
-    }
-
-    // Factor in usage count (popularity)
-    if (template.usageCount > 10) {
-      score += Math.min(20, template.usageCount * 0.5);
-    }
-
-    // Factor in average execution time (faster is better)
-    if (template.averageTime) {
-      if (template.averageTime < 60) {
-        score += 10;
-      } else if (template.averageTime > 300) {
-        score -= 10;
-      }
-    }
-
-    return Math.max(0, Math.min(100, score));
-  }
-
-  private static getComplexityMultiplier(template: any, task: any): number {
-    let multiplier = 1.0;
-
-    // Factor in template complexity
-    if (template.capabilities && Object.keys(template.capabilities).length > 5) {
-      multiplier += 0.2;
-    }
-
-    // Factor in task priority
-    if (task.priority === 'HIGH' || task.priority === 'URGENT') {
-      multiplier += 0.1;
-    }
-
-    return multiplier;
-  }
-
-  private static calculateComplexityScore(template: any, context: Record<string, any>): number {
-    let score = 0;
-
-    // Factor in template capabilities
-    if (template.capabilities) {
-      score += Object.keys(template.capabilities).length * 5;
-    }
-
-    // Factor in context size
-    score += Object.keys(context).length * 2;
-
-    // Factor in prompt template length
-    if (template.promptTemplate) {
-      score += Math.min(20, template.promptTemplate.length / 100);
-    }
-
-    return Math.min(100, score);
-  }
 }
 
 export default AgentTemplateService;

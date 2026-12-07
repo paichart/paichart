@@ -11,6 +11,8 @@ import type { ActivityMetadata } from '@/lib/types/activity';
 import { mcpLogger } from '@/lib/logger';
 import { resolvePromptPlaceholders, buildContextSummary } from '@/lib/services/agentTemplateBuilder/pAIchartUniversalTemplate';
 import { refuseAgentLoopConfigure } from '@/lib/services/leg-child-override';
+import { refuseApprovalTask } from '@/lib/services/approval-task-rule';
+import { refuseAgentLoopForeignTarget, runKeyScopeDb } from '@/lib/services/agent-run-key-scope';
 
 const log = mcpLogger.child({ module: 'AgentConfigureHandler' });
 
@@ -114,6 +116,15 @@ export async function handleAgentConfigure(parameters: any, user: TokenPayload, 
     requireWrite: true,  // 2026-05-26: isDemo read-only (demo-write fix)
     logContext: 'Agent Configure'
   });
+
+  // AGENT-RELEASES-GATE-BY-EXECUTION (2026-12-08), after the access check and before any lookup or write. b6: an APPROVAL task is
+  // never given an agent (every caller; REST /api/agents/configure delegates here). (a): from inside an agent run, own task or own
+  // child only.
+  await refuseApprovalTask(prisma, taskId, { action: 'configure an agent on', agentRun: !!routeOpts?.callingExecutionId,
+    source: 'mcp-direct' }, log);
+  await refuseAgentLoopForeignTarget(runKeyScopeDb(prisma), {
+    action: 'agent.configure', taskId, callingExecutionId: routeOpts?.callingExecutionId,
+  }, log);
 
   // RWF X17 (2026-09-27): an agent run may not rewrite a pipeline child's configuration. After the access check, before
   // any write or template lookup. Humans are unaffected. See lib/services/leg-child-override.ts refuseAgentLoopConfigure.

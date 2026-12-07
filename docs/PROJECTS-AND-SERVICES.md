@@ -91,6 +91,8 @@ Follow-up  (ACTION)    agent attached with agent.assign; it starts when the appr
 ```
 
 - **Completing an APPROVAL task** is refused while its dependencies are unfinished (`DEPENDENCY_NOT_SATISFIED`).
+- **An agent never runs on the APPROVAL task itself.** `agent.assign`, `agent.configure` and `agent.execute` refuse it
+  (`APPROVAL_TASK_NOT_EXECUTABLE`); a person completes it. Put any agent help on a task before it, as in the Review step above.
 - **The follow-up task attached with `agent.assign`** stays waiting, then starts when the approval completes. This is how
   "release the gate and the summary email goes out" works. Put the exact text to send, or exactly where to find it, in the
   follow-up's description, and tell it to send that text word for word.
@@ -157,6 +159,10 @@ perform(action: "agent.execute", taskId: "<task id>", waitForCompletion: false) 
 
 - **Find and run prompts:** `list_prompts()` lists them, and `prompt_command(command: '/prompt <name> key=value …')` runs
   one. In Claude Code they also appear as slash commands.
+- **A plan built by a prompt:** `/prompt cloud_security_posture_plan` builds a whole project plan the way section 1 describes —
+  one phase per cloud (AWS, Azure, Google Cloud), each against its own framework, 12 stages and 45 tasks with an approval gate per
+  cloud. It creates records only; the MCP servers its tasks name are recommendations, not installed. Variables: `customer_name`,
+  `clouds` (any of `aws,azure,gcp`), `customer_country`, `security_owner_email`.
 - **Editing a prompt in the web app:**
   - A save takes effect at once.
   - The **examples** field must be valid JSON. Use an object of named examples:

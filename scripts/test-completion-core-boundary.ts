@@ -341,7 +341,8 @@ test('CONTRACT: POV-PUT deletes omitted tasks only when explicitly asked (F5 —
   const src = read(ADAPTERS.povPut);
   assert(/const deleteMissing = validated\.deleteMissing === true;/.test(src),
     'POV-PUT must read an explicit deleteMissing flag (F5) — delete-by-omission destroyed every task a partial request left out');
-  assert(/deleteMissing\s*\n?\s*\?\s*existingTasks\.filter/.test(src),
+  // 2026-12-07 POV-EDITOR-SAVE-UNBOUND: the omitted set is its own own-PoV query (`omittedTasks`); the gate is unchanged.
+  assert(/deleteMissing\s*\n?\s*\?\s*omittedTasks/.test(src),
     'the tasksToDelete set must be GATED on deleteMissing, not merely logged (F5)');
   const schema = read('lib/validation/pov.ts');
   assert(/deleteMissing: FormField\.optional\(z\.boolean\(\)\)/.test(schema),

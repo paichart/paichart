@@ -398,6 +398,13 @@ export const ErrorCode = {
   // RUN-KEYS-OWN-TASK (2026-12-07): an agent run writing a platform run key outside its own task (or completing another
   // task). See lib/services/agent-run-key-scope.ts.
   AGENT_RUN_KEY_NOT_OWN_TASK: 'AGENT_RUN_KEY_NOT_OWN_TASK',
+  // AGENT-RELEASES-GATE-BY-EXECUTION (2026-12-08): an APPROVAL task is never executed and never given an agent (every caller).
+  // See lib/services/approval-task-rule.ts.
+  APPROVAL_TASK_NOT_EXECUTABLE: 'APPROVAL_TASK_NOT_EXECUTABLE',
+  // Same push, agent runs only: agent.assign / agent.configure / agent.execute / task.update (template, dependencyIds) outside the
+  // run's own task or own child; and the approval-gate edge / born-COMPLETED rules. See lib/services/agent-run-key-scope.ts.
+  AGENT_RUN_TARGET_NOT_OWN_TASK: 'AGENT_RUN_TARGET_NOT_OWN_TASK',
+  AGENT_RUN_APPROVAL_GATE_REFUSED: 'AGENT_RUN_APPROVAL_GATE_REFUSED',
 } as const;
 
 export type ErrorCodeType = typeof ErrorCode[keyof typeof ErrorCode];
@@ -422,6 +429,9 @@ function getStatusCodeForError(code: ErrorCodeType): number {
     case ErrorCode.LEG_CHILD_CONFIGURE_REFUSED:
     case ErrorCode.AGENT_MODEL_PARAMETERS_REFUSED:
     case ErrorCode.AGENT_RUN_KEY_NOT_OWN_TASK:
+    case ErrorCode.APPROVAL_TASK_NOT_EXECUTABLE:
+    case ErrorCode.AGENT_RUN_TARGET_NOT_OWN_TASK:
+    case ErrorCode.AGENT_RUN_APPROVAL_GATE_REFUSED:
       return 400;
     case ErrorCode.RECORD_NOT_FOUND:
     case ErrorCode.NOT_FOUND:

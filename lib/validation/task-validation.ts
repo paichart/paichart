@@ -486,6 +486,7 @@ export const BulkMoveTasksSchema = z.object({
 
   options: z.object({
     validatePermissions: z.boolean().optional().default(true),
+    // TASK-BODY-IDS-POV-UNBOUND (2026-12-07): accepted for backwards compatibility but IGNORED — the PoV consistency check always runs.
     validatePovConsistency: z.boolean().optional().default(true),
     skipValidation: z.boolean().optional().default(false),
     continueOnError: z.boolean().optional().default(false),

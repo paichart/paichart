@@ -7,6 +7,8 @@ import { mapTaskFromPrisma } from '../prisma/mappers';
 import { CreateTaskSchema } from '@/lib/validation/task-validation';
 import { getTaskWithPOV, getPOVForAccess } from '@/lib/tasks/helpers/pov-access';
 import { validatePOVAccess } from '@/lib/auth/validate-pov-access';
+import { assertTaskRefsInPov } from '@/lib/tasks/helpers/task-refs-in-pov';
+import { ApiError } from '@/lib/errors';
 import { taskListCache } from './get'; // Import cache for invalidation
 
 type ApiHandler<T = any> = (
@@ -56,6 +58,20 @@ export const createTaskHandler: ApiHandler<TaskResponse> = async (
         code: 'FORBIDDEN',
       },
     };
+  }
+
+  // TASK-BODY-IDS-POV-UNBOUND (2026-12-07): the access check above ran on the body's povId — every other id from the body must belong
+  // to that same PoV (phase, stage in that phase, parent, dependencies). 404 naming the field, before any write.
+  try {
+    const v = validated as { phaseId?: string | null; stageId?: string | null; parentTaskId?: string | null; dependencyIds?: unknown };
+    await assertTaskRefsInPov(prisma, validated.povId, {
+      phaseId: v.phaseId, stageId: v.stageId, parentTaskId: v.parentTaskId, dependencyIds: v.dependencyIds,
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.statusCode < 500) {
+      return { error: { message: error.message, code: 'NOT_FOUND' } }; // api-handler maps NOT_FOUND → 404 (field named in the message)
+    }
+    throw error;
   }
 
   // POV access validation is sufficient - removed redundant role-based permission check

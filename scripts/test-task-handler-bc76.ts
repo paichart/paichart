@@ -101,7 +101,8 @@ test('Layer 1.3: createTaskHandler does NOT have `data as any` cast after safePa
 test('Layer 1.4: post.ts direct-create Prisma write reads from validated (not raw data)', () => {
   // After `const validated = validation.data;`, the prisma.task.create call
   // must reference validated.X, not data.X
-  const match = postHandlerCode.match(/const validated = validation\.data;[\s\S]{0,1200}?prisma\.task\.create\(\{[\s\S]{0,1500}?title:\s*(validated|data)\.title/);
+  // 2026-12-07: window 1200 → 2400 (TASK-BODY-IDS-POV-UNBOUND inserted the PoV ref guard between the two; intent unchanged).
+  const match = postHandlerCode.match(/const validated = validation\.data;[\s\S]{0,2400}?prisma\.task\.create\(\{[\s\S]{0,1500}?title:\s*(validated|data)\.title/);
   if (!match) throw new Error('Could not locate post.ts prisma.task.create after validated assignment');
   if (match[1] !== 'validated') {
     throw new Error(`post.ts prisma write reads ${match[1]}.title, expected validated.title. Re-introduces 2026-05-14 handler-layer BC76 bypass.`);

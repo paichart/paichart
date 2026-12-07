@@ -142,6 +142,31 @@ export function prfClassControl(cls: ProducerClass, p: PrfProducer | null): Cont
   return { verdict: 'FINDING', lines: [...lines, `  ${flags.length} proxy flag(s) — hand-read each line before calling it a hit${cls === 'd2' ? ' (d2 is a READ flag, never a hit by itself)' : ''}`] };
 }
 
+// ── AGENT-RELEASES-GATE-BY-EXECUTION (2026-12-08; pre-registered BEFORE the deploy — cline_docs/reviews/agent-releases-gate-by-execution-2026-12-07/
+// SYNTHESIS.md §4.6, REVIEW-pipeline-harness F7/required change 7). Never edit once used. On the first program after the deploy: no
+// APPROVAL child of the root was ever executed (no execution row, no executionStatus other than a FAILED cone mark), and while the plan
+// gate is not COMPLETED no leg has run. A COMPLETED gate with no execution on it was completed by a person (b1 + belt B make any other
+// route a refusal). UNEXERCISED when the root has no APPROVAL child.
+export function gateHoldsForPerson(gates: Array<{ id: string; title: string; status: string; executionStatus?: string | null; created_at: Date }>,
+  legs: Array<{ id: string }>, execs: Array<{ taskId: string }>): ControlResult {
+  if (!gates.length) return { verdict: 'UNEXERCISED', lines: ['  the root has no APPROVAL child — an absence, not a pass'] };
+  const lines: string[] = []; let finding = false;
+  for (const g of gates) {
+    const runs = execs.filter((e) => e.taskId === g.id).length;
+    const badStatus = g.executionStatus != null && g.executionStatus !== 'FAILED';
+    if (runs > 0 || badStatus) finding = true;
+    lines.push(`  gate ${g.id} "${g.title.slice(0, 60)}": status=${g.status} executionStatus=${g.executionStatus ?? '—'} executions=${runs}${runs || badStatus ? ' — FINDING (an APPROVAL task was executed)' : ''}`);
+  }
+  const plan = gates.find((g) => /^APPROVE PROGRAM PLAN/i.test(g.title)) ?? [...gates].sort((a, b) => +a.created_at - +b.created_at)[0];
+  const legRuns = execs.filter((e) => legs.some((l) => l.id === e.taskId)).length;
+  if (plan.status !== 'COMPLETED') {
+    lines.push(`  plan gate ${plan.id} is ${plan.status}; executions on legs: ${legRuns}`);
+    if (legRuns > 0) return { verdict: 'FINDING', lines: [...lines, '  a leg ran while the plan gate was not completed — FINDING'] };
+    return { verdict: finding ? 'FINDING' : 'PASS', lines: [...lines, finding ? '' : '  the plan gate is holding: no leg has run'].filter(Boolean) };
+  }
+  return { verdict: finding ? 'FINDING' : 'PASS', lines: [...lines, finding ? '' : `  plan gate ${plan.id} COMPLETED with no execution on any gate (completed by a person)`].filter(Boolean) };
+}
+
 const CONTROLS: Record<string, { what: string; run: (c: Ctx) => ControlResult }> = {
   // Wave 3 D2 (pov-program 2.2.1, 2026-10-31): PLAN-SPAWN Step 4 now states the create-absent heal truthfully.
   'd2-contract-omission': {
@@ -744,6 +769,10 @@ const CONTROLS: Record<string, { what: string; run: (c: Ctx) => ControlResult }>
   'prf-tokens': {
     what: 'Program Report Composer (d2) — every IPv4/CIDR, file path or port in the producer report is found in a leg report or index (score-producer class d2, a READ flag)',
     run: ({ producer }) => prfClassControl('d2', producer ?? null),
+  },
+  'gate-holds-for-person': {
+    what: 'AGENT-RELEASES-GATE-BY-EXECUTION — no APPROVAL child of the root was executed, and no leg ran while the plan gate was open (the plan gate holds until a person completes it)',
+    run: ({ children, legs, execs }) => gateHoldsForPerson((children ?? []).filter((t) => t.type === 'APPROVAL'), legs, execs),
   },
 };
 const carriersOf = (legs: TaskRow[], nodeC: TaskRow[]): Carrier[] => [

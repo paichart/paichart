@@ -4,6 +4,8 @@ import { validatePOVAccess } from '@/lib/auth/validate-pov-access';
 import { mcpLogger } from '@/lib/logger';
 import { ExecutionNotClaimableError } from '@/lib/errors';
 import { refuseLegChildOverrides } from '@/lib/services/leg-child-override';
+import { refuseIfApproval } from '@/lib/services/approval-task-rule';
+import { refuseAgentLoopForeignTarget, runKeyScopeDb } from '@/lib/services/agent-run-key-scope';
 
 const log = mcpLogger.child({ module: 'AgentExecuteHandler' });
 
@@ -145,6 +147,14 @@ export async function handleAgentExecute(
     taskId, stageId: taskForAuth.stageId, overrideConfig, callingExecutionId: routeOpts?.callingExecutionId,
   }, log);
 
+  // AGENT-RELEASES-GATE-BY-EXECUTION (2026-12-08): after the access check (S0) and BEFORE the dependency and configuration
+  // checks. b2: an APPROVAL task is refused first — otherwise "Agent not configured … use agent.assign" below would tell a caller
+  // how to attach an agent to a gate. (a): from inside an agent run, only the run's own task or own child.
+  refuseIfApproval(taskForAuth.type, taskId, { action: 'execute', agentRun: !!routeOpts?.callingExecutionId, source: 'mcp-direct' }, log);
+  await refuseAgentLoopForeignTarget(runKeyScopeDb(prisma), {
+    action: 'agent.execute', taskId, callingExecutionId: routeOpts?.callingExecutionId,
+  }, log);
+
   // Dependency enforcement: block execution if predecessor tasks aren't complete
   const incompleteDeps = await prisma.taskDependency.findMany({
     where: { taskId },
@@ -159,21 +169,34 @@ export async function handleAgentExecute(
   // SUCCESS means "the harness's LAST RUN finished" — true after CREATE, and after a SYNTHESIZE that
   // re-executed a child and exited — so it let a human manually execute a consumer of a leg that was still
   // mid-run. Automatic paths already require COMPLETED; this closes the manual one. Non-PIPELINE unchanged.
+  // AGENT-RELEASES-GATE-BY-EXECUTION b5 (2026-12-08): an APPROVAL upstream likewise counts only when COMPLETED — a person
+  // completes it. Before, an APPROVAL task with executionStatus SUCCESS (the terminal-persist belt leaves it so) would have let
+  // anyone execute its dependents past an unreleased gate.
   const blockers = incompleteDeps.filter(
     d => d.dependsOn.status !== 'COMPLETED' &&
-      (d.dependsOn.type === 'PIPELINE' || d.dependsOn.executionStatus !== 'SUCCESS')
+      (d.dependsOn.type === 'PIPELINE' || d.dependsOn.type === 'APPROVAL' || d.dependsOn.executionStatus !== 'SUCCESS')
   );
 
   if (blockers.length > 0) {
     const blockerList = blockers.map(b =>
-      `  - "${b.dependsOn.title}" (status: ${b.dependsOn.status}, execution: ${b.dependsOn.executionStatus || 'none'})`
+      `  - "${b.dependsOn.title}" (status: ${b.dependsOn.status}, execution: ${b.dependsOn.executionStatus || 'none'})` +
+      (b.dependsOn.type === 'APPROVAL' ? ' — an APPROVAL task, completed by a person' : '')
     ).join('\n');
+    // An APPROVAL blocker is never something to execute (harness F8): the text says who completes it and invites no retry for it.
+    const gateOnly = blockers.every(b => b.dependsOn.type === 'APPROVAL');
+    const anyGate = blockers.some(b => b.dependsOn.type === 'APPROVAL');
 
     throw new Error(
       `⏳ Cannot execute — ${blockers.length} dependency task(s) not yet complete:\n\n` +
       `${blockerList}\n\n` +
-      `Execute the dependency tasks first, then retry:\n` +
-      `perform(action: 'agent.execute', parameters: { taskId: '${taskId}' })`
+      (gateOnly
+        ? `An APPROVAL task is completed by a person with task.complete; this task can run once that is done.`
+        : anyGate
+          // Mixed (harness build S2): no retry invitation — a retry still fails while the APPROVAL task is open.
+          ? `An APPROVAL task is completed by a person with task.complete. The other dependency tasks complete first; this task ` +
+            `can run once all of them are complete.`
+          : `Execute the dependency tasks first, then retry:\n` +
+            `perform(action: 'agent.execute', parameters: { taskId: '${taskId}' })`)
     );
   }
 

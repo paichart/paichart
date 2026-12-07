@@ -4,7 +4,8 @@
  *
  * Layer 1: Pattern Validation — Grep-based code audits
  *   - G1: apiKey substring must not appear in logger.*(...) / throw new Error(...) calls within lib/services/llm/
- *   - G8: prisma.agentExecution.create(...) must only appear inside lib/services/agent-execution-create.ts
+ *   - G8: execution rows are created only inside lib/services/agent-execution-create.ts (widened 2026-12-08: any receiver,
+ *     the bulk create verbs, .js files and raw SQL inserts)
  *
  * Layer 2: Behavior Validation — TriggeredBySchema actually rejects the drift shapes
  *   - Rejects bare-string (the original 2026-04-15 reactor bug shape)
@@ -14,7 +15,7 @@
  *   - `.strict()` rejects unknown keys (typo defense + prototype pollution defense)
  *
  * Created: 2026-04-16 (task #85 — reactor userId propagation)
- * Tests: 5 pattern + 8 behavior = 13 total
+ * Tests: 6 pattern + 8 behavior = 14 total
  *
  * Related:
  *   - sec-ops-specialist SEC-3 (apiKey logging prevention)
@@ -240,6 +241,32 @@ test('G8 Pattern: `tx.agentExecution.create(` (transactional variant) only in al
     throw new Error(
       `Found ${violations.length} tx.agentExecution.create violation(s) outside allowed sites:\n   ${violations.join('\n   ')}`
     );
+  }
+  layer1Passed++;
+});
+
+test('G8 widened (2026-12-08, sec-ops F-6): no execution row is created outside the wrapper — any receiver, create/createMany/upsert, .ts AND .js, or raw SQL', () => {
+  // AGENT-RELEASES-GATE-BY-EXECUTION b1 rests on createAgentExecution being the ONLY creator of agent_executions rows: the APPROVAL
+  // refusal there covers "every caller and every future path" only while that holds. The two checks above match `prisma.`/`tx.`
+  // receivers and `.create(` in .ts only; this one matches any receiver, the bulk verbs, the MCP server's .js, and raw INSERTs.
+  const allowed = path.join(REPO_ROOT, 'lib', 'services', 'agent-execution-create.ts');
+  const files: string[] = [];
+  const walk = (d: string) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) { if (e.name !== 'node_modules' && !e.name.startsWith('.')) walk(p); }
+    else if (/\.(ts|tsx|js|mjs|cjs)$/.test(e.name)) files.push(p); } };
+  walk(path.join(REPO_ROOT, 'lib')); walk(path.join(REPO_ROOT, 'app'));
+  for (const f of ['server.ts', 'mcp-server-http-clean.js']) { const p = path.join(REPO_ROOT, f); if (fs.existsSync(p)) files.push(p); }
+  const ORM = /\.agentExecution\.(create|createMany|createManyAndReturn|upsert)\s*\(/;
+  const RAW = /INSERT\s+INTO\s+"?agent_executions"?/i;
+  const violations: string[] = [];
+  for (const file of files) {
+    if (file === allowed) continue;
+    const code = fs.readFileSync(file, 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    if (ORM.test(code) || RAW.test(code)) violations.push(path.relative(REPO_ROOT, file));
+  }
+  if (violations.length > 0) {
+    throw new Error(`execution rows created outside createAgentExecution: ${violations.join(', ')}`);
   }
   layer1Passed++;
 });

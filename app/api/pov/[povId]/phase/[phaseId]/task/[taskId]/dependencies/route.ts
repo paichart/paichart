@@ -6,6 +6,7 @@ import { withPOVAccess } from '@/lib/auth/validate-pov-access';
 import { checkDependencyCycle, GraphLimits } from '@/lib/utils/graph';
 import { povLogger } from '@/lib/logger';
 import { readJsonBody, payloadTooLargeResponse } from '@/lib/utils/read-json-body';
+import { PHASE_NOT_IN_POV_MESSAGE } from '@/lib/tasks/helpers/phase-in-pov';
 
 /**
  * GET /api/pov/[povId]/phase/[phaseId]/task/[taskId]/dependencies
@@ -20,6 +21,16 @@ export const GET = withPOVAccess(async (
 ) => {
   try {
     // user and pov already validated by withPOVAccess middleware! ✅
+
+    // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): the access check is on the URL's POV — tie the task (and so its phase) to it
+    // before reading its edges. 404 on mismatch, never confirming another tenant's task exists.
+    const owned = await prisma.task.findFirst({
+      where: { id: params.taskId, phaseId: params.phaseId, povId: params.povId },
+      select: { id: true },
+    });
+    if (!owned) {
+      return NextResponse.json({ error: 'Task not found in this PoV', code: 'TASK_NOT_IN_POV' }, { status: 404 });
+    }
 
     // Get task dependencies
     const dependencies = await prisma.taskDependency.findMany({
@@ -61,6 +72,13 @@ export const PUT = withPOVAccess(async (
   try {
     // user and pov already validated by withPOVAccess middleware! ✅
 
+    // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): tie the URL's phase to the URL's POV (the task-in-phase check below then
+    // ties the task to it too). 404 on mismatch.
+    const phaseInPov = await prisma.phase.findFirst({ where: { id: params.phaseId, povId: params.povId }, select: { id: true } });
+    if (!phaseInPov) {
+      return NextResponse.json({ error: PHASE_NOT_IN_POV_MESSAGE, code: 'PHASE_NOT_IN_POV' }, { status: 404 });
+    }
+
     // Parse request body
     const { dependencyIds } = await readJsonBody(request);
     
@@ -89,6 +107,18 @@ export const PUT = withPOVAccess(async (
         { error: 'Task does not belong to this phase' },
         { status: 400 }
       );
+    }
+
+    // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): every dependency target must be a task in this PoV (an edge into another tenant
+    // would leak that task's title/status through GET). Measured: 0 of 4,665 production edges cross a PoV.
+    if (!dependencyIds.every((id: unknown) => typeof id === 'string')) {
+      return NextResponse.json({ error: 'dependencyIds must be an array of task ids' }, { status: 400 });
+    }
+    if (dependencyIds.length > 0) {
+      const inPov = await prisma.task.count({ where: { id: { in: dependencyIds }, povId: params.povId } });
+      if (inPov !== new Set(dependencyIds).size) {
+        return NextResponse.json({ error: 'Dependency task not found in this PoV', code: 'DEPENDENCY_NOT_IN_POV' }, { status: 404 });
+      }
     }
 
     // SECURITY FIX: Check for circular dependencies before creating (P0 vulnerability fix)
@@ -182,6 +212,13 @@ export const POST = withPOVAccess(async (
   try {
     // user and pov already validated by withPOVAccess middleware! ✅
 
+    // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): tie the URL's phase to the URL's POV (the task-in-phase check below then
+    // ties the task to it too). 404 on mismatch.
+    const phaseInPov = await prisma.phase.findFirst({ where: { id: params.phaseId, povId: params.povId }, select: { id: true } });
+    if (!phaseInPov) {
+      return NextResponse.json({ error: PHASE_NOT_IN_POV_MESSAGE, code: 'PHASE_NOT_IN_POV' }, { status: 404 });
+    }
+
     // Parse request body
     const { dependsOnId } = await readJsonBody(request);
     
@@ -217,7 +254,8 @@ export const POST = withPOVAccess(async (
       where: { id: dependsOnId },
     });
 
-    if (!dependencyTask) {
+    // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): the target must be a task in this PoV (same 404 as missing).
+    if (!dependencyTask || dependencyTask.povId !== params.povId) {
       return NextResponse.json(
         { error: 'Dependency task not found' },
         { status: 404 }
@@ -307,6 +345,13 @@ export const DELETE = withPOVAccess(async (
   try {
     // user and pov already validated by withPOVAccess middleware! ✅
 
+    // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): tie the URL's phase to the URL's POV (the task-in-phase check below then ties
+    // the task to it too). 404 on mismatch.
+    const phaseInPov = await prisma.phase.findFirst({ where: { id: params.phaseId, povId: params.povId }, select: { id: true } });
+    if (!phaseInPov) {
+      return NextResponse.json({ error: PHASE_NOT_IN_POV_MESSAGE, code: 'PHASE_NOT_IN_POV' }, { status: 404 });
+    }
+
     const url = new URL(request.url);
     const dependencyId = url.searchParams.get('dependencyId');
 
@@ -337,10 +382,14 @@ export const DELETE = withPOVAccess(async (
       );
     }
 
-    // Delete dependency
-    await prisma.taskDependency.delete({
-      where: { id: dependencyId }
+    // Delete dependency — PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): ONLY an edge of THIS task. Deleting by `dependencyId` alone
+    // removed any edge on the platform (e.g. another program's gate edge) once the caller passed the checks above.
+    const removed = await prisma.taskDependency.deleteMany({
+      where: { id: dependencyId, taskId: params.taskId }
     });
+    if (removed.count === 0) {
+      return NextResponse.json({ error: 'Dependency not found' }, { status: 404 });
+    }
 
     return NextResponse.json({
       message: 'Dependency removed successfully'

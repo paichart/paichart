@@ -432,6 +432,22 @@ await test('task.update payload: executionStatus SUCCESS, status COMPLETED for n
   assert(data.updatedAt === T2, 'updatedAt = endTime');
 });
 
+await test('belt A (2026-12-08, AGENT-RELEASES-GATE-BY-EXECUTION): an APPROVAL task (fresh in-tx type) gets NO status write, SUCCESS kept, a loud securityEvent log, and no extra statement', async () => {
+  // The input snapshot says IMPLEMENTATION; the fresh in-tx read says APPROVAL (the re-typed-mid-run case). The belt keys on the fresh read.
+  const base: RecordedCall[] = [];
+  await runTerminalSuccessTx(makeMockTx({ taskRow: { type: 'IMPLEMENTATION', status: 'IN_PROGRESS', metadata: {} } } as any, base), successInput());
+  const calls: RecordedCall[] = [];
+  const errors: Array<{ o: any; m: string }> = [];
+  const logger = { info: () => {}, warn: () => {}, error: (o: any, m: string) => { errors.push({ o, m }); } };
+  await runTerminalSuccessTx(makeMockTx({ taskRow: { type: 'APPROVAL', status: 'IN_PROGRESS', metadata: {} } } as any, calls), successInput({ logger }));
+  const data = calls.find(c => c.op === 'task.update')!.args.data;
+  assert(!('status' in data), 'APPROVAL task auto-completed by an execution (belt A missing)');
+  assertEq(data.executionStatus, 'SUCCESS', 'executionStatus kept (owner D9)');
+  assert(errors.some(e => e.o?.errorCode === 'APPROVAL_EXECUTION_TERMINAL_BELT' && e.o?.securityEvent === true), 'belt A log missing');
+  assertEq(calls.length, base.length, 'belt A added a statement (it must reuse the fresh in-tx read)');
+  assertEq(base.find(c => c.op === 'task.update')!.args.data.status, 'COMPLETED', 'control: the same fixture as IMPLEMENTATION auto-completes');
+});
+
 await test('PIPELINE upstream extraction: pipeline-index.json name, upstream body verbatim (no re-sanitise), pointer substitution, NO task.status write (engine-skip)', async () => {
   const calls: RecordedCall[] = [];
   const placeholderResult = { ...RESULT_JSON, finalResponse: 'See {{HARNESS_REPORT_MD_ID}} for the deliverable.' };

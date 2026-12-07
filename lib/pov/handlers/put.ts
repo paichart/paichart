@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server"
-import { ApiError, InvalidTransitionError } from "@/lib/errors"
+import { ApiError, ErrorCode, InvalidTransitionError } from "@/lib/errors"
+import { assertTaskRefsInPov } from "@/lib/tasks/helpers/task-refs-in-pov"
 import { povService } from "@/lib/pov/services/pov"
 import { PoVUpdateInput } from "@/lib/pov/types/core" // Assuming this is not Phase from @prisma/client
 import { Phase as PhasePayloadItem } from '@/lib/types/phase'; // Added import
@@ -20,6 +21,7 @@ import { UpdatePOVSchemaComprehensive } from '@/lib/validation/pov';
 import { povLogger } from '@/lib/logger';
 import { logStageFieldChange, TaskActivityAction } from '@/lib/pov/services/stageActivityService';
 import { applyTeamUpdate } from '@/lib/pov/services/team';
+import { canManageTeamMembers } from '@/lib/pov/auth/team-authorization';
 import { enforceProtocolStampImmutable, dropPlatformRunKeys, stripAuditFacts, atCreateWarn } from '@/lib/tasks/services/protected-task-metadata';
 import { readJsonBody, payloadTooLargeResponse } from '@/lib/utils/read-json-body';
 
@@ -414,7 +416,30 @@ export async function updatePoVHandler(
     // The remaining `as any` lives at the Prisma boundary only — Zod's
     // inferred type widens jsonb / nested unions in ways Prisma.POVUpdateInput
     // doesn't accept directly. Documented narrowing, not validation bypass.
-    const { teamMembers, ...povData } = validated as any;
+    const { teamMembers: requestedTeamMembers, ...povData } = validated as any;
+
+    // POV-SAVE-TEAM-ROLE-BYPASS (2026-12-07, owner Q2 a): the team routes allow only the POV owner, a site admin or a PROJECT_MANAGER
+    // to change the team (canManageTeamMembers). This save applied team fields for ANY writer, so a plain member could make themselves
+    // PM, add anyone as OWNER, or remove members (`replaceTeamMembers`). The editor sends the team on EVERY save, so for a writer who
+    // cannot manage the team the team fields are IGNORED (logged as a fact) and the rest of the save proceeds — routine saves keep
+    // working and the team is untouched. Checked only when the request carries team fields.
+    const hasTeamFields = requestedTeamMembers !== undefined || validated.projectManager !== undefined
+      || validated.salesEngineers !== undefined || validated.technicalTeam !== undefined || validated.replaceTeamMembers !== undefined;
+    // Fail closed (auth re-read A): team fields with no resolved caller are never applied.
+    let teamWriteAllowed = !hasTeamFields;
+    if (hasTeamFields && authUser) {
+      const teamPov = await prisma.pOV.findUnique({
+        where: { id: povId },
+        select: { id: true, ownerId: true, team: { select: { members: { select: { id: true, userId: true, role: true } } } } },
+      });
+      teamWriteAllowed = !!teamPov && canManageTeamMembers(
+        { userId: authUser.userId, role: authUser.role }, teamPov, { operation: 'bulkAdd' }).allowed;
+      if (!teamWriteAllowed) {
+        povLogger.info({ povId, userId: authUser.userId, errorCode: 'TEAM_FIELDS_IGNORED' },
+          'POV save: team fields ignored — the caller cannot manage team members; the rest of the save proceeds');
+      }
+    }
+    const teamMembers = teamWriteAllowed ? requestedTeamMembers : undefined;
 
     // Log counts only (no PII/data exposure)
     const taskCount = validated.tasks?.length || 0;
@@ -574,12 +599,21 @@ export async function updatePoVHandler(
 
         // Find tasks in the database for this POV that are not in the request
         // (status + type: read for the P1-C2 nested-write guards below)
+        // POV-EDITOR-SAVE-UNBOUND (2026-12-07): the rows this save may UPDATE are looked up by the request's ids INSIDE this PoV, so a
+        // foreign id is never found (and is refused below). The old `take: 500` over the whole PoV also silently dropped the guards for
+        // a large PoV's tasks (largest: 565). Bounded by the request's ids.
         const existingTasks = await tx.task.findMany({
-          where: { povId: povIdForPhaseSync },
+          where: { povId: povIdForPhaseSync, id: { in: requestTaskIds } },
           select: { id: true, title: true, status: true, type: true, metadata: true },
-          take: 500
+          take: Math.max(requestTaskIds.length, 1)
         });
         const existingTaskById = new Map(existingTasks.map(t => [t.id, t]));
+        // This PoV's tasks ABSENT from the request (delete-by-omission opt-in / the preserved-count log). Own-PoV ids only.
+        const omittedTasks = await tx.task.findMany({
+          where: { povId: povIdForPhaseSync, id: { notIn: requestTaskIds } },
+          select: { id: true },
+          take: 20000
+        });
 
         // F5 (2026-07-25): delete-by-omission is now OPT-IN. Previously ANY caller sending a
         // partial task array silently destroyed every task it omitted — no confirmation, no
@@ -588,11 +622,11 @@ export async function updatePoVHandler(
         // then drops them from local state; omission was never its deletion mechanism.
         const deleteMissing = validated.deleteMissing === true;
         const tasksToDelete = deleteMissing
-          ? existingTasks.filter(dbTask => !requestTaskIds.includes(dbTask.id))
+          ? omittedTasks
           : [];
 
         if (!deleteMissing) {
-          const wouldHaveDeleted = existingTasks.filter(dbTask => !requestTaskIds.includes(dbTask.id));
+          const wouldHaveDeleted = omittedTasks;
           if (wouldHaveDeleted.length > 0) {
             // A FACT, not a verdict (Protocol 10): we state what we did NOT do and why, so a
             // caller that genuinely wanted the old behaviour can find the flag. Logged rather
@@ -647,6 +681,11 @@ export async function updatePoVHandler(
             // - non-terminal status changes go through the state machine.
             stripAuditFacts(taskMetadata);
             const existingRow = existingTaskById.get(task.id);
+            // POV-EDITOR-SAVE-UNBOUND: a real task id that is not a task of THIS PoV is refused — every NESTED write rolls back (one tx;
+            // the PoV's own fields and metadata were written before it and stay), and the 404 never confirms another tenant's task. Before, it was updated by id, skipping the COMPLETED refusal and the metadata merge.
+            if (!existingRow) {
+              throw new ApiError(ErrorCode.NOT_FOUND, 'task not found in this PoV', { field: 'tasks[].id', code: 'TASK_NOT_IN_POV' });
+            }
             // WS2 Phase A (2026-08-17, D3.2 + F5 exception): platform stamp keys — an equal echo
             // (this surface round-trips whole task entities) is dropped silently; a DIFFERING
             // value is STRIPPED WITH WARN here rather than 400 (Steve-approved: bulk-save callers
@@ -771,6 +810,11 @@ export async function updatePoVHandler(
               throw new Error('PIPELINE tasks cannot be created already COMPLETED (anti-fabrication invariant).');
             }
 
+            // POV-EDITOR-SAVE-UNBOUND: a new task's phase / stage (and parent, dependencies) must be in THIS PoV (404 naming the field).
+            await assertTaskRefsInPov(tx, povIdForPhaseSync, {
+              phaseId: task.phaseId, stageId: task.stageId, parentTaskId: (task as { parentTaskId?: string | null }).parentTaskId,
+              dependencyIds: (task as { dependencyIds?: unknown }).dependencyIds,
+            });
             const newTask = await tx.task.create({
               data: {
                 title: task.title,
@@ -833,6 +877,11 @@ export async function updatePoVHandler(
               throw new Error('PIPELINE tasks cannot be created already COMPLETED (anti-fabrication invariant).');
             }
 
+            // POV-EDITOR-SAVE-UNBOUND: a new task's phase / stage (and parent, dependencies) must be in THIS PoV (404 naming the field).
+            await assertTaskRefsInPov(tx, povIdForPhaseSync, {
+              phaseId: task.phaseId, stageId: task.stageId, parentTaskId: (task as { parentTaskId?: string | null }).parentTaskId,
+              dependencyIds: (task as { dependencyIds?: unknown }).dependencyIds,
+            });
             const newTask = await tx.task.create({
               data: {
                 title: task.title,
@@ -937,10 +986,14 @@ export async function updatePoVHandler(
         for (const stage of validated.stages) {
           if (stage.id && !stage.id.startsWith('temp-')) {
             // Capture pre-update state for stage_activities forensic record.
-            const beforeStage = await tx.stage.findUnique({
-              where: { id: stage.id },
+            // POV-EDITOR-SAVE-UNBOUND: only a stage of THIS PoV may be updated (404, never confirming another tenant's stage).
+            const beforeStage = await tx.stage.findFirst({
+              where: { id: stage.id, phase: { povId: povIdForPhaseSync } },
               select: { name: true, description: true, status: true, order: true },
             });
+            if (!beforeStage) {
+              throw new ApiError(ErrorCode.NOT_FOUND, 'stage not found in this PoV', { field: 'stages[].id', code: 'STAGE_NOT_IN_POV' });
+            }
 
             // Update existing stage with real ID
             await tx.stage.update({
@@ -969,6 +1022,7 @@ export async function updatePoVHandler(
             }
           } else if (stage.id && stage.id.startsWith('temp-') && stage.phaseId) {
             // FIXED: Create new stage for temporary ID
+            await assertTaskRefsInPov(tx, povIdForPhaseSync, { phaseId: stage.phaseId }); // POV-EDITOR-SAVE-UNBOUND: phase of THIS PoV
             const newStage = await tx.stage.create({
               data: {
                 name: stage.name,
@@ -981,6 +1035,7 @@ export async function updatePoVHandler(
             povLogger.debug({ newStageId: newStage.id, tempId: stage.id, phaseId: stage.phaseId }, 'created stage from temp ID');
           } else if (!stage.id && stage.phaseId) {
             // New stage (no ID from client): Create it
+            await assertTaskRefsInPov(tx, povIdForPhaseSync, { phaseId: stage.phaseId }); // POV-EDITOR-SAVE-UNBOUND: phase of THIS PoV
             const newStage = await tx.stage.create({
               data: {
                 name: stage.name,
@@ -1099,6 +1154,8 @@ export async function updatePoVHandler(
       // (BC65 atomic upsert, replace-or-add semantics, on-demand team creation,
       // TECHNICAL→TECHNICAL_TEAM normalization). One source of truth for the
       // 3-12 sub-writes inside this $transaction.
+      // POV-SAVE-TEAM-ROLE-BYPASS: skipped entirely when the caller cannot manage the team (team unchanged).
+      if (teamWriteAllowed) {
       const teamResult = await applyTeamUpdate(
         povId,
         {
@@ -1113,6 +1170,7 @@ export async function updatePoVHandler(
       // Sync local POV state (helper may have created a new team).
       if (teamResult.teamId !== updatedPov.teamId) {
         updatedPov.teamId = teamResult.teamId;
+      }
       }
 
       return updatedPov;
@@ -1300,6 +1358,13 @@ export async function updatePoVHandler(
     // F4 (2026-07-25): the transition arm is now typed. The other two remain message-matched —
     // they are ad-hoc guards thrown inline by this handler, not shared typed errors; typing them
     // is a separate change.
+    // POV-EDITOR-SAVE-UNBOUND (2026-12-07): a nested id outside this PoV is a typed 404 (whole save aborted), never a 500.
+    if (error instanceof ApiError && error.statusCode < 500) {
+      return Response.json(
+        { error: 'POV save rejected', details: error.message, code: (error.details as { code?: string } | undefined)?.code ?? error.code },
+        { status: error.statusCode }
+      );
+    }
     if (error instanceof InvalidTransitionError || (error instanceof Error && (
       error.message.includes('cannot be completed via the POV save') ||
       error.message.includes('cannot be created already COMPLETED')

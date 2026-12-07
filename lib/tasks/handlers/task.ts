@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getAuthUser } from '@/lib/auth/get-auth-user';
 import { validatePOVAccess } from '@/lib/auth/validate-pov-access';
 import { getPOVForAccess } from '../helpers/pov-access';
+import { assertPhaseInPov } from '../helpers/phase-in-pov';
 import { TaskService } from '../services/task';
 import { taskListCache } from './get';
 import { TaskResponse, TaskPriority, TaskStatus, CreateTaskData } from '../types/index';
@@ -72,6 +73,10 @@ export async function createTaskHandler(
   } catch (error: any) {
     throw new Error(error.message || 'Permission denied - requires access to PoV');
   }
+
+  // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): the access check above is on the URL's POV; tie the URL's phase to it before any
+  // read or write keyed on the phase (404 on mismatch — never confirms another tenant's phase exists).
+  await assertPhaseInPov(prisma, povId, phaseId);
 
   // ✅ SECURITY: Validate text fields for XSS/injection and enum safety
   const validation = CreateTaskSchema.safeParse({ ...data, povId, phaseId });
@@ -162,6 +167,10 @@ export async function updateTaskHandler(
     throw new Error(error.message || 'Permission denied - requires access to PoV');
   }
 
+  // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): the access check above is on the URL's POV; tie the URL's phase to it before any
+  // read or write keyed on the phase (404 on mismatch — never confirms another tenant's phase exists).
+  await assertPhaseInPov(prisma, povId, phaseId);
+
   // ✅ SECURITY: Validate text fields for XSS/injection and enum safety
   const validation = UpdateTaskSchema.safeParse(data);
   if (!validation.success) {
@@ -231,6 +240,10 @@ export async function getTaskHandler(
     throw new Error(error.message || 'Permission denied - requires access to PoV');
   }
 
+  // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): the access check above is on the URL's POV; tie the URL's phase to it before any
+  // read or write keyed on the phase (404 on mismatch — never confirms another tenant's phase exists).
+  await assertPhaseInPov(prisma, povId, phaseId);
+
   const task = await TaskService.getTask(taskId);
   log.debug({ taskId, hasTask: !!task }, 'raw task from service');
   
@@ -280,6 +293,10 @@ export async function getPhaseTasksHandler(
   } catch (error: any) {
     throw new Error(error.message || 'Permission denied - requires access to PoV');
   }
+
+  // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07): the access check above is on the URL's POV; tie the URL's phase to it before any
+  // read or write keyed on the phase (404 on mismatch — never confirms another tenant's phase exists).
+  await assertPhaseInPov(prisma, povId, phaseId);
 
   const { searchParams } = new URL(req.url);
   const { limit, offset } = parsePaginationParams(searchParams);

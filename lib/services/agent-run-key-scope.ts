@@ -182,3 +182,57 @@ export async function refuseAgentLoopForeignComplete(
   refuse('task.complete', args.taskId, args.callingExecutionId, callingTaskId,
          { reason: callingTaskId ? 'not-own-task' : 'calling-execution-unknown', keys: [] }, log);
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ * AGENT-RELEASES-GATE-BY-EXECUTION (a) (2026-12-08, owner D1/D4; SYNTHESIS.md §3): the agent VERBS, agent runs only.
+ * agent.assign, agent.configure, agent.execute, and task.update carrying an agent template or `dependencyIds`, may target only the
+ * run's own task or a child in its own child stage — the same forward link as above (no fourth derivation). Measured: 0 of 2,292
+ * stored assign/execute calls and 0 of 3 dependencyIds calls are refused (judged at call time, REVIEW-pipeline-harness F5).
+ * This closes reaching ANOTHER task through the engine. It does NOT carry the approval gate: 659 of 665 gates sit in the program
+ * root's own child stage, which this rule allows — the type rule (approval-task-rule.ts) carries the gate.
+ * Fails open on the Tier-2 fallback (no marker): TIER2-AGENT-FAIL-CLOSED.
+ * ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+export const AGENT_RUN_TARGET_RULE =
+  'From inside an agent run you may assign, configure or execute an agent, or rewrite dependencies, only on your own task ' +
+  'or a child task your own run created';
+
+/** Pure decision: own task, or a target in the calling task's child stage. */
+export function agentRunTargetAllowed(f: { callingTaskId: string | null; targetTaskId: string;
+  callingOwnedStageId: string | null; targetStageId: string | null }): boolean {
+  if (!f.callingTaskId) return false;
+  if (f.targetTaskId === f.callingTaskId) return true;
+  return !!f.callingOwnedStageId && f.targetStageId === f.callingOwnedStageId;
+}
+
+/** Refuses an agent verb from inside an agent run on a task that is not the run's own task or own child. No-op for humans. */
+export async function refuseAgentLoopForeignTarget(
+  db: RunKeyScopeDb,
+  args: { action: string; taskId: string; callingExecutionId: string | undefined },
+  log: Log,
+): Promise<void> {
+  if (!args.callingExecutionId) return;
+  let callingTaskId: string | null = null; let ownedStageId: string | null = null; let targetStageId: string | null = null;
+  let reason = 'not-own-task-or-child';
+  try {
+    const row = await db.callingTask(args.callingExecutionId);
+    callingTaskId = row?.taskId ?? null;
+    const stage = row?.type === 'PIPELINE' ? (row.metadata as Record<string, unknown> | null)?.pipelineStageId : null;
+    ownedStageId = typeof stage === 'string' && stage ? stage : null;
+    if (callingTaskId && callingTaskId !== args.taskId && ownedStageId) targetStageId = await db.taskStageId(args.taskId);
+    if (agentRunTargetAllowed({ callingTaskId, targetTaskId: args.taskId, callingOwnedStageId: ownedStageId, targetStageId })) return;
+    if (!callingTaskId) reason = 'calling-execution-unknown';
+  } catch { reason = 'could-not-check'; }
+  const securityEvent = reason !== 'could-not-check';
+  log.warn({ ...(securityEvent ? { securityEvent: true } : {}), errorCode: 'AGENT_RUN_TARGET_NOT_OWN_TASK', action: args.action,
+    taskId: args.taskId, callingExecutionId: args.callingExecutionId, callingTaskId, reason },
+    securityEvent ? 'Agent-run verb outside its own task refused' : 'Agent-run verb refused: its scope could not be checked');
+  const why = reason === 'could-not-check'
+    ? REASON_TEXT['could-not-check']
+    : reason === 'calling-execution-unknown' ? REASON_TEXT['calling-execution-unknown']
+    : 'the target is not your own task or a child task your run created';
+  throw new ApiError(ErrorCode.AGENT_RUN_TARGET_NOT_OWN_TASK,
+    `AGENT_RUN_TARGET_NOT_OWN_TASK: refused to ${args.action} on task ${args.taskId}: ${why}. ${AGENT_RUN_TARGET_RULE}. ` +
+    `Your own task is ${callingTaskId ?? '(unknown)'}. Nothing was written.`,
+    { action: args.action, taskId: args.taskId, callingTaskId, reason, code: 'AGENT_RUN_TARGET_NOT_OWN_TASK' });
+}

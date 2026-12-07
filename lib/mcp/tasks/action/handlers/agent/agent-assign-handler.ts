@@ -77,9 +77,13 @@ import type { ActivityMetadata } from '@/lib/types/activity';
 import { mcpLogger } from '@/lib/logger';
 const { findBestMatch, getScoredSuggestions } = require('@/lib/mcp/server/utils/fuzzy-search-helper');
 
+import { refuseIfApproval } from '@/lib/services/approval-task-rule';
+import { refuseAgentLoopForeignTarget, runKeyScopeDb } from '@/lib/services/agent-run-key-scope';
+
 const log = mcpLogger.child({ module: 'AgentAssignHandler' });
 
-export async function handleAgentAssign(parameters: any, user: TokenPayload, actionId: string) {
+export async function handleAgentAssign(parameters: any, user: TokenPayload, actionId: string,
+  routeOpts?: { callingExecutionId?: string }) {
   const { taskId, agentTemplateId, agentTemplateName, agent_template_name } = parameters;
 
   if (!taskId) {
@@ -128,6 +132,14 @@ export async function handleAgentAssign(parameters: any, user: TokenPayload, act
     requireWrite: true,  // 2026-05-26: isDemo read-only (demo-write fix)
     logContext: 'Agent Assign'
   });
+
+  // AGENT-RELEASES-GATE-BY-EXECUTION (2026-12-08), after the access check and before any lookup or write.
+  // b6: an APPROVAL task is never given an agent (every caller). (a): from inside an agent run, own task or own child only.
+  refuseIfApproval(taskForAuth.type, taskId, { action: 'assign an agent template to', agentRun: !!routeOpts?.callingExecutionId,
+    source: 'mcp-direct' }, log);
+  await refuseAgentLoopForeignTarget(runKeyScopeDb(prisma), {
+    action: 'agent.assign', taskId, callingExecutionId: routeOpts?.callingExecutionId,
+  }, log);
 
   // Handle agent template lookup (same logic as in handleAgentConfigure)
   let finalAgentTemplateId = agentTemplateId;

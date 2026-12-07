@@ -297,3 +297,7 @@ The release is still your decision. A run can show every leg approved and the fi
   source) or in any public repository (read through the browser service). If a leg reads configuration files from Git, those
   files must be in the repository `GIT_FILE_SOURCE_PIN` names.
 - [Other use cases](https://github.com/paichart/paichart-configs/tree/main/usecases) in the configs repository.
+- See what a full cloud security program could look like: say *"/prompt cloud_security_posture_plan"* (or pick it from the
+  prompt list). It builds a plan project, one phase per cloud (AWS, Azure, Google Cloud), each against its own framework, with every
+  task naming the MCP server that would answer it. It creates records only: nothing is installed or run, and the servers it names
+  are recommendations to check before you install them.

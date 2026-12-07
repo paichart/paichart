@@ -354,9 +354,17 @@ const unpinnedCall = (p: unknown, ctx: unknown) => policy.validateServiceCall('a
     // Two files match the shape `callingExecutionId: <options|args|…>.…`: mcpService (THE writer, from options.sessionId) and
     // leg-child-override.ts, whose match is a LOG field echoing its own function argument (already the server-set id, handed down by
     // the action router) — not a context writer. A third file here is a new writer to read by hand.
+    // 2026-12-08 (AGENT-RELEASES-GATE-BY-EXECUTION): agent-run-key-scope.ts and approval-task-rule.ts each add the same harmless
+    // shape — a LOG field echoing the function's own argument (the server-set id handed down by the router), each pinned below.
     check('KN7 no OTHER file builds callingExecutionId from arguments, a request body or parameters',
-      JSON.stringify(writers) === JSON.stringify(['lib/services/leg-child-override.ts', 'lib/services/mcp/mcpService.ts'])
-      && /log\.warn\(\{ taskId: args\.taskId[\s\S]{0,160}callingExecutionId: args\.callingExecutionId \?\? null, errorCode: 'LEG_CHILD_OVERRIDE_REFUSED' \}/.test(rd('lib/services/leg-child-override.ts')), writers.join(', '));
+      JSON.stringify(writers) === JSON.stringify(['lib/services/agent-run-key-scope.ts', 'lib/services/approval-task-rule.ts',
+        'lib/services/leg-child-override.ts', 'lib/services/mcp/mcpService.ts'])
+      && /log\.warn\(\{ taskId: args\.taskId[\s\S]{0,160}callingExecutionId: args\.callingExecutionId \?\? null, errorCode: 'LEG_CHILD_OVERRIDE_REFUSED' \}/.test(rd('lib/services/leg-child-override.ts'))
+      && (rd('lib/services/agent-run-key-scope.ts').match(/callingExecutionId\s*:\s*args\./g) ?? []).length === 1
+      && /log\.warn\(\{[\s\S]{0,200}errorCode: 'AGENT_RUN_TARGET_NOT_OWN_TASK'[\s\S]{0,160}callingExecutionId: args\.callingExecutionId, callingTaskId, reason \}/.test(rd('lib/services/agent-run-key-scope.ts'))
+      && (rd('lib/services/approval-task-rule.ts').match(/callingExecutionId\s*:\s*args\./g) ?? []).length === 1
+      && /log\.warn\(\{ errorCode: 'AGENT_RUN_APPROVAL_GATE_REFUSED'[\s\S]{0,160}callingExecutionId: args\.callingExecutionId, reason: 'could-not-check' \}/.test(rd('lib/services/approval-task-rule.ts')),
+      writers.join(', '));
     let threw = ''; let provider = 0;
     try {
       await runAgenticToolLoop({ prompt: 'x', cfg: { model: 'm', maxTokens: 10 } as never, maxToolTurns: 1, deadlineAt: null, agentRole: null, executionId: '', taskId: 't' } as never,

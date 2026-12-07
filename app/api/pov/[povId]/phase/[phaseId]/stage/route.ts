@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { withSerializationRetry } from '@/lib/database/serialization-retry';
 import { ApiError } from '@/lib/errors';
 import { validatePOVAccess } from '@/lib/auth/validate-pov-access';
+import { PHASE_NOT_IN_POV_MESSAGE } from '@/lib/tasks/helpers/phase-in-pov';
 import { phaseStageMutationLimiter } from '@/lib/middleware/rate-limit';
 import { getPhaseStageEventEmitter } from '@/lib/events/phase-stage-events';
 import { logPhaseStageOperation, calculateDeleteSeverity } from '@/lib/auth/audit';
@@ -353,6 +354,12 @@ export async function PUT(
       );
     }
 
+    // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07, review C-1): tie the URL's phase to the URL's PoV before touching its stage.
+    const phaseInPov = await prisma.phase.findFirst({ where: { id: phaseId, povId }, select: { id: true } });
+    if (!phaseInPov) {
+      return NextResponse.json({ error: PHASE_NOT_IN_POV_MESSAGE, code: 'PHASE_NOT_IN_POV' }, { status: 404 });
+    }
+
     // Verify the stage exists and belongs to the correct phase
     const existingStage = await prisma.stage.findUnique({
       where: {
@@ -550,6 +557,12 @@ export async function DELETE(
     }
 
     // Verify the stage exists and belongs to the correct phase
+    // PHASE-TASK-ROUTE-POV-UNBOUND (2026-12-07, review C-1): tie the URL's phase to the URL's PoV before touching its stage.
+    const phaseInPov = await prisma.phase.findFirst({ where: { id: phaseId, povId }, select: { id: true } });
+    if (!phaseInPov) {
+      return NextResponse.json({ error: PHASE_NOT_IN_POV_MESSAGE, code: 'PHASE_NOT_IN_POV' }, { status: 404 });
+    }
+
     const stage = await prisma.stage.findUnique({
       where: {
         id: stageId,

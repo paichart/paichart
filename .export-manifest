@@ -206,7 +206,6 @@ app/api/admin/users/route.ts
 app/api/agent-executions/[executionId]/logs/route.ts
 app/api/agent-executions/route.ts
 app/api/agent-executions/summary/route.ts
-app/api/agent-templates/[templateId]/apply/route.ts
 app/api/agent-templates/[templateId]/route.ts
 app/api/agent-templates/builder/route.ts
 app/api/agent-templates/prompt-library/[promptId]/route.ts
@@ -1308,6 +1307,7 @@ lib/services/agentTemplateBuilder/templateValidationService.ts
 lib/services/agentTemplateBuilder/types.ts
 lib/services/agentTemplateService.ts
 lib/services/apiKeyService.ts
+lib/services/approval-task-rule.ts
 lib/services/child-stage-settled.ts
 lib/services/execution-artifacts.ts
 lib/services/execution-completion-anchored.ts
@@ -1396,7 +1396,9 @@ lib/tasks/handlers/assignee.ts
 lib/tasks/handlers/get.ts
 lib/tasks/handlers/post.ts
 lib/tasks/handlers/task.ts
+lib/tasks/helpers/phase-in-pov.ts
 lib/tasks/helpers/pov-access.ts
+lib/tasks/helpers/task-refs-in-pov.ts
 lib/tasks/prisma/mappers.ts
 lib/tasks/prisma/select.ts
 lib/tasks/run-disposition.ts
@@ -1866,6 +1868,8 @@ scripts/test-analytics-compute-parity.ts
 scripts/test-analytics-schema-parity.ts
 scripts/test-anthropic-request-builder.ts
 scripts/test-apply-block-placeholder.ts
+scripts/test-approval-gate-behavioral.ts
+scripts/test-approval-gate-rule.ts
 scripts/test-artifact-viewer-multi-exec.ts
 scripts/test-assignee-resolver.ts
 scripts/test-auth-audit-coverage.ts
@@ -2030,6 +2034,7 @@ scripts/test-parse-verdict.ts
 scripts/test-perform-template-surface.ts
 scripts/test-permission-cache-role-key.ts
 scripts/test-phase-3a-credential-protection.ts
+scripts/test-phase-in-pov.ts
 scripts/test-phase-template-routes-role-behavioral.ts
 scripts/test-phase-template-seed-idempotent.ts
 scripts/test-pipeline-context-render.ts
@@ -2048,6 +2053,7 @@ scripts/test-pov-cross-tenant-p1.ts
 scripts/test-pov-field-filtering.ts
 scripts/test-pov-metadata-merge-behavioral.ts
 scripts/test-pov-metadata-merge.ts
+scripts/test-pov-save-team-gate-behavioral.ts
 scripts/test-pov-security.ts
 scripts/test-pov-stage-routes.ts
 scripts/test-pov-status-filter.ts
@@ -2128,8 +2134,10 @@ scripts/test-task-create-boundary-behavioral.ts
 scripts/test-task-dependencies.ts
 scripts/test-task-handler-bc76.ts
 scripts/test-task-input-context-merge.ts
+scripts/test-task-refs-in-pov.ts
 scripts/test-task-security.ts
 scripts/test-task-title-lookup-scope.ts
+scripts/test-task-write-sites.ts
 scripts/test-team-member-trust-security.ts
 scripts/test-teardown-both-branches.ts
 scripts/test-terminal-persist-point-of-no-return.ts

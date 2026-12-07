@@ -44,6 +44,7 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 import { validateTaskStatusTransition } from './status-transitions';
 import { hasUnsatisfiedDeps, listUnsatisfiedDeps } from '@/lib/services/taskReadyReactorService';
+import { refuseIfApproval } from '@/lib/services/approval-task-rule';
 import {
   DependencyNotSatisfiedError,
   PipelineInvariantError,
@@ -360,6 +361,14 @@ export async function runTaskCompletionTx(
   if (existing.status === 'COMPLETED') {
     log.info({ taskId, source: actor.source }, 'completion no-op: task already COMPLETED at read');
     return { transitioned: false, taskType: existing.type, task: null, overrideFact: null };
+  }
+
+  // AGENT-RELEASES-GATE-BY-EXECUTION b4, belt B (2026-12-08, owner D3): an agent run never completes an APPROVAL task — a person does.
+  // `actor.executionId` is set only from the server-set callingExecutionId. Under b1 no run has an APPROVAL task as its own (so the
+  // own-task allowance of RUN-KEYS-OWN-TASK never reaches one); this guards executions created before b1 and any future path.
+  // Fresh in-tx type. Fails open on the Tier-2 fallback (no marker).
+  if (actor.executionId) {
+    refuseIfApproval(existing.type, taskId, { action: 'complete, from inside an agent run,', agentRun: true, source: actor.source }, log);
   }
 
   validateTaskStatusTransition(existing.status, 'COMPLETED');

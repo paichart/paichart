@@ -104,11 +104,13 @@ test('persist-core: omits status:COMPLETED for PIPELINE on success path', () => 
   // NOT a PIPELINE task. Pattern: `...(isPipelineTask ? {} : { status: 'COMPLETED' })`.
   // If anyone "simplifies" this back to a flat `status: 'COMPLETED'`, the
   // handler 4-point invariant becomes unreachable for every caller of the core.
+  // 2026-12-08 (AGENT-RELEASES-GATE-BY-EXECUTION belt A, deliberate pin update): APPROVAL is skipped too — both arms pinned.
   expect(persistCoreSource).toMatch(
-    /isPipelineTask\s*\?\s*\{\s*\}\s*:\s*\{\s*status:\s*['"]COMPLETED['"]/
+    /isPipelineTask\s*\|\|\s*isApprovalTask\s*\?\s*\{\s*\}\s*:\s*\{\s*status:\s*['"]COMPLETED['"]/
   );
+  expect(persistCoreSource).toMatch(/const isApprovalTask = currentTaskType\?\.type === 'APPROVAL';/);
   // No inline auto-complete may survive in the engine outside the core:
-  if (/isPipelineTask\s*\?\s*\{\s*\}\s*:\s*\{\s*status:\s*['"]COMPLETED['"]/.test(engineSource)) {
+  if (/isPipelineTask(\s*\|\|\s*isApprovalTask)?\s*\?\s*\{\s*\}\s*:\s*\{\s*status:\s*['"]COMPLETED['"]/.test(engineSource)) {
     throw new Error('engine still carries an inline PIPELINE-skip task update — dual-site drift returns');
   }
 });
@@ -140,8 +142,9 @@ test('stream-route: no inline PIPELINE-skip task update survives (dual-site drif
 test('single-site: the canonical skip shape exists EXACTLY ONCE, in the persist core', () => {
   // Phase 4b end-state: both paths persist through the core, so the skip has one
   // implementation. A second match anywhere in the trio is the drift returning.
+  // 2026-12-08: the shape now also skips APPROVAL (belt A) — `isPipelineTask || isApprovalTask ? {} : …`.
   const coreMatches = persistCoreSource.match(
-    /isPipelineTask\s*\?\s*\{\s*\}\s*:\s*\{\s*status:\s*['"]COMPLETED['"]/g
+    /isPipelineTask(\s*\|\|\s*isApprovalTask)?\s*\?\s*\{\s*\}\s*:\s*\{\s*status:\s*['"]COMPLETED['"]/g
   );
   if (!coreMatches || coreMatches.length !== 1) {
     throw new Error('persist-core: expected exactly 1 canonical skip pattern');
