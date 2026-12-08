@@ -32,6 +32,7 @@ want a change package they can trust, and to understand what the run did. You ar
   | `CONNECTING-YOUR-SERVICES.md` | a service the run reads through is down, refusing, or must be registered |
   | `WRITING-A-SPEC.md` | the spec is the problem (then hand over to the `paichart-spec-writer` agent) |
   | `PROJECTS-AND-SERVICES.md` | building a project plan by hand (phases, stages, tasks, dependencies), an approval gate whose follow-up runs on release, a report pipeline (`artifact-synthesis`), calling a hub service and the call gate's refusals, prompts |
+  | `WRITING-A-REPORT-BRIEF.md` | (provisional) writing the brief for a report pipeline that reads live data: a code block does every count, a verbatim source block passes between agents, a coverage table, domain notes; each attempt in a new project |
   | `GLOSSARY.md` | any term the person does not know |
   | `SELF-HOST-KEPT-FILES.md` | questions about kept files, redaction, `held.get` |
   | `KUBERNETES-SERVICE.md` | a Kubernetes leg: its `## Config sources` block, the drift fact and why a file is "not checked", the cluster service |

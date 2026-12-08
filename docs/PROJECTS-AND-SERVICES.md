@@ -114,15 +114,17 @@ perform(action: "agent.execute", taskId: "<task id>", waitForCompletion: false) 
 
 - **The pipeline runs four roles in turn:** one gathers events from the services named in the brief, one extracts the facts,
   one writes the report, and one reviews the report against the facts.
-- **The brief is the task description.** Name each source as `service + tool + exact arguments`, and the period to cover.
+- **The brief is the task description.** For a report that reads live data, write it with
+  [WRITING-A-REPORT-BRIEF.md](WRITING-A-REPORT-BRIEF.md): code does every count, every role passes the source data on verbatim,
+  and the reviewer checks the report against it. Name each source as `service + tool + exact arguments`, and the period to cover.
   Give the budget rules (see section 5) and the shape of the report: headline numbers, one finding per item, suggested
   dispositions labelled as suggestions, and a short summary ready for email.
 - **The reviewer can refuse the report.** A `NEEDS-REVISION` verdict means the report is **not released**. Read the reviewer's
   reasons with `agent.results`. They are usually specific (a miscounted cluster, a claim with no source).
   - A person can correct the report against the raw service results and post the corrected version as comments on a review
     task (section 3). Say in the first comment that it was edited after review, and why.
-  - Or re-run: a completed pipeline is not re-run in place, so create a fresh task with a run number in the title
-    ([PIPELINES.md](PIPELINES.md)).
+  - Or re-run in a **new project**: a completed pipeline is not re-run in place, and a second run of the same objective in the
+    same project is stopped by the duplicate guard ([PIPELINES.md](PIPELINES.md)). Keep the earlier attempt as a record.
 - **For a weekly or recurring report,** state the period as "since <timestamp of the last approved report>" rather than "the
   last 7 days", so weeks do not overlap. Name the previous report's task so the run can compare against it.
 
