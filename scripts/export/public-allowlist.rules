@@ -215,6 +215,7 @@
 + docs/SELF-HOST-RUN-SHEET.md
 # 2026-12-02 (owner): hand-built projects, approval gates with a step on release, report pipelines, hub service calls, prompts.
 + docs/PROJECTS-AND-SERVICES.md
++ docs/WRITING-A-REPORT-BRIEF.md
 + data/geographical-default.json
 + docs/OAUTH-SETUP.md
 + docs/VERIFYING-SELF-HOST.md
