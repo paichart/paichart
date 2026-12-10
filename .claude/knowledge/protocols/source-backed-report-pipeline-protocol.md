@@ -67,8 +67,11 @@ computed by code the source runs (today: `cloudflare-service` `execute`), and re
   2026-12-10, `cline_docs/reviews/hub-compute-service-2026-12-08/`). Only services whose registry row carries
   `configuration.aggregate: true` may use it — set by an admin or the platform seed only, platform-owned rows only (owner Q-4);
   first opted in: GreyNoise, InternetDB, AbuseIPDB. Refused always: internal, Git/held-file, declared device/config sources and
-  any call from a change leg. Until the hub switch is on, every `aggregate` is refused `AGGREGATE_DISABLED`, and the brief must
-  ban counts, shares and rankings over such a source (triage brief v3.2 shows the wording).
+  any call from a change leg. The hub switch is ON since 2026-12-10T08:20:43Z (`HUB_AGGREGATE_ENABLED`, kill switch: set it
+  false and restart); with it off every `aggregate` is refused `AGGREGATE_DISABLED`, and the brief must then ban counts, shares
+  and rankings over such a source (triage brief v3.2 shows that wording). Triage brief v4.2 and `threat_intel_edge_triage`
+  v1.3.0 show tested aggregate specs and the reading rules. The method as a reusable rule:
+  `.claude/knowledge/patterns/source-computed-derived-claims-pattern.md`.
 - **Run it live through the hub before writing the brief** (read-only, $0); test new logic against mock data; syntax-check.
 - If no source offers code execution, the counts cannot be removed from the agents yet — see register
   `HUB-COMPUTE-SERVICE`; until it exists, use L2/L3 from the source-fidelity plan and expect refusals.

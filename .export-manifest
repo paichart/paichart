@@ -69,6 +69,7 @@
 .claude/knowledge/patterns/seed-time-artifact-carrier-pattern.md
 .claude/knowledge/patterns/shadow-validation-observation-window.md
 .claude/knowledge/patterns/shared-list-page-primitives-pattern.md
+.claude/knowledge/patterns/source-computed-derived-claims-pattern.md
 .claude/knowledge/patterns/specialist-knowledge-propagation-pattern.md
 .claude/knowledge/patterns/staged-lab-registration-pattern.md
 .claude/knowledge/patterns/time-bomb-detection-pattern.md

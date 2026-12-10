@@ -183,8 +183,10 @@ services(action: 'call', targetService: 'internetdb-service', tool: 'lookup_ips'
 - **Every refusal is named** (`AGGREGATE_NOT_SUPPORTED` with a reason such as `not-opted-in`, `declared-source`, `change-leg`;
   `AGGREGATE_DISABLED` while the hub's switch is off). The hub never quietly returns raw data instead. An error after the call ran
   says `callCompleted: true`, so do not retry a tool that writes.
-- **Status:** built and deployed with the hub switch (`HUB_AGGREGATE_ENABLED`) **off**; until it is switched on every `aggregate`
-  is refused with `AGGREGATE_DISABLED`. Limits: 1 MB / 20,000 items in, 30 aggregated calls per user per minute.
+- **Status:** on at paichart.app since 2026-12-10. On your own install the hub switch (`HUB_AGGREGATE_ENABLED`) is **off**
+  unless you set it to `true` in the hub's environment and restart; while it is off every `aggregate` is refused with
+  `AGGREGATE_DISABLED`. Switching it on also adds the `aggregate` parameter to the `services` tool text every agent reads.
+  Limits: 1 MB / 20,000 items in, 30 aggregated calls per user per minute.
 
 ## 6. Prompts
 

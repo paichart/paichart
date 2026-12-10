@@ -2232,7 +2232,7 @@ What you just ran are **prompts** — guided, ready-made templates you invoke wi
     status: AgentTemplateStatus.ACTIVE,
     isPublic: true,
     tags: ['mcp', 'interactive', 'domain:general'],
-    version: "1.1.0", // 2026-10-26 (held-network step 3 push 3, mcp-hub SF-2 / J2-TEXT-DRAFT N7): one line — a device service's held file is `device:<device>` at `/running-config`.
+    version: "1.2.0", // 2026-12-10 (hub compute S6, owner: document the aggregate opt-in — only an admin or the seed sets configuration.aggregate). 1.1.0: 2026-10-26 (held-network step 3 push 3, mcp-hub SF-2 / J2-TEXT-DRAFT N7): one line — a device service's held file is `device:<device>` at `/running-config`.
     variables: {} as any,
     examples: {} as any,
     promptText: `# MCP Hub Service Registration Guide
@@ -2378,6 +2378,13 @@ You only supply \`name\`, \`endpoint\`, \`category\`, \`description\`, \`capabil
 When you read your service back via \`registry(action: 'list')\` or \`services(action: 'discover')\`, expect to see these fields alongside whatever you provided in \`updates.capabilities\` etc.
 
 ---
+
+### Counting in the hub (\`aggregate\`) — an admin opt-in
+
+The hub can count over a service's answer for a caller (\`aggregate\` on \`services(action: 'call')\`). It works only for a service whose
+registry row carries \`configuration.aggregate: true\`. **Only an admin or the platform seed can set it, and only on platform-owned
+services.** Registering a service never sets it, and no hub tool can. A call with \`aggregate\` on any other service is refused
+\`AGGREGATE_NOT_SUPPORTED\` (\`not-opted-in\`); nothing is sent to the service.
 
 ## Step 2: Add Tool Capabilities (5 min) - Grade C → A
 
@@ -3327,7 +3334,7 @@ services(action: "workflow.execute", {
     status: AgentTemplateStatus.ACTIVE,
     isPublic: true,
     tags: ['mcp', 'interactive', 'domain:general'],
-    version: "2.1.0", // 2026-11-14 (owner; self-host workflow set): the pre-built table lists the three that run on any install and, separately, those that need a registered service. 2026-07-09: v2 rewrite (Claude Desktop collab) — Quick Start (single call before first workflow), Retry & Resilience, 4-step consumer path, timeout-ambiguity flagged, bug fixes (totalCount->total, completionNotes->completionNote). Schema claims verified live. Removed broken interactive-builder prompt ref (x3). // 2026-07-08: Section 0.
+    version: "2.2.0", // 2026-12-10 (hub compute S6: Section C2, aggregate on workflow steps; admin opt-in). 2.1.0: 2026-11-14 (owner; self-host workflow set): the pre-built table lists the three that run on any install and, separately, those that need a registered service. 2026-07-09: v2 rewrite (Claude Desktop collab) — Quick Start (single call before first workflow), Retry & Resilience, 4-step consumer path, timeout-ambiguity flagged, bug fixes (totalCount->total, completionNotes->completionNote). Schema claims verified live. Removed broken interactive-builder prompt ref (x3). // 2026-07-08: Section 0.
     variables: {} as any,
     examples: {} as any,
     promptText: `# MCP Hub Workflow Orchestration Guide
@@ -3516,6 +3523,18 @@ All pAIchart list operations return a consistent wrapper:
 **Debug tip**: run step 0 alone (via \`services(call)\`) and inspect the real response shape before writing chain expressions. Chained references only see *structured* outputs — chain from \`project(action: "task.list")\` (structured), not \`project(action: "task.context")\` (formatted text).
 
 ---
+
+## Section C2: Counting in the hub (\`aggregate\`)
+
+A step, like a direct call, may carry \`aggregate\`: the hub counts over the service's complete answer and returns only the counts
+(\`totals\`, grouped \`rows\`, a \`rest\` row, a source's own \`siblings\` such as \`total\` / \`hasMore\`) — never the raw records alongside.
+
+- Only services an admin has opted in (\`configuration.aggregate: true\`) accept it; any other is refused \`AGGREGATE_NOT_SUPPORTED\`.
+- The step's output is the aggregate body, so a later step can read \`{{step.0.output.aggregate.totals.matchedItems}}\`. The spec
+  itself is never variable-resolved.
+- A conditional step on an aggregated step always passes, even with 0 rows — test a count in the next step instead.
+- An aggregate failure is not retried, and its error says whether the service call completed (\`callCompleted\`).
+- The admin REST workflow route refuses \`aggregate\` (\`route-not-built\`).
 
 ## Section R: Retry & Resilience (schema-verified)
 
