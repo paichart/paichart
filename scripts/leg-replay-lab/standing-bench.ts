@@ -80,6 +80,8 @@ export function armReaches(v: Variant, c: StandingCase, dir: string): string | n
   // B12 (2026-11-07): a Reviewer model/effort EQUAL to production (the infra tier, effort high — what golden-build stamps on every companion
   // cell) is not a lever on a standing case: the case's frozen record already ran on it. A different model or effort reaches every
   // `*_reviewer` reader (change_reviewer and derivation_reviewer share the infra tier).
+  // golden v16 (HUB-COMPUTE Q-7): the `services` tool definition reaches every reader that holds `services` (every stored reader does).
+  if ((v as any).servicesToolDefs) return `services toolDefs ${(v as any).servicesToolDefs}`;
   const prodModel = (require('../../lib/agents/model-tiers') as { AGENT_MODELS: Record<string, string> }).AGENT_MODELS.infra;
   if (/_reviewer$/.test(c.reader) && ((v.reviewerModel && v.reviewerModel !== prodModel) || (v.reviewerEffort && v.reviewerEffort !== 'high'))) return 'reviewer model/effort';
   return null;
@@ -112,7 +114,9 @@ export function reachingArmsWhy(exp: StandingExperiment, dir: string, c: Standin
     const on = exp.nodes.filter((n) => n.variants.includes(arm));
     // VALUE-LEG-GIT ADDENDUM (c), 2026-11-06: a Reviewer node runs the case's reader only if its Reviewer IS that role (read from the CACHED
     // snapshot only, never fetched; unreadable ⇒ counts as running it — fail closed).
-    return !on.length || on.some((n) => !(n as any).harvesterOnly && !(n as any).architectOnly && ['unknown', c.reader].includes(reviewerRoleOf(n)));
+    // golden v16: a synthesis leaf node runs only its own role (a reviewer leaf = publication_reviewer), never a change or derivation Reviewer.
+    return !on.length || on.some((n) => !(n as any).harvesterOnly && !(n as any).architectOnly
+      && ((n as any).synthesisLeaf ? ((n as any).synthesisLeaf === 'reviewer' && c.reader === 'publication_reviewer') : ['unknown', c.reader].includes(reviewerRoleOf(n))));
   };
   return Object.entries(exp.variants).filter(([arm]) => runsReader(arm)).map(([arm, v]) => ({ arm, why: armReaches(v, c, dir) })).filter((x) => x.why) as Array<{ arm: string; why: string }>;
 }
@@ -122,7 +126,7 @@ export function reachingArmsWhy(exp: StandingExperiment, dir: string, c: Standin
 export function reviewerLeverKey(exp: StandingExperiment, dir: string, arm: string): string {
   const v = exp.variants[arm];
   const read = (f: string) => { const p = path.join(dir, f); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : `?${f}`; };
-  return JSON.stringify({ e: (v.edits ?? []).map(read), t: (v.templateEdits ?? []).map(read), rm: v.reviewerModel ?? null, re: v.reviewerEffort ?? null });
+  return JSON.stringify({ e: (v.edits ?? []).map(read), t: (v.templateEdits ?? []).map(read), rm: v.reviewerModel ?? null, re: v.reviewerEffort ?? null, ...((v as any).servicesToolDefs ? { st: (v as any).servicesToolDefs } : {}) });
 }
 export const reachingArms = (exp: StandingExperiment, dir: string, c: StandingCase): string[] => reachingArmsWhy(exp, dir, c).map((x) => x.arm);
 
@@ -151,7 +155,8 @@ export function standingBenchProblems(exp: StandingExperiment, dir: string, benc
     // sibling companion it names carries the case on an arm with byte-identical Reviewer-side levers for EVERY reaching arm — the same
     // B12 rule, read across the two companions of one lab. Anything less is the usual problem.
     if (!d) {
-      const cover = ((exp as any).goldenCompanion?.standingCoveredBy as Array<{ case: string; companion: string }> | undefined)?.find((x) => x.case === c.id);
+      // Q-7 ADDENDUM 1 (2026-12-10): a non-companion lab split across two Git pins names its sibling the same way, at the top level.
+      const cover = (((exp as any).goldenCompanion?.standingCoveredBy ?? (exp as any).standingCoveredBy) as Array<{ case: string; companion: string }> | undefined)?.find((x) => x.case === c.id);
       const why = cover ? siblingCoverProblem(exp, dir, c, cover.companion, reaching.map((x) => x.arm)) : 'not declared in "standingBench"';
       if (why) out.push(`standing case ${c.id} is reached (${reaching.map((x) => `${x.arm}: ${x.why}`).join('; ')}) but ${why}`);
       continue;

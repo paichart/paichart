@@ -10,6 +10,7 @@ import { UserRole } from '@/lib/types/auth';
 import { authLogger } from '@/lib/logger';
 import { mintMcpToken } from '@/lib/auth/token-manager';
 import { MCP_FRONTDOOR_AUDIENCE } from '@/lib/auth/public-base-url';
+import { withSerializationRetry } from '@/lib/database/serialization-retry';
 
 const log = authLogger.child({ module: 'ApiKeyService' });
 
@@ -100,7 +101,7 @@ export class ApiKeyService {
    */
   private static async storeApiKey(userId: string, apiKeyData: ApiKeyData): Promise<void> {
     // Atomic read-modify-write to prevent lost key history under concurrent key generation
-    await prisma.$transaction(async (tx) => {
+    await withSerializationRetry(() => prisma.$transaction(async (tx) => {
       const userSettings = await tx.userSettings.findUnique({
         where: { userId }
       });
@@ -134,7 +135,7 @@ export class ApiKeyService {
           settings: newSettings
         }
       });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }), 'apiKeyService.ts:storeApiKey');
   }
 
   /**
@@ -178,7 +179,7 @@ export class ApiKeyService {
    */
   static async revokeApiKey(userId: string): Promise<void> {
     // Atomic read-modify-write to prevent lost key history under concurrent revocation
-    await prisma.$transaction(async (tx) => {
+    await withSerializationRetry(() => prisma.$transaction(async (tx) => {
       const userSettings = await tx.userSettings.findUnique({
         where: { userId }
       });
@@ -215,7 +216,7 @@ export class ApiKeyService {
         where: { userId },
         data: { settings: newSettings }
       });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }), 'apiKeyService.ts:revokeApiKey');
   }
 
   /**

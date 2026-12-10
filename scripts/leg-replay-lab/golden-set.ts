@@ -45,6 +45,16 @@
  * not (a requirements case is persisted-only; its `requirementsAuthor` tier was removed 2026-11-28). `ownerRowItemMap` named the run's
  * stored owner map for the lab's in-run form-check control, which was removed 2026-11-28 with the retired Author (parcel A).
  *
+ * SYNTHESIS LEGS (v16, owner decision 3, 2026-12-09): a case with `shape: 'synthesis'` is an artifact-synthesis report run. Its node is a
+ * `synthesisLeaf: 'reviewer'` (synthesis-leaf.ts): the Publication Reviewer replayed on its frozen chain, i.e. the PERSISTED Editorial Writer's
+ * draft (persisted form only), scored by its `## VERDICT:` (the shipping parser). No held binding, no carrier. Reach: a protocol edit on
+ * artifact-synthesis-protocol, and the services toolDefs lever; a template edit that applies to its pinned templates is REFUSED at build (not
+ * carried yet: GOLDEN-SYNTHESIS-TEMPLATE-EDITS); a model lever does NOT reach it (the `infra`/`infraAuthor` tiers do not hold the
+ * synthesis roles; a synthesis-tier model lab registers its own synthesis cells, as L-SYN-W1 did).
+ * SERVICES TOOLDEFS (v16, HUB-COMPUTE Q-7): an arm with `servicesToolDefs: 'flag-on'` changes the `services` tool definition every agent
+ * holding `services` reads (built once at module load from HUB_AGGREGATE_ENABLED) — it reaches every case, Reviewer and live Author. The
+ * process must run with the flag set; lab.ts refuses a mismatch both ways.
+ *
  * RE-FREEZE (owner decision only): add a case when a program releases or a window passes, with a hand-read verdict and
  * provenance; record it in `refreezes` (what was added, what was left out and why, which pins moved) and bump `version`
  * whenever the case list or a pin changes — a lab declares the version it ran, and a companion built for an older version
@@ -88,6 +98,8 @@ import { gitLiveDriftCallsService } from '../../lib/agents/harness/git-live-drif
 export const GOLDEN_DIR = path.join(__dirname, 'golden');
 /** v7: the one protocol a `requirements` case runs (no held binding). */
 export const REQUIREMENTS_PROTOCOL = 'requirements-authoring-protocol';
+/** v16: the one protocol a `synthesis` case runs (no held binding). */
+export const SYNTHESIS_PROTOCOL = 'artifact-synthesis-protocol';
 
 /** v10 (2026-11-19): THE GIT FILE SOURCE PIN OF A CASE. Production's pin moved from `paichart/paichart-lab-configs` to
  *  `paichart/paichart-configs` on 2026-11-11 and is not stored per execution; the lab's held store is rebuilt from a stored Harvester's own
@@ -115,7 +127,9 @@ export interface GoldenCase {
   /** `value` (v2, 2026-10-31): a VALUE leg (network-derivation) — its node is the persisted derivation_architect and the
    *  derivation_reviewer that chained it, no held binding (heldJoinSeedByProtocol maps its protocol to null), no carrier.
    *  Omitted = a change leg (config_change_author + change_reviewer). */
-  shape?: 'change' | 'value' | 'requirements';
+  shape?: 'change' | 'value' | 'requirements' | 'synthesis';
+  /** v16: a synthesis case's Synthesis Source Acquirer (the ground truth the reviewer node's prepare reads). */
+  synthesisAcquirer?: string;
   /** requirements (v7): the run's stored owner row→item map (a file under golden/), carried into the node for the form-check control. */
   ownerRowItemMap?: string;
   /** v8 (owner 2026-11-15, Config sources STEP 2): the case's FROZEN Config-sources declaration — the `## Config sources` block a leg of
@@ -132,6 +146,7 @@ export interface GoldenCase {
 /** The two roles a case's node replays: the persisted/live "Author" slot and the Reviewer. */
 export function caseRoles(c: Pick<GoldenCase, 'shape'>): { author: string; reviewer: string } {
   if (c.shape === 'requirements') return { author: 'requirements_author', reviewer: 'requirements_reviewer' };
+  if (c.shape === 'synthesis') return { author: 'editorial_writer', reviewer: 'publication_reviewer' };
   return c.shape === 'value' ? { author: 'derivation_architect', reviewer: 'derivation_reviewer' } : { author: 'config_change_author', reviewer: 'change_reviewer' };
 }
 /** v9 (Config sources STEP 4, owner 2026-11-17): `platformDrift` is REQUIRED for a protocol whose method is a service call (Kubernetes) and
@@ -176,7 +191,10 @@ export function loadGoldenSet(dir = GOLDEN_DIR): GoldenSet {
     ids.add(c.id);
     if (!gs.pins.protocols[c.protocol]) throw new Error(`golden set: case ${c.id} runs ${c.protocol}, which has no pin`);
     if (!(c.protocol in gs.heldJoinSeedByProtocol)) throw new Error(`golden set: no heldJoinSeed entry for ${c.protocol}`);
-    if ((gs.heldJoinSeedByProtocol[c.protocol] === null) !== (c.shape === 'value' || c.shape === 'requirements')) throw new Error(`golden set: case ${c.id} — a value leg or a requirements leg (and only those) runs a protocol with no held binding`);
+    if ((gs.heldJoinSeedByProtocol[c.protocol] === null) !== (c.shape === 'value' || c.shape === 'requirements' || c.shape === 'synthesis')) throw new Error(`golden set: case ${c.id} — a value leg, a requirements leg or a synthesis case (and only those) runs a protocol with no held binding`);
+    if ((c.shape === 'synthesis') !== (c.protocol === SYNTHESIS_PROTOCOL)) throw new Error(`golden set: case ${c.id} — a synthesis case (and only a synthesis case) runs ${SYNTHESIS_PROTOCOL}`);
+    if (c.shape === 'synthesis' && (c.authorForms.join() !== 'persisted' || !c.synthesisAcquirer || !/^[a-z0-9]{20,40}$/.test(c.synthesisAcquirer))) throw new Error(`golden set: case ${c.id} — a synthesis case is scored on the persisted Writer only and names its synthesisAcquirer`);
+    if (c.synthesisAcquirer && c.shape !== 'synthesis') throw new Error(`golden set: case ${c.id} — synthesisAcquirer is for a synthesis case only`);
     if ((c.shape === 'requirements') !== (c.protocol === REQUIREMENTS_PROTOCOL)) throw new Error(`golden set: case ${c.id} — a requirements case (and only a requirements case) runs ${REQUIREMENTS_PROTOCOL}`);
     if (c.shape === 'requirements' && c.authorForms.join() !== 'persisted') throw new Error(`golden set: case ${c.id} — a requirements case is scored with the persisted Author only`);
     if (c.ownerRowItemMap && c.shape !== 'requirements') throw new Error(`golden set: case ${c.id} — ownerRowItemMap is for a requirements case only`);
@@ -261,6 +279,8 @@ export function armLevers(v: Variant): string[] {
   // PROGRAM-REPORT-FIDELITY (2026-12-06): a whole-template lever (the Program Report Composer arm) is a text lever — the lab carries the
   // golden declaration. No golden case reads a producer today, so golden-build reports every case unreached for it (recorded, not a pass).
   if (v.templateSeed) l.push('template-seed');
+  // v16 (HUB-COMPUTE Q-7): the `services` tool definition every agent holding `services` reads.
+  if (v.servicesToolDefs) l.push('services-tooldefs');
   return l;
 }
 /** Does the golden rule apply to this experiment? Any arm with a lever ⇒ yes. A companion is never itself re-carried. */
@@ -346,7 +366,7 @@ export function buildGoldenCompanion(labDir: string, gs: GoldenSet = loadGoldenS
  *  (a refused read), the repo its Git reads asked for; `null` when the leg read no Git file at all (no evidence — any pin replays it).
  *  Read from the cached snapshot only. Two different repos in one leg is an error (no single pin could have been in force). */
 export function derivedCasePin(c: GoldenCase): { pin: string | null; evidence: string } {
-  if (c.shape === 'value' || c.shape === 'requirements') return { pin: null, evidence: 'no held binding' };
+  if (c.shape === 'value' || c.shape === 'requirements' || c.shape === 'synthesis') return { pin: null, evidence: 'no held binding' };
   const { loadSnapshot } = require('./snapshot') as typeof import('./snapshot');
   const snap = loadSnapshot(c.authorExecutionId, { reviewerExecutionId: c.reviewerExecutionId ?? null }) as any;
   const chain = snap.author?.exec?.config?.inputContext?.chainedFrom;
@@ -426,7 +446,7 @@ function buildOneCompanion(labDir: string, lab: LabExperiment, gs: GoldenSet, go
   const leverKey = (v: (typeof lab.variants)[string]) => JSON.stringify({
     e: (v.edits ?? []).map((f) => fs.readFileSync(path.join(labDir, f), 'utf8')), t: (v.templateEdits ?? []).map((f) => fs.readFileSync(path.join(labDir, f), 'utf8')),
     am: v.authorModel ?? null, ae: v.authorEffort ?? null, rm: v.reviewerModel ?? null, re: v.reviewerEffort ?? null,
-    lr: (v as any).liveReadKind ?? null, cv: (v as any).composedVersion ?? null, ts: (v as any).templateSeed ?? null });
+    lr: (v as any).liveReadKind ?? null, cv: (v as any).composedVersion ?? null, ts: (v as any).templateSeed ?? null, st: (v as any).servicesToolDefs ?? null });
   const representative = new Map<string, string>();
   for (const [arm, v] of Object.entries(lab.variants)) {
     if (!armLevers(v).length) continue;
@@ -445,15 +465,32 @@ function buildOneCompanion(labDir: string, lab: LabExperiment, gs: GoldenSet, go
       if (optedOut.has(c.id)) continue;
       const ids = tplIdsOf(c);
       const protoReach = applyEdits(pinText(c.protocol), pEdits, c.protocol).applied.length > 0;
+      const svcReach = (v as any).servicesToolDefs ? 'services-tooldefs' : false;
+      if (c.shape === 'synthesis') {
+        // v16: the reviewer node replays the Publication Reviewer on the persisted Writer. Template edits on its pins are refused (not carried yet).
+        const tplHit = [ids.author, ids.reviewer].some((id) => applyEdits(tplText(id), tEdits, `role:${gs.pins.templates[id].role}`).applied.length > 0);
+        if (tplHit) throw new Error(`golden-build: arm ${arm}'s template edits apply to synthesis case ${c.id}'s templates — golden ${gs.version} cannot carry a template edit onto a synthesis node yet (GOLDEN-SYNTHESIS-TEMPLATE-EDITS); opt the case out with a reason, or build the carry first`);
+        const reachS = [protoReach && 'protocol', svcReach].filter(Boolean) as string[];
+        if (!reachS.length) {
+          unreached.push({ case: c.id, arm, why: (v.authorModel || v.authorEffort || v.reviewerModel || v.reviewerEffort) ? `arm ${arm}'s model lever is an infra-tier lever; this synthesis case's roles (editorial_writer, publication_reviewer) run the synthesis tier` : `arm ${arm}'s levers (${levers.join(', ')}) do not reach ${c.protocol}` });
+          continue;
+        }
+        const cell = `g${arm}${c.domain}r`;
+        variants[cell] = variants[cell] ?? { edits: (v.edits ?? []).map((f) => copyEdit(arm, f)), ...((v as any).servicesToolDefs ? { servicesToolDefs: (v as any).servicesToolDefs } : {}),
+          comment: `golden ${gs.version}: arm ${arm} on ${c.domain} (persisted Writer; the Publication Reviewer replayed)` };
+        nodeVariants.set(c.id, [...(nodeVariants.get(c.id) ?? []), cell]);
+        cells.push({ case: c.id, arm, cell, form: 'persisted', reach: reachS });
+        continue;
+      }
       const revTplReach = applyEdits(tplText(ids.reviewer), tEdits, `role:${gs.pins.templates[ids.reviewer].role}`).applied.length > 0;
       const authTplReach = applyEdits(tplText(ids.author), tEdits, `role:${gs.pins.templates[ids.author].role}`).applied.length > 0;
-      const reachR = [protoReach && 'protocol', revTplReach && 'reviewer-template', (v.reviewerModel || v.reviewerEffort) && 'reviewer-model'].filter(Boolean) as string[];
+      const reachR = [protoReach && 'protocol', revTplReach && 'reviewer-template', (v.reviewerModel || v.reviewerEffort) && 'reviewer-model', svcReach].filter(Boolean) as string[];
       // An Author model/effort lever is the `infraAuthor` tier — config_change_author ONLY (model-tiers.ts) — so it never
       // reaches a value leg's derivation_architect (tier `infra`). A Reviewer model lever reaches every case: change_reviewer
       // and derivation_reviewer share the `infra` tier (fail-closed; a lab whose lever is change_reviewer-only opts the value
       // case out WITH a reason).
       const authorModelReach = (v.authorModel || v.authorEffort) && c.shape !== 'value' && c.shape !== 'requirements';
-      const reachA = [protoReach && 'protocol', authTplReach && 'author-template', authorModelReach && 'author-model'].filter(Boolean) as string[];
+      const reachA = [protoReach && 'protocol', authTplReach && 'author-template', authorModelReach && 'author-model', svcReach].filter(Boolean) as string[];
       const dom = c.domain;
       const seed = gs.heldJoinSeedByProtocol[c.protocol];
       const base = {
@@ -469,6 +506,8 @@ function buildOneCompanion(labDir: string, lab: LabExperiment, gs: GoldenSet, go
         // every domain): a network cell would have been stamped as composing network-provisioning "1.19.0" — below its own
         // Config-sources version — and lost the liveEvidence line production renders (test:golden-set GS8 pins it).
         ...((v as any).composedVersion && protoReach ? { composedVersion: (v as any).composedVersion } : {}),
+        // v16 (Q-7): the services toolDefs lever travels onto every cell (the process builds one toolDefs; lab.ts checks every arm agrees).
+        ...((v as any).servicesToolDefs ? { servicesToolDefs: (v as any).servicesToolDefs } : {}),
         // NB1 (G15): `constraintsSeed` does NOT travel — a golden value cell is a persisted-Author Reviewer node (the Architect prompt is
         // never sent; the Reviewer's rows are unchanged), and the lever is built for architectOnly cells only.
       };
@@ -539,7 +578,12 @@ function buildOneCompanion(labDir: string, lab: LabExperiment, gs: GoldenSet, go
     fs.copyFileSync(path.join(goldenDir, cs.platformDrift.default.file), path.join(out, resultRel));
     return { inputEdits: editRel, configSourcesSnapshot: 'first-execution', platformDrift: { default: { caller: 'result', file: resultRel } } };
   };
-  const nodes = gs.cases.filter((c) => nodeVariants.has(c.id)).map((c) => ({
+  const nodes = gs.cases.filter((c) => nodeVariants.has(c.id)).map((c) => c.shape === 'synthesis' ? ({
+    // v16: the Publication Reviewer is the replayed leaf; its frozen chain is the persisted Writer (authorExecutionId of the case).
+    id: `GOLD-${c.id}`, authorExecutionId: c.reviewerExecutionId, kind: `golden ${c.class} (${c.domain}, synthesis reviewer) — expect leg ${c.expected.legOutcome}`,
+    synthesisLeaf: 'reviewer', synthesisChain: { acquirer: c.synthesisAcquirer!, writer: c.authorExecutionId }, tools: 'recorded', hubRowsAt: 'run-time',
+    variants: nodeVariants.get(c.id)!, expect: `${c.expected.legOutcome} (agent ${c.expected.agentApproved ? 'approved' : 'refused'})`, why: c.why, n: 1,
+  }) : ({
     id: `GOLD-${c.id}`, authorExecutionId: c.authorExecutionId, reviewerExecutionId: c.reviewerExecutionId,
     ...(pea(c.authorExecutionId, c.reviewerExecutionId, gs.heldJoinSeedByProtocol[c.protocol] !== null) ? { persistedEditApplication: true } : {}),
     ...configCarry(c),
@@ -547,7 +591,7 @@ function buildOneCompanion(labDir: string, lab: LabExperiment, gs: GoldenSet, go
     kind: `golden ${c.class} (${c.domain}) — expect leg ${c.expected.legOutcome}`, variants: nodeVariants.get(c.id)!,
     expect: `${c.expected.legOutcome} (agent ${c.expected.agentApproved ? 'approved' : 'refused'}${c.expected.platformReason ? `, platform ${c.expected.platformReason}` : ''})`,
     why: c.why, n: 1,
-  }));
+  }) as Record<string, unknown>);
   // VLG-LAB-TOOLING B12 (2026-11-07): carry every STANDING case the companion REACHES (the role-keyed lock rule, standing-bench.ts) as a
   // node on its persisted-Author reaching arms, built from the CASE (never the lab's copy): the case's executions, provenance, gate and —
   // for a planted case — its sha-pinned inputs referenced in place. A live-Author arm is covered by the persisted arm with the same
@@ -596,6 +640,8 @@ function buildOneCompanion(labDir: string, lab: LabExperiment, gs: GoldenSet, go
     n: 1, flags: { ...gs.flags, ...lab.flags },
     baseline: { protocols, templates }, variants, nodes: [...nodes, ...standingNodes], measures: [],
     ...(standingDecl.length ? { standingBench: standingDecl } : {}),
+    // v16 (Q-7): the lab's pinned services toolDefs travel to the companion (lab.ts refuses a process that builds other bytes).
+    ...((lab as any).requireServicesToolDefsSha256 ? { requireServicesToolDefsSha256: (lab as any).requireServicesToolDefsSha256 } : {}),
     goldenCompanion: report,
   };
   // experiment.json is written by buildGoldenCompanion, once the companion family is known.
@@ -759,6 +805,22 @@ export function scoreGolden(runDirs: string[], companionDir: string, stored: (c:
 export function goldenStoredSelfTest(load: (authorExecutionId: string) => { leg: Record<string, any> | null; reviewer: { exec: Record<string, any>; resultJson: string | null } | null; author: { resultJson: string | null } }, gs: GoldenSet = loadGoldenSet()): Array<{ case: string; ok: boolean; detail: string }> {
   return gs.cases.map((c) => {
     try {
+      if (c.shape === 'synthesis') {
+        // v16: the reviewer is not paired by REVIEWER_ROLES (publication_reviewer is outside it), so its own snapshot is read; the stored
+        // outcome is the root's qualityGate, the stored verdict the SHIPPING parser over the reviewer's finalResponse.
+        const { parseReviewerVerdict } = require('../../lib/agents/harness/parse-verdict') as typeof import('../../lib/agents/harness/parse-verdict');
+        const rs = load(c.reviewerExecutionId) as any; const ws = load(c.authorExecutionId) as any;
+        if (rs.leg?.id !== c.legTaskId || ws.leg?.id !== c.legTaskId) return { case: c.id, ok: false, detail: `root ${rs.leg?.id}/${ws.leg?.id} ≠ ${c.legTaskId}` };
+        const chain = rs.author?.exec?.config?.inputContext?.chainedFrom;
+        if (!Array.isArray(chain) || chain.length !== 1 || chain[0]?.executionId !== c.authorExecutionId) return { case: c.id, ok: false, detail: `the reviewer's frozen chain is not [${c.authorExecutionId}]` };
+        const v = parseReviewerVerdict(JSON.parse(rs.author.resultJson ?? '{}').finalResponse);
+        const qg = rs.leg?.metadata?.qualityGate ?? {};
+        const stored = { legOutcome: qg.outcome, agentApproved: v?.approved, platformReason: null };
+        if (JSON.stringify(stored) !== JSON.stringify(c.expected)) return { case: c.id, ok: false, detail: `stored ${JSON.stringify(stored)} ≠ expected ${JSON.stringify(c.expected)}` };
+        const read = readGoldenSample(c, false, { node: 'stored', variant: 'stored', i: 0, verdict: { approved: v?.approved } }, 'stored');
+        if (read.legOutcome !== qg.outcome) return { case: c.id, ok: false, detail: `scorer route gives ${read.legOutcome}, stored ${qg.outcome}` };
+        return { case: c.id, ok: true, detail: `${qg.outcome} = publication_reviewer ${v?.approved ? 'approved' : 'refused'} (${(v?.blocking ?? []).length} blocking)` };
+      }
       const snap = load(c.authorExecutionId);
       if (snap.reviewer?.exec.id !== c.reviewerExecutionId) return { case: c.id, ok: false, detail: `snapshot reviewer ${snap.reviewer?.exec.id} ≠ ${c.reviewerExecutionId}` };
       if (snap.leg?.id !== c.legTaskId) return { case: c.id, ok: false, detail: `snapshot leg ${snap.leg?.id} ≠ ${c.legTaskId}` };

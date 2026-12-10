@@ -54,7 +54,14 @@ for (const bad of ['Has Space', 'UPPER', '-lead', 'a'.repeat(129), 'x/y']) check
 check('requestedTool: MCP tool-name grammar, ≤ 128', filterGatewayMeta({ requestedTool: 'get_otel_config' }) !== null
   && filterGatewayMeta({ requestedTool: 'a b' }) === null && filterGatewayMeta({ requestedTool: 'x'.repeat(129) }) === null);
 check('errorType: the closed gateway set only', GATEWAY_ERROR_TYPES.every((t) => filterGatewayMeta({ errorType: t })?.errorType === t)
-  && filterGatewayMeta({ errorType: 'OTHER' }) === null && GATEWAY_ERROR_TYPES.length === 4);
+  && filterGatewayMeta({ errorType: 'OTHER' }) === null && GATEWAY_ERROR_TYPES.length === 5);
+// Hub compute S3 (HUB-COMPUTE-SERVICE, DESIGN-v0.2 §9 [A-3]): AGGREGATE joins the closed set; three typed fact keys ride with it.
+check('hub compute: errorType AGGREGATE + aggregateError / callCompleted / aggregateApplied kept, typed',
+  JSON.stringify(filterGatewayMeta({ errorType: 'AGGREGATE', aggregateError: 'AGGREGATE_PATH_NOT_ARRAY', callCompleted: true, aggregateApplied: false, aggregateReason: 'x' }))
+  === JSON.stringify({ errorType: 'AGGREGATE', aggregateError: 'AGGREGATE_PATH_NOT_ARRAY', callCompleted: true, aggregateApplied: false }));
+check('hub compute: a malformed aggregateError / non-boolean callCompleted is DROPPED, never coerced',
+  filterGatewayMeta({ aggregateError: 'NOT_AGG', callCompleted: 'true', aggregateApplied: 1 }) === null
+  && filterGatewayMeta({ aggregateError: 'AGGREGATE_x<script>' }) === null);
 check('retryAfterSec: finite 0–86400 only', filterGatewayMeta({ retryAfterSec: 30 })?.retryAfterSec === 30
   && [-1, 86401, NaN, Infinity, '30'].every((v) => filterGatewayMeta({ retryAfterSec: v }) === null));
 check('non-object / array / null ⇒ null', [null, undefined, 'x', 3, [], [{ errorType: 'RATE_LIMITED' }]].every((v) => filterGatewayMeta(v) === null));

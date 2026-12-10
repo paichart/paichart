@@ -58,6 +58,7 @@ export function outcomeOfHubResult(result: unknown, gatewayErrorType?: string | 
 /** The real caller: one `services.call` through the embedded hub, as the run owner, with the platform purpose. */
 export function hubDriftCaller(runOwnerId: string, executionId: string): DriftCaller {
   return async ({ targetService, manifest, redactedMarker }) => {
+    // aggregate-exempt: the platform drift call carries no aggregate (and an aggregate on it is refused: reason platform-drift).
     const result = await mcpService.callTool(EMBEDDED_HUB_SERVER, 'services', {
       action: 'call', targetService, tool: hub.PLATFORM_DRIFT_TOOL, arguments: { manifest, redactedMarker }, timeout: PLATFORM_DRIFT_CALL_TIMEOUT_MS,
     }, { userId: runOwnerId, sessionId: executionId, platformPurpose: hub.PLATFORM_DRIFT_PURPOSE });

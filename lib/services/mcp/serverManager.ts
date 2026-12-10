@@ -414,6 +414,7 @@ export class MCPServerManager extends EventEmitter {
       const { mcpService } = await import('./mcpService');
       // sec-ops C7 (Config sources STEP 2): an EXPLICIT pick — this is the agent tool loop's route to mcpService, and it must
       // never carry mcpService's platform-only `platformPurpose` option, whatever a caller's (structurally wider) object holds.
+      // aggregate-exempt: routes a tool call to mcpService.callTool; hub tools aggregate inside their own handlers.
       const result = await mcpService.callTool(serverName, toolName, arguments_, options
         ? { sessionId: options.sessionId, userId: options.userId, timeout: options.timeout }
         : undefined);

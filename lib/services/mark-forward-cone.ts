@@ -63,23 +63,21 @@ export async function markForwardConeBlocked(
   `;
 
   for (const dep of cone) {
-    const depRow = await tx.task.findUnique({ where: { id: dep.id }, select: { metadata: true } });
-    const depMeta = (depRow?.metadata as Record<string, unknown> | null) ?? {};
+    // BC19 (2026-12-09, SYN-1-PANEL-FILED (c)): the honesty record is ONE atomic `||` merge, never a spread of a
+    // metadata read taken without a row lock — a spread would overwrite any key another writer committed between
+    // the read and this update. The status update runs first and takes the row lock (ascending-id order, as before).
     await tx.task.update({
       where: { id: dep.id },
       data: {
         executionStatus: 'FAILED',
-        metadata: {
-          ...depMeta,
-          blockedByUpstreamFailure: {
-            failedDependencyTaskId: failedTaskId,
-            reasonCode,
-            at: now.toISOString(),
-          },
-        } as any,
         updatedAt: now,
       },
     });
+    const blockedByUpstreamFailure = { failedDependencyTaskId: failedTaskId, reasonCode, at: now.toISOString() };
+    await tx.$executeRaw`
+      UPDATE tasks
+      SET metadata = COALESCE(metadata::jsonb, '{}'::jsonb) || jsonb_build_object('blockedByUpstreamFailure', ${JSON.stringify(blockedByUpstreamFailure)}::jsonb)
+      WHERE id = ${dep.id}`;
     await tx.comment.create({
       data: {
         taskId: dep.id,

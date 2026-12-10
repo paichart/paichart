@@ -63,6 +63,10 @@
  *          SYNTHETIC producer (producer-fixture.ts) reproduces final, report.md, served call, score; producer-proof can fail; PRD4
  *          snapshotWithSeedTemplate with the snapshot's own row ⇒ the frozen rebuild, byte for byte. PRD5 blind copies carry producer report.md. PRD6
  *          platformReadsFrom (ADDENDUM 1): a same-POV earlier sibling read serves an unrecorded pov.details; refusals both ways. PRD7 onlyDiffersFrom: one lever between two arms.
+ *   SYNW1-3 L-SYN-W1 (2026-12-09): SYNW1 score-synw self-test, each of 10 mutations RED; SYNW2 synthesis leaf refusals + identity (a
+ *          non-writer, a Writer that called a tool = the brief's stop condition, a foreign chain/root, an unserveable Harvester call); SYNW3
+ *          sample validity under ADDENDUM 1 (own-task context read / own-task comment stub = named residual, any other call INVALID,
+ *          strict = the original rule; revalidate re-reads a saved sample).
  *   QS1    the harvester quote score: reproduces DRAFT-C §1 on the persisted harvests (H-R2, H-R1, H-CLEAN); reads run 2's
  *          quotes with the word "verbatim" swapped out as NOT faithful while the shipping fact reads them clean (the
  *          unlabelled-cut blind spot, which is why the score reads strictly); a labelled excerpt with `# [elided: …]` at
@@ -3815,6 +3819,66 @@ fs.readFileSync = function (p) { const r = orig.apply(this, arguments);
         assert(/froze no config\.systemPrompt/.test(msg), 'a missing frozen copy is not refused');
       });
     } finally { fs.rmSync(SNAPF, { force: true }); fs.rmSync(CTXF, { force: true }); }
+  }
+
+  // ── L-SYN-W1 (2026-12-09): the synthesis leaf node kinds (synthesis-leaf.ts) + score-synw.ts ──
+  {
+    const SW = require('./leg-replay-lab/score-synw') as typeof import('./leg-replay-lab/score-synw');
+    const SL = require('./leg-replay-lab/synthesis-leaf') as typeof import('./leg-replay-lab/synthesis-leaf');
+    await test('SYNW1 score-synw: every synthetic case reads as written; every mutation is RED', () => {
+      const base = SW.synwSelfTest();
+      assert(base.length === 0, `un-mutated cases: ${base.join(' | ')}`);
+      for (const m of SW.SYNW_MUTATIONS) assert(SW.synwSelfTest(m).length > 0, `mutation ${m} stays GREEN — the self-test cannot see it`);
+    });
+    await test('SYNW2 synthesis leaf refusals and identity: levers that cannot reach the leaf, a non-writer, a Writer that called a tool, a foreign chain', () => {
+      const variants = { base: { edits: [] }, opus: { edits: [], authorModel: 'claude-opus-5-5', authorEffort: 'high' }, rv: { edits: [], reviewerModel: 'claude-opus-5-5' }, tx: { edits: [], templateEdits: ['t.json'] } };
+      const node = (extra: Record<string, unknown>) => ({ id: 'W', authorExecutionId: 'w', kind: 'k', synthesisLeaf: 'writer', tools: 'recorded', synthesisChain: { acquirer: 'a', harvester: 'h' }, variants: ['base', 'opus'], ...extra });
+      assert(SL.synthesisNodeRefusals(node({}), variants).length === 0, `a clean writer node is refused: ${SL.synthesisNodeRefusals(node({}), variants).join(' | ')}`);
+      for (const [k, v] of [['authorPlant', 'p.json'], ['reviewerExecutionId', 'x'], ['programProducer', true], ['inputEdits', 'e.json'], ['harvesterOnly', true]] as const) {
+        assert(SL.synthesisNodeRefusals(node({ [k]: v }), variants).some((r) => r.includes(k)), `${k} not refused`);
+      }
+      assert(SL.synthesisNodeRefusals(node({ tools: 'stub' }), variants).some((r) => /tools: 'recorded'/.test(r)), 'a stub-tool leaf not refused');
+      assert(SL.synthesisNodeRefusals(node({ synthesisChain: { acquirer: 'a' } }), variants).some((r) => /harvester/.test(r)), 'a writer without its upstream not refused');
+      assert(SL.synthesisNodeRefusals(node({ synthesisLeaf: 'harvester' }), variants).some((r) => /harvester is not allowed/.test(r)), 'a harvester naming a harvester upstream not refused');
+      assert(SL.synthesisNodeRefusals(node({ variants: ['rv'] }), variants).some((r) => /reviewerModel/.test(r)), 'a reviewer lever not refused');
+      assert(SL.synthesisNodeRefusals(node({ variants: ['tx'] }), variants).some((r) => /templateEdits/.test(r)), 'an unregistered text arm not refused');
+      const res = (role: string, extra: Record<string, unknown> = {}) => JSON.stringify({ agentRole: role, toolLoop: { totalTurns: 0 }, toolCalls: [], finalResponse: 'x', ...extra });
+      const snap = (id: string, role: string, chain: string[], root: string | null, extra: Record<string, unknown> = {}) => ({ fetchedAt: '', reviewer: null, stage: null, programRoot: null, children: [], childExecutions: [], childArtifacts: [], mcpTools: [],
+        leg: root ? { id: root } : null, author: { exec: { id, config: { inputContext: { chainedFrom: chain.map((c) => ({ executionId: c })) } } }, resultJson: res(role, extra), task: {}, pov: null, phase: null, stage: null, team: null, assignee: null, parentTask: null, subTasks: [], template: null } }) as any;
+      const ch = { acquirer: 'acq', harvester: 'hrv' };
+      const W = snap('wri', 'editorial_writer', ['hrv'], 'R'); const H = snap('hrv', 'artifact_harvester', ['acq'], 'R'); const A = snap('acq', 'synthesis_source_acquirer', [], 'R');
+      assert(SL.synthesisIdentityRefusals('writer', W, ch, A, H).length === 0, `a clean writer chain refused: ${SL.synthesisIdentityRefusals('writer', W, ch, A, H).join(' | ')}`);
+      assert(SL.synthesisIdentityRefusals('writer', snap('wri', 'technical_writer', ['hrv'], 'R'), ch, A, H).some((r) => /not editorial_writer/.test(r)), 'a non-writer not refused');
+      assert(SL.synthesisIdentityRefusals('writer', snap('wri', 'editorial_writer', ['hrv'], 'R', { toolLoop: { totalTurns: 1 }, toolCalls: [{ tool: 'perform', arguments: { action: 'task.comment' } }] }), ch, A, H).some((r) => /STOP — the stored Writer is not a single tool-less call/.test(r)), 'a Writer that called a tool is not refused (the brief\'s stop condition)');
+      assert(SL.synthesisIdentityRefusals('writer', snap('wri', 'editorial_writer', ['other'], 'R'), ch, A, H).some((r) => /frozen chain/.test(r)), 'a Writer chained from another execution not refused');
+      assert(SL.synthesisIdentityRefusals('writer', W, ch, snap('acq', 'synthesis_source_acquirer', [], 'OTHER'), H).some((r) => /under root OTHER/.test(r)), 'an Acquirer of another program not refused');
+      assert(SL.synthesisIdentityRefusals('harvester', snap('hrv', 'artifact_harvester', ['acq'], 'R', { toolCalls: [{ tool: 'services', arguments: { action: 'call' } }] }), { acquirer: 'acq' }, A, null).some((r) => /cannot serve/.test(r)), 'a Harvester service call not refused');
+      assert(SL.synthesisIdentityRefusals('harvester', snap('hrv', 'artifact_harvester', ['acq'], 'R', { toolLoop: { totalTurns: 1 }, toolCalls: [{ tool: 'perform', arguments: { action: 'task.comment' } }] }), { acquirer: 'acq' }, A, null).length === 0, 'a Harvester with its served comment write refused');
+    });
+    await test('SYNW3 synthesis sample validity (ADDENDUM 1): an OWN-task context read or own-task comment stub is a named residual; any other call is INVALID; strict reproduces the original rule', () => {
+      const own = 'cmownownownownownownown01';
+      const rec = (tool: string, action: string, taskId?: string) => ({ tool, arguments: { action, ...(taskId ? { taskId } : {}) } });
+      assert(SL.synthesisSampleValidity('writer', [], [], own).valid, 'a tool-less Writer sample invalid');
+      const ctx = SL.synthesisSampleValidity('writer', [{ tool: 'project', action: 'task.context', tier: 'unserved' }], [rec('project', 'task.context', own)], own);
+      assert(ctx.valid && ctx.residuals.includes('R-SELF-CONTEXT'), `an own-task context read is not a valid residual: ${JSON.stringify(ctx)}`);
+      assert(!SL.synthesisSampleValidity('writer', [{ tool: 'project', action: 'task.context', tier: 'unserved' }], [rec('project', 'task.context', 'cmotherotherotherother01')], own).valid, "another task's context read is valid");
+      assert(!SL.synthesisSampleValidity('writer', [{ tool: 'services', action: 'call', tier: 'unserved' }], [rec('services', 'call')], own).valid, 'a Writer service call is valid');
+      assert(SL.synthesisSampleValidity('writer', [{ tool: 'project', action: 'task.context', tier: 'unserved' }], [rec('project', 'task.context', own)], own, { strict: true }).reason === 'writer-tool-call', 'strict does not reproduce the original rule');
+      const cm = SL.synthesisSampleValidity('harvester', [{ tool: 'perform', action: 'task.comment', tier: 'unserved' }], [rec('perform', 'task.comment', own)], own);
+      assert(cm.valid && cm.residuals.includes('R-COMMENT-STUB'), 'an unserved own-task comment is not a valid residual');
+      const served = SL.synthesisSampleValidity('harvester', [{ tool: 'perform', action: 'task.comment', tier: 'exact' }], [rec('perform', 'task.comment', own)], own);
+      assert(served.valid && served.residuals.length === 0, 'a served recorded comment is not clean');
+      assert(!SL.synthesisSampleValidity('harvester', [{ tool: 'services', action: 'call', tier: 'unserved' }], [rec('services', 'call')], own).valid, 'an unserved Harvester service call valid');
+      // revalidate reads a saved sample (servedCalls + toolCallRecords.json) by the same rule; an error is always invalid
+      const sd = path.join(out, 'synw3-sample'); fs.mkdirSync(sd, { recursive: true });
+      fs.writeFileSync(path.join(sd, 'sample.json'), JSON.stringify({ valid: false, invalidReason: 'writer-tool-call', servedCalls: ['project.task.context:unserved'] }));
+      fs.writeFileSync(path.join(sd, 'toolCallRecords.json'), JSON.stringify([rec('project', 'task.context', own)]));
+      fs.writeFileSync(path.join(sd, 'report.md'), '# r');
+      const rv = SL.revalidateSynthesisSample(sd, 'writer', own);
+      assert(rv.valid && rv.residuals.includes('R-SELF-CONTEXT'), `revalidate: ${JSON.stringify(rv)}`);
+      fs.writeFileSync(path.join(sd, 'sample.json'), JSON.stringify({ error: 'LAB CAP', servedCalls: [] }));
+      assert(!SL.revalidateSynthesisSample(sd, 'writer', own).valid, 'an errored sample revalidates valid');
+    });
   }
 
   fs.rmSync(out, { recursive: true, force: true });

@@ -710,7 +710,7 @@ test('AE-P2-3: recountEditApplication carries the post-#90 text (prepareHeldPack
 
 test('V-5h (BC-P2-2): agent.results hides both held manifests at the select (the lean card and the verbose envelope see neither)', () => {
   const r = readFileSync(join(__dirname, '..', 'lib', 'mcp', 'tasks', 'action', 'handlers', 'agent', 'agent-results-handler.ts'), 'utf8');
-  ok(/notIn: \[\.\.\.REQUIREMENTS_OPERATOR_ARTIFACTS, \.\.\.HELD_OPERATOR_ARTIFACTS\]/.test(r), 'the select excludes the held set');
+  ok(/notIn: \[\.\.\.REQUIREMENTS_OPERATOR_ARTIFACTS, \.\.\.HELD_OPERATOR_ARTIFACTS(, \.\.\.REPORT_MEASURE_ARTIFACTS)?\]/.test(r), 'the select excludes the held set'); // + the Plan A report-measures list (2026-12-09; its own pin: test:report-measures RM-EXCL-1)
   ok(/HELD_OPERATOR_ARTIFACTS: readonly string\[\] = \[EDIT_APPLICATION_MANIFEST_NAME, HELD_BYTES_MANIFEST_NAME\]/.test(r), 'the held set names both manifests');
   eq([EDIT_APPLICATION_MANIFEST_NAME, HELD_BYTES_MANIFEST_NAME], ['edit-application.manifest.json', 'held-bytes.manifest.json']);
   // Carried 2026-11-28 (parcel A) from the deleted test-requirements-form-correction.ts:420: stored requirements runs still hold

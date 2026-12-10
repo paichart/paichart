@@ -8,6 +8,7 @@ import type { ActivityMetadata } from '@/lib/types/activity';
 import { mcpLogger } from '@/lib/logger';
 import { AutomationConfigUpdateSchema } from '@/lib/validation/mcp-automations-validation';
 import { readJsonBody, payloadTooLargeResponse } from '@/lib/utils/read-json-body';
+import { withSerializationRetry } from '@/lib/database/serialization-retry';
 
 type ApiHandler<T = any> = (
   req: NextRequest,
@@ -280,7 +281,7 @@ const updateAutomationConfigHandler: ApiHandler = async (
       // reset between executions, so the bug class manifests less, but the
       // pattern is identical and worth fixing for consistency.
       // See: bug-class-registry.md BC2 Phase 4 + cline_docs/reviews/harness-clobber-detection-2026-04-25/sweep-results.md
-      await prisma.$transaction(async (tx) => {
+      await withSerializationRetry(() => prisma.$transaction(async (tx) => {
         const existing = await tx.agentExecution.findUnique({
           where: { id },
           select: { config: true },
@@ -299,7 +300,7 @@ const updateAutomationConfigHandler: ApiHandler = async (
             updatedAt: new Date(),
           },
         });
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }), 'automations/[id]/configure:POST');
 
       if (updates.execution && agentExecution.taskId) {
         await prisma.task.update({

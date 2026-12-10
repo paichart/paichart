@@ -1,8 +1,12 @@
 # Source-Backed Report Pipeline Protocol (Protocol 17) — PROVISIONAL
 
-> **Status: PROVISIONAL (drafted 2026-12-08).** Built from the Detection Showcase runs (1 Dec, 8 Dec runs 1–2). Finalise after
-> run 3 (triage + posture) and the weekly digest: either they come back approved with 0 unsupported numbers, or this text is
-> corrected from what they show. Until then, every step below is the best current method, not a proven one.
+> **Status: PROVISIONAL (drafted 2026-12-08, revised 2026-12-09).** Built from the Detection Showcase runs. Record so far (9 Dec):
+> five runs on the current method — 3 approved, 2 refused. Approval needed one corrected brief (posture: a wrong domain note), and
+> first-draft approval is not yet repeatable (triage: approved, then two replications refused, each for a derived claim). **One
+> approved report contained an unsupported number:** triage run 3 says "4 of 9 IPs have `recorded:true`" where the source has 5 —
+> copied from the Harvester, passed by the reviewer, found 2026-12-10 by a blind read against the source (a stop line under step 6;
+> `HAND-AUDIT.md`). Leaves provisional on the acceptance bar in step 6. Analysis:
+> `cline_docs/reviews/source-backed-roadmap-2026-12-09/RECONCILIATION.md` (v2, independently audited).
 >
 > **Purpose**: the repeatable process for designing a report pipeline (`artifact-synthesis`) that reads live data from MCP
 > services and hands a person facts to act on — threat detection, incident triage, posture review, any recurring digest.
@@ -35,7 +39,10 @@ Seen in the Detection Showcase runs; expect every one in a new source-backed pip
 | Domain trap | a field that misleads read literally (Cloudflare's legacy `waf: off` beside a working managed WAF) | 0, 1 (measured evidence) |
 | Payload overflow | per-item lists exceed the hub's response cap and arrive `TRUNCATED` | 1 (shape the payload) |
 | Shared budget | a free tier's daily limit spent by an earlier run thins the next run's enrichment | 4 (schedule) |
-| Re-run collision | a re-run in the same project is halted by the duplicate guard, or reads the earlier run's results | 4 (fresh project) |
+| Re-run collision | a re-run of the same objective in the same **phase** is halted by the duplicate guard; in the same project, its agents can find the earlier run's results | 4 (fresh project) |
+| Derived claims | an agent forms a number or comparison itself — a difference ("the other 3"), a distinct count within a group ("4 ASNs"), a ranking ("the highest"), a list length ("9-port"), a characterised span ("the same hour") — and gets it wrong; some start in the Harvester and are copied | 1 (return it from code), 2 (rules), 5 (trace) |
+| Brief defect | a wrong domain note in the brief reaches the report as fact; every rule that checks the report against its sources passes it | 2 (second reader), 5 (classify) |
+| Reviewer limits | the reviewer checks the draft against itself, not the source, and misses some derived claims (it passed "(9−1−2)"; it judged "9 ports" differently across runs) | 6 (hand audit), roadmap (platform-held evidence) |
 
 ## The steps
 
@@ -51,6 +58,17 @@ computed by code the source runs (today: `cloudflare-service` `execute`), and re
 - return measured evidence, not configuration flags, wherever a flag can mislead (block counts by source, not a WAF toggle);
 - filter sensitive values in the code (no TXT values, tokens, private data are ever returned);
 - shape the payload to fit the cap: cluster by stable keys, cap lists with a count of the rest.
+- **audit the deliverable for implied counts.** Every count the report's sections ask for *or invite* — "the other N IPs",
+  "the remaining N events", "N of the listed IPs came back" — is a returned field. A section that implies a count the code does
+  not return gets the field added, or is reworded to name the items. Counts of the agents' own judgements (how many to contain)
+  are never numbers: the items are named. (Triage replication, 9 Dec: the one count the code did not return — "the other 3 IPs",
+  truth 8 — was the one that came out wrong.)
+- **A source with no code execution:** the hub's `aggregate` step computes counts from the service's complete answer (built
+  2026-12-10, `cline_docs/reviews/hub-compute-service-2026-12-08/`). Only services whose registry row carries
+  `configuration.aggregate: true` may use it — set by an admin or the platform seed only, platform-owned rows only (owner Q-4);
+  first opted in: GreyNoise, InternetDB, AbuseIPDB. Refused always: internal, Git/held-file, declared device/config sources and
+  any call from a change leg. Until the hub switch is on, every `aggregate` is refused `AGGREGATE_DISABLED`, and the brief must
+  ban counts, shares and rankings over such a source (triage brief v3.2 shows the wording).
 - **Run it live through the hub before writing the brief** (read-only, $0); test new logic against mock data; syntax-check.
 - If no source offers code execution, the counts cannot be removed from the agents yet — see register
   `HUB-COMPUTE-SERVICE`; until it exists, use L2/L3 from the source-fidelity plan and expect refusals.
@@ -58,24 +76,36 @@ computed by code the source runs (today: `cloudflare-service` `execute`), and re
 **2. Brief skeleton.** The brief carries, in this order: objective · NUMBERS RULE (quote, never count; "not computed" when
 absent) · the code block (sent exactly as written) · HANDOFF FORMAT (every role ends with `SOURCE BLOCK (verbatim)`; the Writer's
 evidence appendix IS that block) · enrichment with budget rules (budget first, one batch, representative per cluster, never retry)
-· ENRICHMENT COVERAGE (a table built from results; no "all", "every" or coverage counts in prose) · DOMAIN NOTES · the deliverable
+· ENRICHMENT COVERAGE (a table built from results; no "all", "every" or coverage counts in prose) · the derived-claim rules (no
+subtraction, sum, ranking or count of the agents' own judgements unless the code returns it — name the items instead; quote timestamps,
+never characterise the gap between them; quote every field an enrichment service returns) · DOMAIN NOTES · the deliverable
 shape, ending with the evidence appendix the reviewer checks against · read-only statement. Template: the user guide.
+**The brief is code too:** domain notes get a second reader before the first run, as the code block gets a live run. A wrong note
+passes every check this protocol adds, because those checks compare the report with its sources, not with the truth.
 
 **3. Pre-spend checks.** The code block's live output is the one in the brief; the brief stored on the task hashes to the
 reviewed file; the brief carries no stale task ids from an earlier project; the expected cost is said to the owner.
 
 **4. Run in a fresh project.** One attempt per project; earlier attempts renamed (for example "(8 Dec drafts)") and kept as
-evidence. Schedule around shared budgets and retention windows (a weekly digest runs a week after its baseline, with no
+evidence. The duplicate guard itself checks only the run's own **phase** (an earlier run of the same objective in another phase does not
+halt it); the fresh project is recommended anyway, because agents can find an earlier run's results anywhere in the project. Save each
+run's acquisition data outside the platform until a retention rule exists (retention had already removed 8 of 14 earlier Acquirer runs
+by 2026-12-09). Schedule around shared budgets and retention windows (a weekly digest runs a week after its baseline, with no
 dependency — a dependency would start it the moment the baseline completes).
 
-**5. On refusal: trace every hand-off before changing anything.** For each agent's stored output, check which fields of the
-source block it carries and which numbers it states that the block does not support. Locate the agent where the defect started.
-Fix the brief at that point — never by asking the reviewer to see more (correlation dressed as corroboration). Record the run in
-the pipeline's run table.
+**5. On refusal: classify the cause, then trace every hand-off before changing anything.** If a blocking item names the brief or
+the source (a wrong domain note, a misleading field), correct the brief and run fresh. Otherwise, for each agent's stored output —
+the Harvester's as well as the Writer's — check which fields of the source block it carries and which numbers it states that the block
+does not support; locate the agent where the defect started, and fix it at the source (a returned field) before adding a rule. Never
+give the reviewer another agent's account of the source (correlation dressed as corroboration); the reviewer should check against the
+platform's own copy (roadmap: platform-carried evidence). Record the run in the pipeline's run table.
 
-**6. Accept on evidence.** A pipeline is "ready to show" after consecutive approved runs with 0 numbers unsupported by the
-source and a complete evidence appendix. Provisional threshold: **2 consecutive**. Until then, a refused draft is corrected by a
-person against the raw results (and said to be), never presented as the pipeline's own output.
+**6. Accept on evidence (bar ADOPTED by the owner 2026-12-09; record: 1 stop-line hit, triage run 3).** Over a rolling 10 runs per brief: 0 unsupported numbers
+in any approved report — **one unsupported number in an approved report is a stop line**; every derived-claim defect a hand audit finds
+was listed as blocking by the reviewer; at least 9 in 10 runs correct after at most one round (a correct refusal counts); first-draft rate
+and cost recorded, not gated. Until 10 runs exist, report it as "n of n, provisional". *Why not "2 consecutive approvals":* at the
+observed first-draft rate (about 1 in 3) two in a row happen about 1 time in 9 by chance — it measures luck. A refused draft shown to
+anyone is corrected by a person against the raw results (and said to be), never presented as the pipeline's own output.
 
 ## Changing the platform instead
 

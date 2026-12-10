@@ -489,6 +489,7 @@ export class MCPService {
         ...(platformDriftSplit ? { platformPurpose: PLATFORM_DRIFT_PURPOSE } : {}),
       } : undefined;
 
+      // aggregate-exempt: dispatches a hub TOOL in-process; aggregation happens inside the hub handlers, never on this result.
       const response = await embeddedMCPServer.callTool(toolName, arguments_, toolContext);
       
       // Convert response to MCPToolResult format
@@ -583,6 +584,7 @@ export class MCPService {
       // gateway, whose own drop at service-call-handler.js:441 caused the live 60,196ms incident).
       // Forwarded conditionally so an absent caller timeout keeps the SDK default rather than
       // inheriting a ceiling nobody asked for.
+      // aggregate-exempt: an agent-configured external MCP server, not a hub service; no aggregate parameter exists on this path.
       const response = await client.callTool({
         name: toolName,
         arguments: callArguments

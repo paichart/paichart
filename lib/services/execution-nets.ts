@@ -21,6 +21,7 @@ import { runNetsAtPoint } from '@/lib/agents/harness/net-registry';
 import { MECHANICAL_NETS } from '@/lib/agents/harness/mechanical-nets';
 import { buildNetContext, type BuildNetContextInput } from '@/lib/agents/harness/net-context';
 import { isProgramHarnessTask } from '@/lib/agents/harness/program-protocol';
+import { computeReportMeasures } from '@/lib/agents/harness/report-measures-enrichment';
 
 /**
  * The ctx inputs the core computes ONCE and hands the nets, forwarded to `buildNetContext` UNCHANGED (one rest-spread below, never a
@@ -54,12 +55,22 @@ export interface StampExecutionNetsInput extends NetContextPassThrough {
   logger: { warn: (obj: Record<string, unknown>, msg: string) => void };
 }
 
+/** What the stamp hands back to the persist beside the mutated `resultJson`. */
+export interface StampExecutionNetsResult {
+  /**
+   * Plan A (2026-12-09): the report-pipeline measurement record, persisted as its OWN artifact (`report-measures.json`,
+   * hidden from every agent tool), never into result.json. null for every execution outside artifact-synthesis — so no
+   * other execution gains an artifact row. See lib/agents/harness/report-measures.ts.
+   */
+  reportMeasures: Record<string, unknown> | null;
+}
+
 /** Stamp every applicable net onto `resultJson` (mutated in place). Resolves when both points have run. */
 export async function stampExecutionNets(
   db: PrismaClient,
   input: StampExecutionNetsInput,
   resultJson: Record<string, unknown>,
-): Promise<void> {
+): Promise<StampExecutionNetsResult> {
   const { task, executionId, logger, agentRole, harnessMode, finalResponse, ...passThrough } = input;
   // Exhaustiveness: everything left after the named fields IS the pass-through. A field added to the input that is neither named above
   // nor a `buildNetContext` input makes this a compile error, never a silent drop.
@@ -98,4 +109,11 @@ export async function stampExecutionNets(
   // review, then HOISTED (never recomputed) at the leg's SYNTHESIZE.
   await runNetsAtPoint('leaf-persist', netCtx, MECHANICAL_NETS, stampNet, netError);
   await runNetsAtPoint('leg-synthesize', netCtx, MECHANICAL_NETS, stampNet, netError);
+  // AFTER both points, reading the stamped resultJson and never writing it (the registry stamps above are unchanged by
+  // construction). Never throws: computeReportMeasures returns a named error record instead.
+  const reportMeasures = await computeReportMeasures(db as never, {
+    task: { id: task.id, type: task.type, metadata: task.metadata },
+    agentRole: agentRole ?? null, finalResponse, executionId, resultJson,
+  });
+  return { reportMeasures };
 }

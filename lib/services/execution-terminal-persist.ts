@@ -72,6 +72,7 @@ import {
 } from './failed-child-unclosed';
 import { childTasksDispatchedBy, maybeSelfCheckLostWakeup } from './harness-dispatch-fact';
 import { errorFacts, insertHeldPackageRows, type HeldCaptureBatch, type HeldPackageRefRow, type HeldRefWrite } from './held-bytes-store';
+import { REPORT_MEASURES_ARTIFACT_NAME } from '@/lib/agents/harness/report-measures';
 
 // BC38: truncate artifact content to prevent database bloat (5MB per artifact).
 // Formerly duplicated as an inline const in BOTH paths.
@@ -273,6 +274,13 @@ export interface TerminalSuccessInput {
    * `rescueOrRethrow` rethrows outside PIPELINE SYNTHESIZE).
    */
   heldVariant?: HeldVariantPersist | null;
+  /**
+   * Plan A (2026-12-09): the report-pipeline measurement record (lib/agents/harness/report-measures.ts), built pre-tx by
+   * stampExecutionNets. Non-null ONLY for an artifact-synthesis execution; absent/null ⇒ this persist writes exactly the
+   * artifacts it wrote before. Persisted as its OWN artifact `report-measures.json` (R10 deep walk), and LEFT OUT of
+   * `createdArtifacts` — so it reaches no outputArtifacts list, no "Artifacts generated" count, no completion comment.
+   */
+  reportMeasures?: Record<string, unknown> | null;
 }
 
 export interface HeldVariantPersist {
@@ -795,10 +803,19 @@ export async function runTerminalSuccessTx(
       content: truncate(persistRedaction.reportMd ?? reportMdContent),
     });
   }
+  // Plan A (2026-12-09): the report-measures operator artifact — artifact-synthesis executions only (the record is null for
+  // every other one). Never in agent.results (REPORT_MEASURE_ARTIFACTS), never in createdArtifacts (below).
+  let measuresRedacted = 0;
+  if (input.reportMeasures) {
+    const m = serializeManifestArtifact(input.reportMeasures);
+    measuresRedacted = m.redactedCount;
+    artifactData.push({ executionId, name: REPORT_MEASURES_ARTIFACT_NAME, type: 'application/json', content: m.content });
+  }
   // The held manifests' redaction count joins the one securityEvent line below (parcel A 2026-11-28: the two requirements
   // correction artifacts that also fed this accumulator were removed with the retired Author; the accumulator stays).
   let extraRedacted = 0;
   extraRedacted += manifestRedacted;
+  extraRedacted += measuresRedacted;
   if (persistRedaction.redactedCount + extraRedacted > 0) {
     // Protocol-10 FACT (not a verdict): N matched token(s) redacted before persist.
     logger.warn(
@@ -918,8 +935,10 @@ export async function runTerminalSuccessTx(
     }
   }
 
+  // Plan A (2026-12-09): `report-measures.json` is an operator record — kept out of this list, which feeds
+  // tasks.outputArtifacts, the "Artifacts generated" log and the completion comment task.context returns to agents.
   const createdArtifacts = await tx.agentArtifact.findMany({
-    where: { executionId },
+    where: { executionId, name: { not: REPORT_MEASURES_ARTIFACT_NAME } },
     select: { id: true, name: true, type: true, createdAt: true },
   });
 
@@ -1008,6 +1027,9 @@ export async function runTerminalSuccessTx(
   // forward cone must also be marked (a two-hop dependent like Node C otherwise re-hangs the
   // program one node downstream — the F16 lesson). Set the stageId to walk; null = leg mark only.
   let coneStageIdToMark: string | null = null;
+  // The leg's honesty keys ONLY (a delta, never `{...legMeta, ...}`): written by ONE atomic `||` merge after the task
+  // update below. `legMeta` is read without a row lock, so spreading it would overwrite any key another writer
+  // committed in between (BC19 lost update — SYN-1-PANEL-FILED (c), fixed 2026-12-09).
   let legFailureMetaMerge: Record<string, unknown> | null = null;
   let legFailureComment: string | null = null;
   // E6 (2026-07-18) → SYN-1 fold #6 (2026-11-29): the cone label is set BY THE BRANCH THAT FIRES, beside the line that
@@ -1129,7 +1151,6 @@ export async function runTerminalSuccessTx(
   ) {
     programLegCompletion = { executionStatus: 'FAILED' };
     legFailureMetaMerge = {
-      ...legMeta,
       truncationStall: { executionId, errorCategory: 'TRUNCATED_NO_OUTPUT', at: endTime.toISOString() },
     };
     legFailureComment =
@@ -1190,7 +1211,6 @@ export async function runTerminalSuccessTx(
     programLegCompletion = { executionStatus: 'FAILED' };
     const hnoLeg = await programLeg();
     legFailureMetaMerge = {
-      ...legMeta,
       harnessNoOutput: { executionId, errorCategory: 'HARNESS_NO_OUTPUT', at: endTime.toISOString() },
     };
     legFailureComment =
@@ -1254,7 +1274,6 @@ export async function runTerminalSuccessTx(
   ) {
     programLegCompletion = { executionStatus: 'FAILED' };
     legFailureMetaMerge = {
-      ...legMeta,
       ...(legFailureMetaMerge ?? {}),
       cannotRunPersistedAt: endTime.toISOString(),
     };
@@ -1309,7 +1328,7 @@ export async function runTerminalSuccessTx(
     ) {
       programLegCompletion = { executionStatus: 'FAILED' };
       // legFailureMetaMerge stays NULL on this branch (AE/DB P1 condition 1): the fact is ONE atomic `||` merge after the
-      // cone walk — the `{...legMeta}` spread below must not also write `metadata` (BC19 lost update). Pinned by S15.
+      // cone walk (it carries `coneTaskIds`, known only after the walk), so the leg-delta merge must not also fire. Pinned by S15.
       failedChildUnclosedPending = { childStageId: deadEndChildStageId, failed };
       coneStageIdToMark = currentTaskType?.stageId ?? null;
       coneReason = { reasonCode: UPSTREAM_FAILED_CHILD_UNCLOSED, reasonPhrase: FAILED_CHILD_UNCLOSED_CONE_PHRASE };
@@ -1334,9 +1353,7 @@ export async function runTerminalSuccessTx(
       // APPROVAL (belt A, above): never — a person completes it.
       ...(isPipelineTask || isApprovalTask ? {} : { status: 'COMPLETED' }),
       ...programLegCompletion,
-      // R4 Layer 2: the truncation-stall honesty record (merged over the fresh metadata). Only set
-      // on the truncation branch; normal completions leave metadata untouched.
-      ...(legFailureMetaMerge ? { metadata: legFailureMetaMerge as any } : {}),
+      // metadata is NOT written here: the honesty keys (legFailureMetaMerge) follow as one atomic `||` merge.
       agentLog: taskUpdateLog,
       outputArtifacts: createdArtifacts.map(artifact => ({
         id: artifact.id,
@@ -1347,6 +1364,16 @@ export async function runTerminalSuccessTx(
       updatedAt: endTime,
     },
   });
+
+  // R4 / HNO / pre-flight bail: the leg's honesty keys, merged atomically over the CURRENT row. Keep this AFTER the
+  // task update: that update takes the row lock, so this `||` takes no new lock and keeps the lock order (execution →
+  // leg → cone ascending id). Normal completions write nothing here.
+  if (legFailureMetaMerge) {
+    await tx.$executeRaw`
+      UPDATE tasks
+      SET metadata = COALESCE(metadata::jsonb, '{}'::jsonb) || ${JSON.stringify(legFailureMetaMerge)}::jsonb
+      WHERE id = ${task.id}`;
+  }
 
   // RWF A3: record the decline. Atomic jsonb merge on the row AFTER the update above — never a spread of
   // `legMeta`, which was read without a row lock (a spread would be a lost-update). On this path the update

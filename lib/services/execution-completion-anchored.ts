@@ -280,6 +280,8 @@ export interface AnchoredBuildResult {
   successfulToolCalls: number;
   failedToolCalls: number;
   supersession: ReturnType<typeof anchoredSelfSupersession>;
+  /** Plan A (2026-12-09): stampExecutionNets' report-measures record; null outside artifact-synthesis. */
+  reportMeasures: Record<string, unknown> | null;
 }
 
 export async function buildCompletionAnchoredResult(
@@ -364,20 +366,20 @@ export async function buildCompletionAnchoredResult(
   // 4. The nets, through the ONE shared helper the core also calls (stampExecutionNets — build review EF-F2): both
   //    registry points, the same ctx construction. On a PIPELINE task only the five leg-synthesize nets apply. (v2
   //    lists nets before the builder; the core builds first and stamps after, and the replay proves byte parity.)
-  await stampExecutionNets(db, {
+  const reportMeasures = (await stampExecutionNets(db, {
     task: { id: task.id, type: task.type, metadata: task.metadata, inputContext: task.inputContext },
     agentRole: input.agentRole ?? null,
     harnessMode: harnessContext?.mode ?? null,
     finalResponse: finalText,
     executionId,
     logger,
-  }, resultJson as Record<string, unknown>);
+  }, resultJson as Record<string, unknown>))?.reportMeasures ?? null;
 
   // Keep-best: SKIPPED with the named reason, never compared (v2 §3.2 step 4, AR-A12/EF-F9).
   const supersession = anchoredSelfSupersession(input.execution.context);
   if (supersession) (resultJson as Record<string, unknown>).supersession = supersession.audit;
 
-  return { resultJson, finalText, tokensUsed, executionTime, toolCallResults, successfulToolCalls, failedToolCalls, supersession };
+  return { resultJson, finalText, tokensUsed, executionTime, toolCallResults, successfulToolCalls, failedToolCalls, supersession, reportMeasures };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -436,6 +438,8 @@ export async function persistCompletionAnchored(
     task: { id: input.task.id, type: input.task.type, metadata: input.task.metadata, povId: input.task.povId, title: input.task.title },
     finalText: built.finalText,
     resultJson: built.resultJson,
+    // Plan A (2026-12-09): the same report-measures record the core persists (an artifact-synthesis root rescued here).
+    reportMeasures: built.reportMeasures,
     logs,
     endTime: input.endTime,
     executionCreatedAt: input.execution.createdAt ?? null,

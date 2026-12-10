@@ -1,6 +1,7 @@
 import { prisma } from '../../../lib/prisma';
 import { Prisma, WorkflowStatus, WorkflowStepStatus, WorkflowType } from '@prisma/client';
 import { ensureObject } from '@/lib/utils/ensure-object';
+import { withSerializationRetry } from '@/lib/database/serialization-retry';
 
 interface WorkflowInitData {
   type: WorkflowType;
@@ -145,7 +146,7 @@ class WorkflowService {
 
   async complete(workflowId: string, data: WorkflowStatusUpdate) {
     // BC19 FIX: Atomic read-modify-write for metadata merge
-    return prisma.$transaction(async (tx) => {
+    return withSerializationRetry(() => prisma.$transaction(async (tx) => {
       const existingWorkflow = await tx.workflow.findUnique({
         where: { id: workflowId },
         include: { steps: { orderBy: { order: 'asc' } } }
@@ -165,7 +166,7 @@ class WorkflowService {
           steps: true
         }
       });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }), 'pov/services/workflow.ts:complete');
   }
 
   async getPOVWorkflows(povId: string) {

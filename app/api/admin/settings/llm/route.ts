@@ -8,6 +8,7 @@ import { UpdateLLMSettingsSchema } from '@/lib/validation/settings-validation';
 import { adminSettingsLimiter } from '@/lib/middleware/rate-limit';
 import { logger } from '@/lib/logger';
 import { readJsonBody, payloadTooLargeResponse } from '@/lib/utils/read-json-body';
+import { withSerializationRetry } from '@/lib/database/serialization-retry';
 
 // Get the global LLM settings
 export async function GET(req: NextRequest) {
@@ -139,7 +140,7 @@ export async function PUT(req: NextRequest) {
     if (!llmSettingsData.customApiKeyHash) delete llmSettingsData.customApiKeyHash;
 
     // BC19 FIX: Atomic dual-table read-modify-write (SystemSettings + CustomSchema)
-    await prisma.$transaction(async (tx) => {
+    await withSerializationRetry(() => prisma.$transaction(async (tx) => {
       // Read existing SystemSettings
       const systemSettings = await tx.systemSettings.findUnique({
         where: { id: 'llm_settings' },
@@ -181,6 +182,9 @@ export async function PUT(req: NextRequest) {
       // hash; a live credential-wipe now that it is the real key. Same bug class, and the same
       // fix, as mergeSettingsPreservingSecrets on the per-user path.
       const existingLlm = (existingSchema?.schema as Record<string, any> | undefined) || {};
+      // Decided fresh on every attempt (withSerializationRetry re-runs this callback): never keep a key an aborted
+      // attempt copied from a row that has since changed.
+      delete llmSettingsData.anthropicApiKey;
       if (llmSettings.clearAnthropicApiKey) {
         // Explicit delete — the ONLY way to remove a key. Empty never means delete.
         delete llmSettingsData.anthropicApiKey;
@@ -209,7 +213,7 @@ export async function PUT(req: NextRequest) {
           },
         });
       }
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }), 'admin/settings/llm:PUT');
 
     // ✅ Audit logging (Week 2 P1)
     await trackActivity(

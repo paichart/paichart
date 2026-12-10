@@ -128,4 +128,8 @@ platform keeps (holds) its files only for the owner — unless you grant a POV:
 - Git servers other than GitHub (GitLab, Bitbucket Server, Azure DevOps) are not yet a kept-file source. GitHub Enterprise Server is expected to work.
 - A descriptor cannot be refreshed in place: delete the service and register it again.
 - Program requirements are published at public URLs today; private specs are not supported yet.
+- A service you register cannot use the hub's counting step (`aggregate`). It is a per-service setting
+  (`configuration.aggregate: true`) that only an admin or the platform seed can set, and the seed opts in only platform-owned
+  services. A report brief over your service must therefore have agents name items rather than count them. See
+  [PROJECTS-AND-SERVICES.md § Counting in the hub](PROJECTS-AND-SERVICES.md).
 - Kept files on a self-hosted install: see [SELF-HOST-KEPT-FILES.md](SELF-HOST-KEPT-FILES.md).

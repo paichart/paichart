@@ -196,6 +196,24 @@ compare({
   file: 'lib/services/workflow/types/orchestration-params.ts',
 });
 
+// === Hub compute (HUB-COMPUTE-SERVICE S4): the per-step `aggregate` is ONE schema at L1, L2 and L3 ===
+// L1 (tool-schemas.js) builds the step field from the shared module's factory (flag-gated); L2 (orchestration-params.ts) imports
+// the shared AggregateSpecSchema; L3 (workflow-tools-handler.js) re-validates with the shared validateAggregateSpec.
+{
+  const l1 = fs.readFileSync(TOOL_SCHEMAS, 'utf-8');
+  const l2 = fs.readFileSync(path.join(__dirname, '../lib/services/workflow/types/orchestration-params.ts'), 'utf-8');
+  const l3 = fs.readFileSync(WORKFLOW_HANDLER, 'utf-8');
+  compare({ name: 'L1 steps[].aggregate is built by aggregate-spec makeAggregateSpecSchema (flag-gated)', canonical: true,
+    inline: /\.\.\.\(isAggregateEnabled\(\) \? \{ aggregate: aggregateSpec\.makeAggregateSpecSchema\(\)\.optional\(\) \} : \{\}\),\s*\}\)\)\.max\(WORKFLOW_STEPS_MAX\)\)/.test(l1),
+    file: 'lib/mcp/server/utils/aggregate-spec.js' });
+  compare({ name: 'L2 WorkflowStepSchema.aggregate is the shared AggregateSpecSchema', canonical: true,
+    inline: /require\('@\/lib\/mcp\/server\/utils\/aggregate-spec'\)/.test(l2) && /aggregate: AggregateSpecSchema\.optional\(\),/.test(l2),
+    file: 'lib/mcp/server/utils/aggregate-spec.js' });
+  compare({ name: 'L3 the step caller re-validates with the shared validateAggregateSpec', canonical: true,
+    inline: /aggregateSpec\.validateAggregateSpec\(step\.aggregate\)/.test(l3),
+    file: 'lib/mcp/server/utils/aggregate-spec.js' });
+}
+
 console.log('');
 if (failures.length > 0) {
   console.error(`\n❌ DRIFT DETECTED: ${failures.length} bound(s) diverge from canonical.`);

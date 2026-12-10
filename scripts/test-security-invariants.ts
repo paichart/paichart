@@ -101,6 +101,9 @@ for (const f of [
 ]) {
   check(`D4: no quoted prod-origin literal in ${f}`, !LITERAL.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
 }
+// PUBLIC-DISCOVER-PRIVATE-LEAK (2026-12-09): the unauthenticated discovery route lists public services only
+const discoverRoute = fs.readFileSync(path.join(ROOT, 'app/api/mcp/discover/route.ts'), 'utf8').replace(/\/\/.*$/gm, '');
+check('public /api/mcp/discover filters on permissions.publicAccess === true', /permissions:\s*\{\s*path:\s*\['publicAccess'\],\s*equals:\s*true\s*\}/.test(discoverRoute));
 const cleanJs = fs.readFileSync(path.join(ROOT, 'mcp-server-http-clean.js'), 'utf8');
 check('D4: no quoted /mcp audience literal in mcp-server-http-clean.js', !cleanJs.includes("'https://paichart.app/mcp"));
 const pbu = fs.readFileSync(path.join(ROOT, 'lib/auth/public-base-url.ts'), 'utf8');
@@ -2979,7 +2982,9 @@ async function platformDriftSection(): Promise<void> {
   const hs = noComments(rd('lib/mcp/server/tools/hub/service-call-handler.js'));
   check('PD21 the handler stores and echoes `recordedArguments` (Activity + result), and forwards `validatedArgs.arguments`',
     /const recordedArguments = platformDrift\.withManifestSummarised\(context, validatedArgs\.tool, validatedArgs\.arguments\);/.test(hs)
-    && (hs.match(/arguments: recordedArguments/g) || []).length === 2
+    // 2 on the raw path (result + echo) and, since hub compute S3 (2026-12-10), 2 on the aggregated path (its result and its
+    // interaction record) — every echo and store reads recordedArguments, never the manifest text.
+    && (hs.match(/arguments: recordedArguments/g) || []).length === 4
     && /const callArguments = ensureObject\(validatedArgs\.arguments, \{\}, 'Service Call'\);/.test(hs));
 }
 
@@ -3123,6 +3128,122 @@ async function platformDriftSection(): Promise<void> {
   check('PTG the cache flush uses the gated team list', /const teamMembers = teamWriteAllowed \? requestedTeamMembers : undefined;/.test(put));
 }
 
+// ── AGG. Hub compute step (HUB-COMPUTE-SERVICE S2, 2026-12-10; owner §9.3, Q-0, Q-8; SO-F-1, H1): with the flag OFF, a present
+// `aggregate` is REFUSED on every route — never silently ignored (the services input is `.passthrough()` and the L1 step object
+// strips unknown keys, so without these refusals raw data would come back in place of an aggregate). Every pin has its negative
+// control (the same call without `aggregate` is NOT refused there). Real dispatcher / schema / handlers, stub dependencies; no DB.
+async function aggregateFlagOffSection(): Promise<void> {
+  const check = checkWithDetail;
+  process.env.PAICHART_SKIP_DB_CONNECT = 'true';
+  const flag = require('../lib/mcp/server/config/aggregate-flag.js') as { isAggregateEnabled: () => boolean };
+  check('AGG0 the flag is OFF in this process (HUB_AGGREGATE_ENABLED unset) — every AGG pin below is the flag-off contract', flag.isAggregateEnabled() === false && process.env.HUB_AGGREGATE_ENABLED !== 'true');
+  const { ServicesDispatcher } = require('../lib/mcp/server/tools/dispatchers/services-dispatcher.js');
+  const reached: string[] = [];
+  const hubStub = new Proxy({}, { get: (_t, name: string) => async (params: any) => { reached.push(`${name}:${params.targetService || ''}`); return { success: true, stub: name }; } });
+  const disp = new ServicesDispatcher(hubStub);
+  const textOf = (r: any) => String(r?.content?.[0]?.text || '');
+  const SPEC = { from: 'results[*]', metrics: { ips: 'countDistinct:ip' } };
+
+  // 1. services.call on an external row
+  reached.length = 0;
+  const r1 = await disp.handle({ action: 'call', targetService: 'greynoise-service', tool: 'check_ips', arguments: { ips: ['192.0.2.1'] }, aggregate: SPEC }, {});
+  check('AGG1 flag off: services.call with aggregate → isError AGGREGATE_DISABLED, the handler is never reached', r1?.isError === true && /^AGGREGATE_DISABLED: the service was not called\./.test(textOf(r1)) && reached.length === 0, textOf(r1).slice(0, 120));
+  check('AGG1 the refusal states its facts in the text (errorType, aggregateError, callCompleted false)', /\[errorType: AGGREGATE · aggregateError: AGGREGATE_DISABLED · callCompleted: false\]/.test(textOf(r1)));
+  check('AGG1 the refusal carries no retry or health advice', !/retry|health/i.test(textOf(r1)));
+  reached.length = 0;
+  const r1n = await disp.handle({ action: 'call', targetService: 'greynoise-service', tool: 'check_ips', arguments: { ips: ['192.0.2.1'] } }, {});
+  check('AGG1-NEG the same call WITHOUT aggregate reaches handleCallService', r1n?.stub === 'handleCallService' && reached.length === 1);
+  // 2. internal service — refused before the internal branch (it returns before the post-call seam)
+  reached.length = 0;
+  const r2 = await disp.handle({ action: 'call', targetService: 'paichart-project-service', tool: 'project', arguments: { action: 'pov.list' }, aggregate: SPEC }, {});
+  check('AGG2 flag off: an INTERNAL service call with aggregate is refused before any handler', r2?.isError === true && /AGGREGATE_DISABLED/.test(textOf(r2)) && reached.length === 0);
+  // 3. every action
+  reached.length = 0;
+  const r3 = await disp.handle({ action: 'discover', capability: 'security', aggregate: SPEC }, {});
+  check('AGG3 flag off: aggregate on another action (discover) is refused too', r3?.isError === true && /AGGREGATE_DISABLED/.test(textOf(r3)) && reached.length === 0);
+  const r3s = await disp.handle({ action: 'call', targetService: 'x', tool: 'y', aggregate: JSON.stringify(SPEC) }, {});
+  const r3n = await disp.handle({ action: 'call', targetService: 'x', tool: 'y', aggregate: null }, {});
+  check('AGG3 a string-form or null aggregate is refused as well (any present key)', r3s?.isError === true && r3n?.isError === true);
+
+  // 4. workflow steps at L1 — the schema refuses on EVERY parsing path (wrapWithSchema = HTTP + embedded; validateToolInput = stdio)
+  const { wrapWithSchema } = require('../lib/mcp/server/tools/dispatchers/dispatch-with-schema.js');
+  const { validateToolInput, CONSOLIDATED_SCHEMAS } = require('../lib/mcp/server/config/tool-schemas.js');
+  let wfReached = 0;
+  const wrapped = wrapWithSchema('services', async () => { wfReached++; return { ok: true }; });
+  const stepAgg = { action: 'workflow.execute', steps: [{ service: 'greynoise-service', tool: 'check_ips', arguments: { ips: ['192.0.2.1'] }, aggregate: SPEC }] };
+  const r4 = await wrapped(stepAgg, {});
+  check('AGG4 flag off: an inline workflow step with aggregate is refused at L1 (wrapWithSchema), the handler never runs', r4?.isError === true && /AGGREGATE_DISABLED/.test(textOf(r4)) && wfReached === 0, textOf(r4).slice(0, 160));
+  const r4n = await wrapped({ action: 'workflow.execute', steps: [{ service: 'greynoise-service', tool: 'check_ips', arguments: { ips: ['192.0.2.1'] } }] }, {});
+  check('AGG4-NEG the same step WITHOUT aggregate reaches the handler', r4n?.ok === true && wfReached === 1);
+  let stdioErr = '';
+  try { await validateToolInput('services', stepAgg); } catch (e) { stdioErr = (e as Error).message; }
+  check('AGG4 the stdio SDK path (validateToolInput parses BEFORE wrapWithSchema) refuses it too', /AGGREGATE_DISABLED/.test(stdioErr), stdioErr.slice(0, 160));
+  let stdioOk = true;
+  try { await validateToolInput('services', { action: 'workflow.execute', steps: [{ service: 's', tool: 't' }] }); } catch { stdioOk = false; }
+  check('AGG4-NEG validateToolInput accepts the step without aggregate', stdioOk);
+  // byte-neutrality of the refusal: the preprocess adds NO JSON Schema bytes (both converters in use)
+  const { zodToJsonSchema } = require('zod-to-json-schema');
+  const { z } = require('zod');
+  const stepsField = CONSOLIDATED_SCHEMAS.services.inputSchema._def.schema.shape.steps;
+  const inner = stepsField._def.innerType;
+  const bare = inner._def.schema;
+  check('AGG5 the steps field is a z.preprocess around the unchanged array schema', inner?._def?.typeName === 'ZodEffects' && inner._def.effect?.type === 'preprocess' && bare?._def?.typeName === 'ZodArray');
+  for (const opts of [{ target: 'jsonSchema7' }, { target: 'jsonSchema7', definitions: true, errorMessages: true, removeAdditionalStrategy: 'strict' }]) {
+    const a = JSON.stringify(zodToJsonSchema(z.object({ steps: stepsField }), opts));
+    const b = JSON.stringify(zodToJsonSchema(z.object({ steps: bare.optional() }), opts));
+    check(`AGG5 the flag-off step refusal renders byte-identical JSON Schema (${(opts as any).definitions ? 'external tools/list' : 'engine toolDefs'} options)`, a === b);
+  }
+
+  // 5. a STORED named workflow (never passes L1; the engine schema keeps the key through its catchall) — refused in the handler
+  const { WorkflowToolsHandler } = require('../lib/mcp/server/tools/hub/workflow-tools-handler.js');
+  const calls: string[] = [];
+  const stored = (withAgg: boolean) => ({ steps: { steps: [{ service: 'greynoise-service', tool: 'check_ips', arguments: { ips: ['192.0.2.1'] }, ...(withAgg ? { aggregate: SPEC } : {}) }] } });
+  let storedWithAgg = true;
+  const prismaStub = {
+    mCPWorkflowExecution: { count: async () => 0, create: async () => { calls.push('execution.create'); throw new Error('stop-here'); } },
+    mCPWorkflow: { findFirst: async () => ({ id: 'wf1', ...stored(storedWithAgg) }) },
+    activity: { create: async () => ({}) },
+    task: { findUnique: async () => null },
+  };
+  const internalStub = { routeCall: async () => { calls.push('internal.routeCall'); return { result: { ok: 1 } }; } };
+  const wth = new WorkflowToolsHandler(prismaStub, internalStub);
+  const ctx = { user: { id: 'u1', email: 'u@example.invalid', role: 'USER' }, authenticated: true };
+  calls.length = 0;
+  const r5 = await wth.handleExecuteWorkflow({ workflowName: 'stored-with-aggregate' }, ctx);
+  check('AGG6 flag off: a stored named workflow whose step carries aggregate is refused before an execution record exists', r5?.success === false && /^AGGREGATE_DISABLED: the service was not called\./.test(String(r5?.error)) && r5?.errorType === 'AGGREGATE' && r5?.callCompleted === false && !calls.includes('execution.create'), JSON.stringify(r5).slice(0, 200));
+  storedWithAgg = false; calls.length = 0;
+  let r5n: any;
+  try { r5n = await wth.handleExecuteWorkflow({ workflowName: 'stored-plain' }, ctx); } catch (e) { r5n = { threw: (e as Error).message }; }
+  check('AGG6-NEG the same stored workflow WITHOUT aggregate goes on to create its execution record', calls.includes('execution.create'), JSON.stringify(r5n).slice(0, 160));
+  // 6. the per-step caller (defence in depth), the internal branch included
+  const caller = wth.createServiceCaller(ctx);
+  calls.length = 0;
+  const s6 = await caller({ service: 'paichart-project-service', tool: 'project', arguments: { action: 'pov.list' }, aggregate: SPEC });
+  check('AGG7 flag off: the step caller refuses a step carrying aggregate before the internal branch (retryable false)', s6?.success === false && s6?.errorType === 'AGGREGATE' && s6?.aggregateError === 'AGGREGATE_DISABLED' && s6?.retryable === false && calls.length === 0);
+  const s6n = await caller({ service: 'paichart-project-service', tool: 'project', arguments: { action: 'pov.list' } });
+  check('AGG7-NEG the same step WITHOUT aggregate is routed to the internal service', s6n?.success === true && calls.includes('internal.routeCall'));
+
+  // 7. the admin REST / engine route refuses (it forwards only step.arguments) — static: the refusal sits before execution
+  const rest = fs.readFileSync(path.join(ROOT, 'lib/services/workflow/handlers/mcpOrchestrationHandler.ts'), 'utf8');
+  const iRefuse = rest.indexOf('const stepsWithAggregate = stepsCarryingAggregate(params.steps);');
+  const iExec = rest.indexOf('const orchConfig: OrchestrationConfig');
+  check('AGG8 admin REST route: steps carrying aggregate are refused BEFORE the orchestration config / execution (flag off DISABLED, on NOT_SUPPORTED route-not-built)', iRefuse > 0 && iExec > iRefuse && /enabled \? aggregateSpec\.CODES\.NOT_SUPPORTED : aggregateSpec\.CODES\.DISABLED/.test(rest) && /reason: enabled \? 'route-not-built' : null/.test(rest));
+  check('AGG8-NEG the REST caller still forwards only step.arguments (so the refusal is the only guard)', /step\.tool,\s*step\.arguments\s*\)/.test(rest));
+
+  // 8. S3 flag-off neutrality: no `aggregate` field, no description line; the call handler refuses before resolving anything.
+  const svc = CONSOLIDATED_SCHEMAS.services;
+  check('AGG9 flag off: the services schema has NO aggregate field and its description carries no aggregate line (byte-neutral)',
+    !Object.prototype.hasOwnProperty.call(svc.inputSchema._def.schema.shape, 'aggregate') && !/aggregate/.test(svc.description));
+  const { ServiceCallHandler } = require('../lib/mcp/server/tools/hub/service-call-handler.js');
+  const lookups: string[] = [];
+  const sch = new ServiceCallHandler({ mCPTool: { findUnique: async (q: any) => { lookups.push(JSON.stringify(q.where)); return null; } } }, {});
+  const r9 = await sch.handle({ targetService: 'greynoise-service', tool: 'check_ips', arguments: {}, aggregate: SPEC }, ctx);
+  check('AGG9 flag off: the services.call handler itself refuses AGGREGATE_DISABLED before any lookup (defence in depth)', r9?.isError === true && /^AGGREGATE_DISABLED/.test(textOf(r9)) && lookups.length === 0);
+  let threw = '';
+  try { await sch.handle({ targetService: 'greynoise-service', tool: 'check_ips', arguments: {} }, ctx); } catch (e) { threw = (e as Error).message; }
+  check('AGG9-NEG without aggregate the handler goes on to resolve the service', lookups.length > 0 && /not found/.test(threw));
+}
+
 function finish(): never {
 if (fails.length) {
   console.error(`\n❌ security-invariants gate FAILED (${fails.length}/${passed + fails.length}) — a pentest-hardened invariant regressed:`);
@@ -3130,9 +3251,9 @@ if (fails.length) {
   console.error('\nSee memory project_prelaunch_pentest_2026_05_26 for the original finding before "fixing" the test.\n');
   process.exit(1);
 }
-console.log(`✅ security-invariants gate PASSED (${passed} invariants: SSRF, MA-1, M-2, JWT-alg, M-1, api-key-RS256, resource-authz, oauth-wave2, R9-sanitizer, R10-redactor(k8s+tf), K4-denial, identity-fact-fieldset, contract-inheritance-copy-site, X26-tag-scoped-handlers, X27-comment-trim, R-git-file-source-pin, IF-2 descriptor-URL, IF-3 shared eligibility, SF-1 run-provenance mutation guard, RKO run keys own task, PTP phase-in-PoV, TRP task refs in PoV, PES POV editor save, PTG team gate, SEC-VIEWER-PINS, SEC-UPSTREAM-REPORT, PD platform-drift call exemption).`);
+console.log(`✅ security-invariants gate PASSED (${passed} invariants: SSRF, MA-1, M-2, JWT-alg, M-1, api-key-RS256, resource-authz, oauth-wave2, R9-sanitizer, R10-redactor(k8s+tf), K4-denial, identity-fact-fieldset, contract-inheritance-copy-site, X26-tag-scoped-handlers, X27-comment-trim, R-git-file-source-pin, IF-2 descriptor-URL, IF-3 shared eligibility, SF-1 run-provenance mutation guard, RKO run keys own task, PTP phase-in-PoV, TRP task refs in PoV, PES POV editor save, PTG team gate, SEC-VIEWER-PINS, SEC-UPSTREAM-REPORT, PD platform-drift call exemption, AGG flag-off aggregate refusal).`);
 process.exit(0);
 }
 
-platformDriftSection().then(finish, (e) => { console.error('❌ security-invariants §PD threw:', e); process.exit(1); });
+platformDriftSection().then(aggregateFlagOffSection).then(finish, (e) => { console.error('❌ security-invariants §PD/§AGG threw:', e); process.exit(1); });
 

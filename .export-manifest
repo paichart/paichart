@@ -852,6 +852,7 @@ docs/CONNECTING-YOUR-SERVICES.md
 docs/FIRST-RUN.md
 docs/GATES.md
 docs/GLOSSARY.md
+docs/HOW-CHANGE-LEGS-STAY-ACCURATE.md
 docs/HOW-IT-WORKS.md
 docs/INSTALL.md
 docs/KNOWN-LIMITATIONS.md
@@ -916,6 +917,7 @@ lib/agents/harness/context-chainer.ts
 lib/agents/harness/contract-propagation-enrichment.ts
 lib/agents/harness/derivation-containment-enrichment.ts
 lib/agents/harness/derivation-containment.ts
+lib/agents/harness/derived-claims.ts
 lib/agents/harness/device-source-facts-enrichment.ts
 lib/agents/harness/device-source-facts.ts
 lib/agents/harness/device-sources-read.ts
@@ -990,6 +992,8 @@ lib/agents/harness/re-execution-exit.ts
 lib/agents/harness/redact-artifact-secrets.ts
 lib/agents/harness/render-pipeline-context.ts
 lib/agents/harness/render-rollback-containment.ts
+lib/agents/harness/report-measures-enrichment.ts
+lib/agents/harness/report-measures.ts
 lib/agents/harness/requirements-artifact-names.ts
 lib/agents/harness/reviewer-warnings-enrichment.ts
 lib/agents/harness/reviewer-warnings.ts
@@ -1066,6 +1070,7 @@ lib/database/query-mappers.ts
 lib/database/serialization-retry.ts
 lib/database/task-completed-at-extension.ts
 lib/database/test-mappers.ts
+lib/discovery/public-identity.ts
 lib/email.ts
 lib/errors.ts
 lib/events/base-event-emitter.ts
@@ -1091,6 +1096,8 @@ lib/mcp/resource-authz.ts
 lib/mcp/resource-manager-shared.js
 lib/mcp/resource-manager-types.ts
 lib/mcp/server/auth/auth-manager.js
+lib/mcp/server/config/aggregate-flag.js
+lib/mcp/server/config/aggregate-route-policy.js
 lib/mcp/server/config/cache-config.js
 lib/mcp/server/config/content-filter-policy.js
 lib/mcp/server/config/descriptor-fetch.js
@@ -1175,6 +1182,7 @@ lib/mcp/server/tools/response-sanitizer.js
 lib/mcp/server/tools/sdk-native-advanced-tools.js
 lib/mcp/server/tools/sdk-native-basic-tools.js
 lib/mcp/server/tools/validation-provenance.js
+lib/mcp/server/utils/aggregate-spec.js
 lib/mcp/server/utils/api-client.js
 lib/mcp/server/utils/auth-messages.js
 lib/mcp/server/utils/build-token-payload.js
@@ -1546,7 +1554,6 @@ prisma/schema.prisma
 prisma/schema.prisma.backup-20260217
 prisma/tsconfig.seed-check.json
 prisma/tsconfig.seed.json
-public/.well-known/agent-card.json
 public/.well-known/glama.json
 public/.well-known/mcp.json
 public/.well-known/microsoft-identity-association.json
@@ -1750,6 +1757,7 @@ scripts/leg-replay-lab/score-oa.ts
 scripts/leg-replay-lab/score-producer.ts
 scripts/leg-replay-lab/score-quote.ts
 scripts/leg-replay-lab/score-reviewer-bench.ts
+scripts/leg-replay-lab/score-synw.ts
 scripts/leg-replay-lab/score-t1.ts
 scripts/leg-replay-lab/score-t2.ts
 scripts/leg-replay-lab/score-vlg.ts
@@ -1759,12 +1767,14 @@ scripts/leg-replay-lab/second-read/prepare-second-read.sh
 scripts/leg-replay-lab/self-host-provenance.ts
 scripts/leg-replay-lab/snapshot.ts
 scripts/leg-replay-lab/standing-bench.ts
+scripts/leg-replay-lab/synthesis-leaf.ts
 scripts/leg-replay-lab/text-reach.ts
 scripts/leg-replay-lab/upstream-samples.ts
 scripts/leg-replay-lab/value-lane-fixtures.ts
 scripts/leg-replay-lab/value-lane.ts
 scripts/leg-replay-lab/variant-binding.ts
 scripts/mcp-tool-seed-guard.ts
+scripts/measure-derived-claims.ts
 scripts/measure-preamble-tokens.ts
 scripts/measure-quote-pairing-tie-summary.js
 scripts/measure-quote-pairing-tie.ts
@@ -1786,6 +1796,7 @@ scripts/rehearse-held-gc-race.ts
 scripts/rehearse-held-schema-b.ts
 scripts/rehearse-held-source-revision.ts
 scripts/rehearse-held-store-b.ts
+scripts/render-discovery-files.ts
 scripts/render-public-claude.py
 scripts/render-public-protocols.ts
 scripts/replay-apply-block-placeholder.ts
@@ -1807,6 +1818,7 @@ scripts/replay-plan-contract.ts
 scripts/replay-program-apply-guide.ts
 scripts/replay-r10-versions.sh
 scripts/replay-r10-versions.ts
+scripts/replay-report-measures.ts
 scripts/replay-report-preload.js
 scripts/replay-reviewer-warnings.ts
 scripts/replay-rollback-containment.ts
@@ -1823,6 +1835,7 @@ scripts/requirements-sources-fix-text.ts
 scripts/run-baseline.sh
 scripts/run-gates-clean.sh
 scripts/seed-agent-templates.ts
+scripts/seed-aggregate-opt-in.ts
 scripts/seed-artifact-synthesis-templates.ts
 scripts/seed-browser-automation-service.ts
 scripts/seed-data/github-service-tools.json
@@ -1844,6 +1857,7 @@ scripts/seed-terraform-iac-templates.ts
 scripts/seed-value-chain-templates.ts
 scripts/seed-weather-service.ts
 scripts/series-cut-draft.sh
+scripts/services-tooldefs-hash.ts
 scripts/setup-demo-mode.ts
 scripts/setup-permissions.ts
 scripts/ship.sh
@@ -1866,6 +1880,7 @@ scripts/test-agent-stamped-cannot-run-behavioral.ts
 scripts/test-agent-stamped-cannot-run-scope.ts
 scripts/test-agent-template.ts
 scripts/test-agentic-tool-loop.ts
+scripts/test-aggregate-callsite-coverage.ts
 scripts/test-analytics-compute-parity.ts
 scripts/test-analytics-schema-parity.ts
 scripts/test-anthropic-request-builder.ts
@@ -1984,6 +1999,8 @@ scripts/test-held-variant-protocol.ts
 scripts/test-held-variant.ts
 scripts/test-held-view.ts
 scripts/test-hub-agent-provisioned-guard.ts
+scripts/test-hub-aggregate-call.ts
+scripts/test-hub-aggregate.ts
 scripts/test-hub-discovery-caller-isolation.ts
 scripts/test-hub-endpoint-allowlist.ts
 scripts/test-hub-identity.ts
@@ -2088,6 +2105,7 @@ scripts/test-registry-field-parity.ts
 scripts/test-registry-schema-regression.ts
 scripts/test-replay-nets-held.ts
 scripts/test-report-md-decision.ts
+scripts/test-report-measures.ts
 scripts/test-requirements-guidance-anchors.ts
 scripts/test-requirements-sources.ts
 scripts/test-resolve-owning-leg.ts

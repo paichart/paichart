@@ -37,22 +37,38 @@ removes them before the run.
      a setting called `waf: off` can.
    - Leave sensitive values out in the code itself (verification tokens, keys). An agent cannot quote what it never received.
    - Keep the result small: group by stable keys, and cap long lists with a count of the rest.
+   - **If a source cannot run code,** ask the hub to count instead: add an `aggregate` spec to that call (see
+     [PROJECTS-AND-SERVICES.md § Counting in the hub](PROJECTS-AND-SERVICES.md)). This works only for services an admin has opted
+     in (`configuration.aggregate: true`); today that is GreyNoise, InternetDB and AbuseIPDB, once the hub switch is on. Aggregate
+     every number the report states from that source, or make a second, narrow call for the one value you need. Until then, the
+     brief must forbid counts, shares and rankings over that source's results and have agents name the items instead.
+   - Go through every section of the report you are asking for and list the counts it needs or invites — "the other N items",
+     "the remaining N events", "N of last week's items came back". Each one must be a field the code returns. If it is not, add it
+     to the code or change the section so it names the items instead. In practice, the one count the code leaves out is the one
+     that comes back wrong.
    - If no source can run code, the counting stays with the agents for now. Keep the numbers few, and expect the reviewer to
      refuse more often.
-3. **Write the brief from the skeleton below.** Its rules exist for one reason each: the numbers rule stops counting, the source
+3. **Have someone else read your domain notes before the first run.** The notes are the one part of the brief nothing checks: the
+   rules below compare the report with its sources, not with the truth, so a wrong note goes straight into the report.
+4. **Write the brief from the skeleton below.** Its rules exist for one reason each: the numbers rule stops counting, the source
    block stops data being lost between agents, the coverage table stops coverage being miscounted, and the evidence appendix gives
    the reviewer something to check every number against.
-4. **Check before you spend.** The code in the brief is the code you ran; the brief has no ids left from an earlier project; you
+5. **Check before you spend.** The code in the brief is the code you ran; the brief has no ids left from an earlier project; you
    know roughly what the run costs.
-5. **Run each attempt in a new project.** A second run of the same objective in the same project is stopped by the platform's
-   duplicate guard, and its agents can pick up the first run's results. Keep earlier attempts, renamed, as a record.
+6. **Run each attempt in a new project.** A second run of the same objective in the same phase is stopped by the platform's
+   duplicate guard, and anywhere in the same project its agents can pick up the first run's results. Keep earlier attempts, renamed,
+   as a record. Save each run's source data somewhere of your own as well: the platform does not keep it for ever.
    Mind shared budgets: if an earlier run spent most of a source's daily limit, run the next one the following day.
-6. **If the reviewer refuses, find where the problem started.** Read each agent's output in turn (`agent.results` on each task of
+7. **If the reviewer refuses, first ask whether the fault is in your brief.** A wrong domain note reaches the report as fact and
+   passes every rule in this guide; if the reviewer's blocking item names something the brief told the agents, correct the brief and run
+   again. Otherwise, **find where the problem started.** Read each agent's output in turn (`agent.results` on each task of
    the run) and check which of the source block's fields it still carries and which numbers it states that the block does not
    support. Fix the brief at that step. Do not ask the reviewer to look at more data: if an earlier agent made the mistake, more
    of its output only repeats the mistake.
-7. **Call it ready after two approved runs in a row** with no number the evidence does not support. Until then, if you show a
-   refused report, correct it against the raw results yourself and say that you did.
+8. **Judge it over several runs, not one or two.** A report pipeline is ready when, over about ten runs, no approved report contains a
+   number the evidence does not support and the reviewer has refused every report that did. A first draft is approved only some of the
+   time; two approvals in a row can be luck. If you show a refused report, correct it against the raw results yourself and say that you
+   did.
 
 ## Skeleton brief
 
@@ -63,7 +79,9 @@ Replace everything in angle brackets. Keep the capitalised rule names: the agent
 
 NUMBERS RULE (applies to every role): every number in the report must be a value returned by the call in step 1 (or by an
 enrichment service in step 2), quoted, never recomputed or counted by hand. If a number you want is not in the returned JSON,
-write "not computed" rather than working it out. Summary sentences restate returned totals; they never add rows up.
+write "not computed" rather than working it out. Summary sentences restate returned totals; they never add rows up. No
+subtraction, sum or ranking ("the other N", "the highest"): those are returned fields, or the items are named. Quote timestamps; never
+describe the gap between them.
 
 1. <DATA> — ONE call: services(action:'call', targetService:'<service>', tool:'<code tool>', arguments:{ code: <the code block
 below, sent exactly as written> }). Do not edit, shorten or reformat the code. It returns: <every field, one line each>.

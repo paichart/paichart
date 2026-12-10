@@ -10,6 +10,8 @@
 import { z } from 'zod';
 import { detectPromptInjection } from '@/lib/security/prompt-injection-prevention';
 import { logger } from '@/lib/logger';
+// Hub compute S4 (HUB-COMPUTE-SERVICE, DESIGN-v0.2 §5.3 L2): the ONE aggregate spec schema, shared with L1 and the handlers.
+const { AggregateSpecSchema } = require('@/lib/mcp/server/utils/aggregate-spec') as { AggregateSpecSchema: z.ZodTypeAny };
 
 const securityLogger = logger.child({ module: 'OrchestrationParams' });
 
@@ -73,6 +75,7 @@ export const WorkflowErrorTypeSchema = z.enum([
   'policy_blocked',   // Security policy violation (compliance, access, SSRF)
   'rate_limited',     // Rate limit exceeded
   'variable_error',   // Variable resolution failure
+  'AGGREGATE',        // Hub compute step: an aggregate refusal or failure (one value on every route, DESIGN-v0.2 §9 [A-8])
 ]);
 
 export type WorkflowErrorType = z.infer<typeof WorkflowErrorTypeSchema>;
@@ -152,6 +155,9 @@ export const WorkflowStepSchema = z.object({
   retries: z.number().min(STEP_RETRIES_BOUNDS.min).max(STEP_RETRIES_BOUNDS.max).default(STEP_RETRIES_BOUNDS.default),
   /** Base delay between retries in ms. Uses exponential backoff. */
   retryDelay: z.number().min(STEP_RETRY_DELAY_BOUNDS.min).max(STEP_RETRY_DELAY_BOUNDS.max).default(STEP_RETRY_DELAY_BOUNDS.default),
+  /** Hub compute: a declarative aggregate over this step's response (static — never variable-resolved). The hub MCP
+   *  workflow.execute aggregates it; the admin REST route refuses it (route-not-built, owner Q-0); flag off, both refuse. */
+  aggregate: AggregateSpecSchema.optional(),
 }).catchall(z.unknown()); // Form-strip Fix A (2026-05-17): preserve unknown JSONB keys (e.g. per-step description / expectedResult written by DB-direct seed scripts) through Zod validation. Catchall narrows the inferred index value type vs .passthrough() for downstream consumers.
 
 /**

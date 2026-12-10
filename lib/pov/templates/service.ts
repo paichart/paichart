@@ -5,6 +5,7 @@ import { templateValidator } from './validator';
 import { ApiError } from '@/lib/errors';
 import { ensureObject } from '@/lib/utils/ensure-object';
 import { povLogger } from '@/lib/logger';
+import { withSerializationRetry } from '@/lib/database/serialization-retry';
 
 /**
  * Service for managing POV templates
@@ -98,7 +99,7 @@ export class TemplateService {
     template.id = id;
     
     // BC19 FIX: Atomic read-modify-write for version increment
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await withSerializationRetry(() => prisma.$transaction(async (tx) => {
       const existing = await (tx as any).POVTemplate.findUnique({
         where: { id }
       });
@@ -107,12 +108,15 @@ export class TemplateService {
         throw new ApiError('NOT_FOUND', `Template with ID ${id} not found`);
       }
 
-      // Increment version if not specified
-      if (!template.version) {
+      // Increment version if not specified. Computed into a LOCAL from this attempt's fresh read — never written
+      // back onto the caller's `template` before commit: a serialization retry must recompute it, not reuse the
+      // aborted attempt's value (withSerializationRetry re-runs this whole callback).
+      let version = template.version;
+      if (!version) {
         const existingVersion = (existing.schema as any).version || '1.0.0';
         const versionParts = existingVersion.split('.');
         versionParts[2] = (parseInt(versionParts[2]) + 1).toString();
-        template.version = versionParts.join('.');
+        version = versionParts.join('.');
       }
 
       return (tx as any).POVTemplate.update({
@@ -120,13 +124,13 @@ export class TemplateService {
         data: {
           name: template.name,
           description: template.description,
-          version: template.version,
+          version,
           status: template.status,
-          schema: template as any,
+          schema: { ...template, version } as any,
           updatedAt: new Date()
         }
       });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }), 'pov/templates/service.ts:updateTemplate');
 
     return ensureObject(updated.schema, {}, 'POVTemplate schema') as unknown as POVTemplate;
   }

@@ -462,6 +462,7 @@ class OrchestrationServiceCaller {
         // Without it the SDK's 60s default binds instead of maxExecutionTime — see
         // service-call-handler.js for the full rationale. Strictly widening; also sends
         // notifications/cancelled so the remote stops work (the outer race only abandons).
+        // aggregate-exempt: admin REST / engine route — mcpOrchestrationHandler refuses every step carrying aggregate before execution (route-not-built, owner Q-0).
         (pooledClient: any) => pooledClient.callTool({
           name: tool,
           arguments: {

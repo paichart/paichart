@@ -207,6 +207,15 @@ Several network change legs of a program can share one `## Device sources` block
 same switch are not supported yet. Use one block that serves both. More: [PIPELINES.md](PIPELINES.md), "Which devices to list";
 [PROGRAMS.md](PROGRAMS.md), "The interface contract".
 
+## Counting in the hub
+
+### Only services an admin opts in can be counted by the hub
+
+The hub's counting step (`aggregate` on a service call) works only on a service whose registry row carries
+`configuration.aggregate: true`, which only an admin or the platform seed can set, and the seed opts in only platform-owned
+services. A service you register yourself is refused (`AGGREGATE_NOT_SUPPORTED`, `not-opted-in`), so a report over it relies on
+agents naming items rather than counting them. The step is also off for every service until the hub switch is turned on.
+
 ## Running pipelines and programs
 
 <!-- Source: maintainer canary verification 2026-12-06 (the program report misstated validation, live state and a gate; re-applying the

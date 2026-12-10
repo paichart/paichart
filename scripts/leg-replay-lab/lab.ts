@@ -63,6 +63,10 @@
  *   npm run lab:leg-replay -- producer-corpus --corpus <jsonl> [--harv <jsonl>] [--truth <json>] [--show a|b|c|d1|d2]   # score-producer calibration on the stored corpus (production data, never the repo), $0
  *   npm run lab:leg-replay -- producer-score --run <runDir> [--arm <v>] [--blind <blindDir>]   # every flagged line of every producer sample, ready for the hand read, $0
  *   npm run lab:leg-replay -- producer-proof --run <fakePersistedRunDir>                 # DESIGN §2.2 byte proof of programProducer cells (final, report.md, served calls, score), $0
+ *   npm run lab:leg-replay -- synw-self-test [--mutate truth-from-text|scope-blind|remainder-subtract|origin-blind|fence-blind|ordinal-blind|cap-blind|truncation-blind]  # L-SYN-W1 derived-claim scorer (score-synw.ts), both directions, $0
+ *   npm run lab:leg-replay -- synw-proof --run <fakePersistedRunDir>                     # L-SYN-W1 byte proof of synthesis leaf cells (final, served calls, score, confidence), $0
+ *   npm run lab:leg-replay -- synw-score --run <runDir>[,<runDir>] [--arm v] [--all] | --blind <blindDir>   # every derived-claim flag per report + the proxy tally, $0
+ *   npm run lab:leg-replay -- synw-blind --run <runDir>[,<runDir>] --out <blindDir> [--no-decoys]   # arm-blind packets + stored decoys for the hand read, $0
  *   npm run lab:leg-replay -- count-tokens --experiment <dir> [--only A,B] [--capture-only]  # D7: provider token count of each cell's first call (free count_tokens; no messages call), exact vs a single-call stored total
  *   npm run lab:leg-replay -- golden-build --experiment <dir>                         # NO-REGRESSION golden companion <dir>/golden-v<N> (golden-set.ts), $0
  *   npm run lab:leg-replay -- golden-score --run <runDir>[,<runDir>] --experiment <dir>/golden-v<N>  # per golden case: REPRODUCED / FLIPPED (+ direction), $0
@@ -90,7 +94,7 @@ import { execFileSync } from 'child_process';
 import { loadSnapshot, fetchProtocolRows, fetchTemplateRows, utc, type Snapshot } from './snapshot';
 import { loadProducerContextRow, loadAllHubRows, hubRowsAt } from './snapshot';
 import { scoreProducerReport, producerContextFromRow, legLiveStatus } from './score-producer';
-import { rebuildPrompt, fidelityChecks, producerFidelityChecks, parsedResult, persistedSingleCallInput, sha256, templateTextAsRun, type ProtocolText, type RebuiltPrompt } from './rebuild';
+import { rebuildPrompt, fidelityChecks, producerFidelityChecks, parsedResult, persistedSingleCallInput, sha256, templateTextAsRun, toolDefs, type ProtocolText, type RebuiltPrompt } from './rebuild';
 import { runAuthorLeafNets, runLegSynthesizeNets, summarizeFacts } from './nets';
 import { patchReviewerContext, patchHarvesterEntry } from './chain';
 import type { LiveResult } from './live';
@@ -171,7 +175,7 @@ const RUNS_DIR = path.join(__dirname, 'runs');
  *  `scoring` on these nodes is score-k1.ts K1Scoring. */
 /** L-N1 (held-network step 2): `networkFixture` — the B4 device tier, B5 catalogue tier and B6 register refusal (network-fixtures.ts) in front of
  *  a HARVESTER node's recorded tier. */
-interface NodeSpec { /** L-PRF ADDENDUM 1 (2026-12-06): a programProducer node's UNRECORDED platform READS (`project pov.details` only, never a write) are served from these stored executions' records — same POV, started BEFORE the producer; the latest matching read wins; tier as matched, storedIndex ≥ 10000, residual R-SIBLING-READ (producerSiblingReads). */ platformReadsFrom?: string[]; /** PROGRAM-REPORT-FIDELITY (2026-12-06, DESIGN-model-evaluation.md §1): the node's execution (`authorExecutionId`) is a PROGRAM-SYNTHESIS PRODUCER ("Compose program deliverable …"), replayed alone — no Reviewer, no chain, no nets — with its tool calls served from its record (`tools: 'recorded'`). Scored by score-producer.ts against the program's legs and gates (snapshot.ts producerContextSql). */ programProducer?: boolean; /** C11 / R-HUB: build the hub-guidance rows as they stood at this time (`'run-time'` = the execution's start) from a read-only read of every mcp_tools row (snapshot.ts hubRowsAt); absent ⇒ today's ACTIVE rows. */ hubRowsAt?: string; /** score-producer pre-registered expectations for this cell (per class: the most hand-confirmed hits a `cmp` sample may carry; documentation for the reader until L-PRF freezes the rule). */ producer?: { expect?: Partial<Record<'a' | 'b' | 'c' | 'd1' | 'd2', number>>; why?: string }; /** Read-rule widening controls (2026-11-26, owner option (c)): serve a DECLARED live-read line's descriptor fetch (`scrape_page`, one 'pre' selector) that the node's record does not hold, from the descriptor's pinned published bytes in a stored browser-service envelope (descriptor-fetch.ts, tier `descriptor-fixture`). `tools: 'recorded'` harvesterOnly nodes only. */ descriptorFetch?: import('./descriptor-fetch').DescriptorFetchSpec; /** L-OBS-MLH: sibling Harvester execution ids whose stored FILE reads serve the calls this node's record lacks (pinned both ways). */ recordedToolsFrom?: string[]; /** Config sources read rule (2026-11-25, L-OBS-MLH): `'force-on'` inserts the platform read rule beside the `## Config sources` block of a STORED Harvester's brief (both copies) that ran without it (rebuild.ts `configSourcesReadRule`). harvesterOnly nodes only; the rebuild refuses it unless the shipping gate answers ON. Absent ⇒ as run. 2026-11-26 (widening controls, schedule item 7): `'force-on-unlisted'` — MEASUREMENT ONLY — the same insertion past exactly one shipping refusal, `protocol-not-on-allow-list` (rebuild.ts); every other gate condition still decides. */ configSourcesReadRule?: 'force-on' | 'force-on-unlisted'; /** STEP 3 slice L (independent review F1): `registerRoute: 'faithful'` — on a `tools: 'recorded'` node, a `registry register` is served only where the stored registration is the one the platform would make for the sample's own arguments (recorded-tools.ts `RecordedServeOptions`); else the stub, named `unserved-register`. Opt-in: absent ⇒ every earlier experiment serves as before. */ registerRoute?: 'faithful'; /** L-CS-K (2026-11-16, owner stop item 3): a recorded CLUSTER STATE file (k8s-cluster-fixture.py) — every call to its read-only service is answered from it (k8s-fixtures.ts), never the lab notice. Path relative to the experiment. */ clusterFixture?: string; /** L-CS-K-a (Config sources STEP 2, config-sources-patch.ts): simulate the Config-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. Read only by an arm that composes the Config-sources text. */ configSourcesSnapshot?: 'first-execution'; /** L-CS-K-b: what the cluster service's compare tool ANSWERS the platform's drift call in this cell — a tool-shaped result file (the committed contract fixture by default) or a named call outcome. Never a fact: the call record and `gitLiveDrift` are computed by the shipping code. */ platformDrift?: DriftPlantSpec; /** GOLDEN-REVIEWER-BYTE-FIDELITY (a): this node's persisted held Author cells read its stored `editApplication` (the variant flag, per case; set by golden-build). */ persistedEditApplication?: boolean; /** VALUE-LEG-GIT L-VLG-a (value-lane.ts): simulate the Device-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. */ deviceSourcesSnapshot?: 'first-execution'; /** VALUE-LEG-GIT L-VLG-b: a frozen harvest (committed text + toolCalls) replaces a VALUE leg's stored Harvester, its device facts computed by the shipping nets. */ valueHarvest?: import('./value-lane').ValueHarvestSpec; /** L-CS-N (owner 2026-11-05): replace the frozen Harvester's calls by Git reads served from a fixture (git-harvest-plant.ts). */ harvestFromFixture?: import('./git-harvest-plant').HarvestFromFixture; /** L-CS-N ADDENDUM (h): replace the frozen Harvester's calls by a step-3 Harvester LAB SAMPLE's calls (git-harvest-plant.ts withSampleHarvest). */ harvestFromSample?: string; /** L-CS-N: re-stamp a PERSISTED (planted) Author purely over the arm's held files (the L-9 pure applier), as the edit step would. */ restampPersisted?: boolean; /** L-CS-N: score-csn.ts readings for this node (CsnScoring). */ csn?: import('./score-csn').CsnScoring; /** L-CS-N (ME-B3): the node's rows come from a self-host install — its cached snapshot must carry that provenance (and a node without it must not). */ provenance?: 'self-host'; /** L-CS-N: the stored verdict the provenance check must reproduce (R-FWA3: approved/92). */ provenanceExpect?: { approved: boolean; confidence: number }; /** ME-P2-6: arms of a planted node that DELIBERATELY run without the plant (named, never silent). */ unplantedArms?: string[]; networkFixture?: NetworkFixtureSpec; fileFixture?: string; fixturePlants?: string[]; harvesterSourceByVariant?: Record<string, string>; authorSourceByVariant?: Record<string, string>; /** L-S3-a (L-CS-O stage 3, upstream-samples.ts): an AUTHOR cell's Harvester AND Architect entries from lab samples, per arm. */ upstreamFromSamplesByVariant?: Record<string, { harvester: string; architect: string }>; reviewerBaseEdit?: string; diffMustShow?: string[]; architectOnly?: boolean; scoring?: import('./score-edits').NodeScoring | import('./score-k1').K1Scoring; id: string; authorExecutionId: string; kind: string; originalVersion?: string; variants: string[]; why?: string; authorPlant?: string; expect?: string; reviewerExecutionId?: string; ownerRowItemMap?: string; n?: number; nByVariant?: Record<string, number>; inputEdits?: string; harvesterOnly?: boolean; tools?: 'stub' | 'recorded' }
+interface NodeSpec { /** L-SYN-W1 (2026-12-09, synthesis-leaf.ts): an artifact-synthesis LEAF replayed alone — 'writer' = the synthesisWriter kind (Editorial Writer), 'harvester' = the Artifact Harvester — over its FROZEN chained upstream; scored by score-synw.ts against `synthesisChain.acquirer`'s stored tool results. */ synthesisLeaf?: 'writer' | 'harvester' | 'reviewer'; /** L-SYN-W1: the cell's chain — the Acquirer (ground truth) and, for a writer, its fixed upstream Harvester; golden v16: for a reviewer leaf, the persisted Writer. */ synthesisChain?: { acquirer: string; harvester?: string; writer?: string }; /** L-PRF ADDENDUM 1 (2026-12-06): a programProducer node's UNRECORDED platform READS (`project pov.details` only, never a write) are served from these stored executions' records — same POV, started BEFORE the producer; the latest matching read wins; tier as matched, storedIndex ≥ 10000, residual R-SIBLING-READ (producerSiblingReads). */ platformReadsFrom?: string[]; /** PROGRAM-REPORT-FIDELITY (2026-12-06, DESIGN-model-evaluation.md §1): the node's execution (`authorExecutionId`) is a PROGRAM-SYNTHESIS PRODUCER ("Compose program deliverable …"), replayed alone — no Reviewer, no chain, no nets — with its tool calls served from its record (`tools: 'recorded'`). Scored by score-producer.ts against the program's legs and gates (snapshot.ts producerContextSql). */ programProducer?: boolean; /** C11 / R-HUB: build the hub-guidance rows as they stood at this time (`'run-time'` = the execution's start) from a read-only read of every mcp_tools row (snapshot.ts hubRowsAt); absent ⇒ today's ACTIVE rows. */ hubRowsAt?: string; /** score-producer pre-registered expectations for this cell (per class: the most hand-confirmed hits a `cmp` sample may carry; documentation for the reader until L-PRF freezes the rule). */ producer?: { expect?: Partial<Record<'a' | 'b' | 'c' | 'd1' | 'd2', number>>; why?: string }; /** Read-rule widening controls (2026-11-26, owner option (c)): serve a DECLARED live-read line's descriptor fetch (`scrape_page`, one 'pre' selector) that the node's record does not hold, from the descriptor's pinned published bytes in a stored browser-service envelope (descriptor-fetch.ts, tier `descriptor-fixture`). `tools: 'recorded'` harvesterOnly nodes only. */ descriptorFetch?: import('./descriptor-fetch').DescriptorFetchSpec; /** L-OBS-MLH: sibling Harvester execution ids whose stored FILE reads serve the calls this node's record lacks (pinned both ways). */ recordedToolsFrom?: string[]; /** Config sources read rule (2026-11-25, L-OBS-MLH): `'force-on'` inserts the platform read rule beside the `## Config sources` block of a STORED Harvester's brief (both copies) that ran without it (rebuild.ts `configSourcesReadRule`). harvesterOnly nodes only; the rebuild refuses it unless the shipping gate answers ON. Absent ⇒ as run. 2026-11-26 (widening controls, schedule item 7): `'force-on-unlisted'` — MEASUREMENT ONLY — the same insertion past exactly one shipping refusal, `protocol-not-on-allow-list` (rebuild.ts); every other gate condition still decides. */ configSourcesReadRule?: 'force-on' | 'force-on-unlisted'; /** STEP 3 slice L (independent review F1): `registerRoute: 'faithful'` — on a `tools: 'recorded'` node, a `registry register` is served only where the stored registration is the one the platform would make for the sample's own arguments (recorded-tools.ts `RecordedServeOptions`); else the stub, named `unserved-register`. Opt-in: absent ⇒ every earlier experiment serves as before. */ registerRoute?: 'faithful'; /** L-CS-K (2026-11-16, owner stop item 3): a recorded CLUSTER STATE file (k8s-cluster-fixture.py) — every call to its read-only service is answered from it (k8s-fixtures.ts), never the lab notice. Path relative to the experiment. */ clusterFixture?: string; /** L-CS-K-a (Config sources STEP 2, config-sources-patch.ts): simulate the Config-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. Read only by an arm that composes the Config-sources text. */ configSourcesSnapshot?: 'first-execution'; /** L-CS-K-b: what the cluster service's compare tool ANSWERS the platform's drift call in this cell — a tool-shaped result file (the committed contract fixture by default) or a named call outcome. Never a fact: the call record and `gitLiveDrift` are computed by the shipping code. */ platformDrift?: DriftPlantSpec; /** GOLDEN-REVIEWER-BYTE-FIDELITY (a): this node's persisted held Author cells read its stored `editApplication` (the variant flag, per case; set by golden-build). */ persistedEditApplication?: boolean; /** VALUE-LEG-GIT L-VLG-a (value-lane.ts): simulate the Device-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. */ deviceSourcesSnapshot?: 'first-execution'; /** VALUE-LEG-GIT L-VLG-b: a frozen harvest (committed text + toolCalls) replaces a VALUE leg's stored Harvester, its device facts computed by the shipping nets. */ valueHarvest?: import('./value-lane').ValueHarvestSpec; /** L-CS-N (owner 2026-11-05): replace the frozen Harvester's calls by Git reads served from a fixture (git-harvest-plant.ts). */ harvestFromFixture?: import('./git-harvest-plant').HarvestFromFixture; /** L-CS-N ADDENDUM (h): replace the frozen Harvester's calls by a step-3 Harvester LAB SAMPLE's calls (git-harvest-plant.ts withSampleHarvest). */ harvestFromSample?: string; /** L-CS-N: re-stamp a PERSISTED (planted) Author purely over the arm's held files (the L-9 pure applier), as the edit step would. */ restampPersisted?: boolean; /** L-CS-N: score-csn.ts readings for this node (CsnScoring). */ csn?: import('./score-csn').CsnScoring; /** L-CS-N (ME-B3): the node's rows come from a self-host install — its cached snapshot must carry that provenance (and a node without it must not). */ provenance?: 'self-host'; /** L-CS-N: the stored verdict the provenance check must reproduce (R-FWA3: approved/92). */ provenanceExpect?: { approved: boolean; confidence: number }; /** ME-P2-6: arms of a planted node that DELIBERATELY run without the plant (named, never silent). */ unplantedArms?: string[]; networkFixture?: NetworkFixtureSpec; fileFixture?: string; fixturePlants?: string[]; harvesterSourceByVariant?: Record<string, string>; authorSourceByVariant?: Record<string, string>; /** L-S3-a (L-CS-O stage 3, upstream-samples.ts): an AUTHOR cell's Harvester AND Architect entries from lab samples, per arm. */ upstreamFromSamplesByVariant?: Record<string, { harvester: string; architect: string }>; reviewerBaseEdit?: string; diffMustShow?: string[]; architectOnly?: boolean; scoring?: import('./score-edits').NodeScoring | import('./score-k1').K1Scoring; id: string; authorExecutionId: string; kind: string; originalVersion?: string; variants: string[]; why?: string; authorPlant?: string; expect?: string; reviewerExecutionId?: string; ownerRowItemMap?: string; n?: number; nByVariant?: Record<string, number>; inputEdits?: string; harvesterOnly?: boolean; tools?: 'stub' | 'recorded' }
 interface Measure { name: string; kind: 'count' | 'expected-output-blocks'; regex?: string; flags?: string; contentRegex?: string; lineRegex?: string; why?: string }
 interface Experiment {
   label: string; n: number; flags: Record<string, string>;
@@ -749,12 +753,19 @@ interface Job { node: NodeSpec; variant: string; protocol: ProtocolText; snap: S
   /** 2026-11-10 (objective-of-record.ts): a requirements Reviewer's objective fetch source (null ⇒ not a requirements Reviewer). */
   objective?: ObjectiveSource | null;
   /** PROGRAM-REPORT-FIDELITY: a producer cell — its scorer context (the program's legs and gates). */
-  producerOnly?: boolean; producerContext?: import('./score-producer').ProducerContext }
+  producerOnly?: boolean; producerContext?: import('./score-producer').ProducerContext;
+  /** L-SYN-W1: a synthesis leaf cell — its ground truth (the Acquirer's parsed results) and the upstream text it read (for ORIGIN). */
+  synthesisLeaf?: 'writer' | 'harvester' | 'reviewer'; synthesisTruth?: { evidence: import('./score-synw').SynwEvidenceDoc[]; upstream: string; acquirer: string } }
 
 async function prepare(exp: Experiment, dir: string, nodes: NodeSpec[], variants: string[] | null, out: string, protocolOverride?: ProtocolText) {
   const jobs: Job[] = [];
   const nodeReports: Record<string, any> = {};
   for (const node of nodes) {
+    if (node.synthesisLeaf) {
+      const p = await prepareSynthesisLeaf(exp, dir, node, variants, out);
+      jobs.push(...p.jobs); nodeReports[node.id] = p.report;
+      continue;
+    }
     if (node.programProducer) {
       const p = await prepareProducer(exp, dir, node, variants, out);
       jobs.push(...p.jobs); nodeReports[node.id] = p.report;
@@ -1651,6 +1662,147 @@ async function runProducerSample(job: Job, i: number, sd: string, sample: Record
   return a.costUsd;
 }
 
+// ───────────────────────────── L-SYN-W1: the synthesis leaf node kinds (synthesis-leaf.ts) ─────────────────────────────
+
+/** The text the leaf READ from its one chained upstream (the sanitized chained finalResponse) — the ORIGIN reference of score-synw. */
+function synthesisUpstreamText(snap: Snapshot): string {
+  const cf = (snap.author.exec.config as any)?.inputContext?.chainedFrom;
+  return Array.isArray(cf) && cf.length === 1 ? String(cf[0]?.finalResponse ?? '') : '';
+}
+
+async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec, variants: string[] | null, out: string): Promise<{ jobs: Job[]; report: Record<string, any> }> {
+  const sl = await import('./synthesis-leaf');
+  const sw = await import('./score-synw');
+  const lever = node.variants.flatMap((v) => onlyDiffersRefusals(exp, v, exp.nodes));
+  if (lever.length) throw new Error(`ONE LEVER: ${[...new Set(lever)].join(' | ')}`);
+  const refusals = sl.synthesisNodeRefusals(node as any, exp.variants as any);
+  if (refusals.length) throw new Error(`SYNTHESIS NODE: ${refusals.join(' | ')}`);
+  const leaf = node.synthesisLeaf!; const chain = node.synthesisChain!;
+  let snap = loadSnapshot(node.authorExecutionId);
+  const acq = loadSnapshot(chain.acquirer);
+  const up = leaf === 'writer' ? loadSnapshot(chain.harvester!) : leaf === 'reviewer' ? loadSnapshot(chain.writer!) : null;
+  const ident = sl.synthesisIdentityRefusals(leaf, snap, chain, acq, up);
+  if (ident.length) throw new Error(`SYNTHESIS IDENTITY: ${ident.join(' | ')}`);
+  let hub: Record<string, any> | null = null;
+  if (node.hubRowsAt) {
+    const at = node.hubRowsAt === 'run-time' ? String(snap.author.exec.startTime) : node.hubRowsAt;
+    const h = hubRowsAt(loadAllHubRows(), at);
+    snap = { ...snap, mcpTools: h.rows as Snapshot['mcpTools'] };
+    hub = { at, rows: h.rows.length, addedVsToday: h.added, removedVsToday: h.removed, residuals: ['a row deleted outright is invisible', "each row's tool list is TODAY's (capabilities are not versioned)", 'production lists rows in heap order, the lab by name'] };
+  }
+  const evidence = sw.acquirerEvidence(parsedResult(acq.author));
+  if (!evidence.length) throw new Error(`${node.id}: the Acquirer ${chain.acquirer} holds no stored service result — no ground truth (the brief's stop condition)`);
+  const upstream = synthesisUpstreamText(snap);
+  const ares = parsedResult(snap.author)!;
+  const stored = storedCallsOf(snap.author);
+  const persistedScore = sw.scoreSynthesisReport(String(ares.finalResponse ?? ''), evidence, upstream);
+  const nodeDir = path.join(out, node.id);
+  fs.mkdirSync(nodeDir, { recursive: true });
+  fs.writeFileSync(path.join(nodeDir, 'persisted.leaf.md'), String(ares.finalResponse ?? ''));
+  fs.writeFileSync(path.join(nodeDir, 'upstream.md'), upstream);
+  fs.writeFileSync(path.join(nodeDir, 'truth.json'), JSON.stringify(evidence, null, 1)); // production data — runs/ is gitignored
+  fs.writeFileSync(path.join(nodeDir, 'persisted.synwScore.json'), JSON.stringify(persistedScore, null, 2));
+  const tl = ares.toolLoop ?? {};
+  const report: Record<string, any> = {
+    authorExecutionId: snap.author.exec.id, ownTaskId: snap.author.task.id ?? null, reviewerExecutionId: null, kind: node.kind, synthesisLeaf: leaf, tools: 'recorded', root: snap.leg?.id ?? null, chain,
+    persisted: { authorOutputTokens: snap.author.exec.outputTokens, chars: String(ares.finalResponse ?? '').length, stopReason: tl.finalStopReason ?? null, turns: tl.totalTurns ?? null,
+      confidence: ares.confidenceScore ?? null, singleCallInputTokens: persistedSingleCallInput(snap.author), startTime: snap.author.exec.startTime, modelUsed: snap.author.exec.modelUsed },
+    persistedScore: { claims: persistedScore.claims.length, perStatus: persistedScore.perStatus, contradicted: persistedScore.contradicted, contradictedOwn: persistedScore.contradictedOwn,
+      contradictedUpstream: persistedScore.contradictedUpstream, derivedProxy: persistedScore.derivedProxy, evidence: persistedScore.evidence, coverage: { anchors: persistedScore.coverage.anchors, named: persistedScore.coverage.named } },
+    upstreamChars: upstream.length,
+    record: { calls: stored.length, byTool: stored.map((c) => `${c.tool}.${(c.args as any)?.action ?? ''}`), failed: stored.filter((c) => !c.success).length, truncatedAtPersist: stored.filter((c) => c.truncatedAtPersist).length },
+    ...(hub ? { hubRowsAt: hub } : {}),
+    variants: {},
+  };
+  const jobs: Job[] = [];
+  for (const v of node.variants.filter((x) => !variants || variants.includes(x))) {
+    // The leaf runs its template's NAMED protocol (artifact-synthesis-protocol): the experiment's pinned baseline row, whose version must be
+    // the one the stored execution ran (protocolInjection.delta) — the count-tokens proof then shows the bytes are the same.
+    const protocol = protocolFor(exp, dir, snap, v);
+    const ranVersion = parsedResult(snap.author)?.protocolInjection?.delta?.version ?? null;
+    if (protocol.version !== ranVersion) throw new Error(`${node.id}/${v}: the pinned ${protocol.name} is ${protocol.version}; the stored execution ran ${ranVersion} — pin the version it ran`);
+    const armSnap = snap; const base = String(snap.author.exec.config?.systemPrompt ?? ''); const candidate = false;
+    const author = withModel(await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config' }), exp.variants[v]?.authorModel ?? null, exp.variants[v]?.authorEffort ?? null);
+    const vd = path.join(nodeDir, v);
+    fs.mkdirSync(vd, { recursive: true });
+    fs.writeFileSync(path.join(vd, 'author.system.md'), author.system);
+    fs.writeFileSync(path.join(vd, 'author.user.md'), author.user);
+    if (!upstream.length || !author.user.includes(upstream)) throw new Error(`${node.id}/${v}: the fixed upstream text is not in the rebuilt user prompt verbatim — the fixed side moved`);
+    const fid = [...fidelityChecks(armSnap, 'author', author), ...producerFidelityChecks(armSnap, author, base, candidate)];
+    report.variants[v] = {
+      protocol: { name: protocol.name, version: protocol.version, source: protocol.source, sha256: sha256(protocol.text) },
+      models: { author: author.model, reviewer: null, authorEffort: effortOf(author), reviewerEffort: null, authorOverridden: !!(exp.variants[v]?.authorModel || exp.variants[v]?.authorEffort), reviewerOverridden: false },
+      template: { frozen: true },
+      authorPromptSha: author.hashes, reviewerSystemSha: null, systemChars: author.system.length, userChars: author.user.length,
+      // A model arm changes `model` BY DESIGN (the lever); it is named, not a failure.
+      fidelityFailures: fid.filter((c) => c.ok === false && !(candidate && c.name === 'template.systemPromptFrozen') && !(exp.variants[v]?.authorModel && c.name === 'model')).map((c) => `${c.name}: ${c.detail}`),
+      fidelity: fid.map((c) => ({ name: c.name, ok: c.ok, detail: c.detail })),
+      notes: author.notes,
+    };
+    jobs.push({ expDir: dir, node, variant: v, protocol, snap: armSnap, author, reviewerBase: null, reviewerTemplate: null,
+      dropTemplateDirective: false, reviewerModel: null, reviewerEffort: null, persistedAuthor: null, stored, held: null, authorOnly: true,
+      synthesisLeaf: leaf, synthesisTruth: { evidence, upstream, acquirer: chain.acquirer } });
+  }
+  return { jobs, report };
+}
+
+async function runSynthesisSample(job: Job, i: number, sd: string, sample: Record<string, any>, apiKey: string, fake: boolean, onCall?: (c: any) => void): Promise<number> {
+  const { runLive, fakeReplayToolCalls, TOOL_STUB_RESULT } = await import('./live');
+  const sl = await import('./synthesis-leaf');
+  const sw = await import('./score-synw');
+  const ares = parsedResult(job.snap.author)!;
+  // The one platform write a Harvester made (`perform task.comment`) is served from the record and NEVER executed.
+  const recorded = createRecordedToolServer(job.stored ?? [], TOOL_STUB_RESULT, {});
+  const gen = fake ? fakeReplayToolCalls(ares.toolCalls ?? [], ares.finalResponse, job.snap.author.exec.modelUsed) : undefined;
+  const a = await runLive(job.author, { executionId: `lab-${job.node.id}-${job.variant}-${i}-s`, taskId: job.snap.author.task.id, taskType: job.snap.author.task.type, apiKey, toolServer: recorded, generateTextOverride: gen, onCall });
+  // The paid output is written FIRST, so a fault in any check below never loses a sample.
+  fs.writeFileSync(path.join(sd, 'leaf.md'), a.finalResponse);
+  fs.writeFileSync(path.join(sd, 'report.md'), a.finalResponse); // the blind packet's file (synw-blind)
+  fs.writeFileSync(path.join(sd, 'toolCallRecords.json'), JSON.stringify(a.toolCallRecords, null, 2));
+  // ADDENDUM 1 (2026-12-10): a read of the leaf's OWN task context / an own-task comment stub is a named residual, not invalid.
+  const validity = sl.synthesisSampleValidity(job.synthesisLeaf!, recorded.log, a.toolCallRecords as Array<Record<string, any>>, String(job.snap.author.task.id ?? '') || null);
+  const recs = (a.toolCallRecords as Array<Record<string, any>>).filter((t) => t.tool !== 'read_more');
+  const bytes = (await import('./recorded-tools')).servedBytesCheck(recorded.log, recs, job.stored ?? []);
+  const score = sw.scoreSynthesisReport(a.finalResponse, job.synthesisTruth!.evidence, job.synthesisTruth!.upstream);
+  fs.writeFileSync(path.join(sd, 'synwScore.json'), JSON.stringify(score, null, 2));
+  const first = a.calls[0];
+  // golden v16: a reviewer leaf's verdict, transcribed by the SHIPPING parser (as report-measures.ts reads publication_reviewer); golden-score reads `verdict.approved`.
+  const rv = job.synthesisLeaf === 'reviewer' ? parseReviewerVerdict(a.finalResponse) : null;
+  Object.assign(sample, {
+    ...(rv ? { verdict: { approved: rv.approved, blocking: rv.blocking } } : {}),
+    synthesisLeaf: job.synthesisLeaf, valid: validity.valid, invalidReason: validity.reason, residuals: validity.residuals, servedCalls: validity.calls, servedBytes: bytes,
+    synw: { claims: score.claims.length, perStatus: score.perStatus, contradicted: score.contradicted, contradictedOwn: score.contradictedOwn, contradictedUpstream: score.contradictedUpstream, derivedProxy: score.derivedProxy, coverage: score.coverage },
+    tokens: { firstCallInput: first ? first.inputTokens + first.cacheCreationTokens + first.cacheReadTokens : null, persistedSingleCallInput: persistedSingleCallInput(job.snap.author) },
+    author: { confidence: a.confidenceScore, stopReason: a.finalStopReason, turns: a.turns, toolCalls: a.toolCalls, diagnosticRetryUsed: a.diagnosticRetryUsed, chars: a.finalResponse.length, durationMs: a.durationMs },
+    calls: a.calls.map((c) => ({ role: job.synthesisLeaf, ...c })),
+    costUsd: a.costUsd,
+  });
+  console.log(`   ${validity.valid ? '·' : '⚠️'} ${job.node.id} ${job.variant} #${i} · ${a.finalResponse.length} chars · claims ${score.claims.length} · CONTRADICTED ${score.contradicted} (own ${score.contradictedOwn}) · computed ${score.perStatus.computed} · anchors ${score.coverage.named}/${score.coverage.anchors} · calls ${validity.calls.join(',') || 'none'}${validity.residuals.length ? ` · residual ${validity.residuals.join(',')}` : ''}${validity.valid ? '' : ` — INVALID (${validity.reason})`} · conf ${a.confidenceScore ?? '—'} · $${a.costUsd.toFixed(3)}`);
+  return a.costUsd;
+}
+
+/**
+ * golden v16 (HUB-COMPUTE Q-7): the `services` tool definition is built ONCE at module load from HUB_AGGREGATE_ENABLED
+ * (lib/mcp/server/config/aggregate-flag.js), so one process builds one toolDefs for every prompt. An arm with `servicesToolDefs:
+ * 'flag-on'` (the Q-7 lever) runs only in a process started with HUB_AGGREGATE_ENABLED=true, and every arm of the experiment must
+ * agree; a process with the flag on is refused for an experiment that does not declare it (production runs flag-off — such a run would
+ * silently measure other tool bytes). `requireServicesToolDefsSha256` pins the exact bytes. Setting the flag in experiment.flags is
+ * refused (too late: the schemas are built before the flags are applied). Returns the bytes' sha256 and the flag, for the manifest.
+ */
+export function servicesToolDefsGuard(exp: { flags?: Record<string, string>; variants: Record<string, any>; requireServicesToolDefsSha256?: string }, env: Record<string, string | undefined> = process.env, sha: string = sha256(JSON.stringify(toolDefs(['services'])))): { sha256: string; flagOn: boolean; declared: string | null } {
+  if (exp.flags && 'HUB_AGGREGATE_ENABLED' in exp.flags) throw new Error('experiment.flags sets HUB_AGGREGATE_ENABLED: too late (the services schema is built at module load) — set it in the shell and declare servicesToolDefs on the arms');
+  const vals = new Set(Object.values(exp.variants).map((v) => (v?.servicesToolDefs ?? null) as string | null));
+  const flagOn = env.HUB_AGGREGATE_ENABLED === 'true';
+  const declared = [...vals].find((x) => x !== null) ?? null;
+  if (declared !== null) {
+    if (vals.size !== 1) throw new Error(`servicesToolDefs: every arm must declare the same value (one process builds one services toolDefs); got ${[...vals].map(String).join(', ')}`);
+    if (declared !== 'flag-on') throw new Error(`servicesToolDefs: only 'flag-on' is a lever (got ${declared})`);
+    if (!flagOn) throw new Error("servicesToolDefs 'flag-on': start the process with HUB_AGGREGATE_ENABLED=true (this one builds the flag-off services toolDefs)");
+  } else if (flagOn) throw new Error('this process builds FLAG-ON services toolDefs (HUB_AGGREGATE_ENABLED=true), and no arm declares servicesToolDefs — production runs flag-off; unset it');
+  if (exp.requireServicesToolDefsSha256 && exp.requireServicesToolDefsSha256 !== sha) throw new Error(`services toolDefs sha256 ${sha.slice(0, 12)}… ≠ the pinned ${exp.requireServicesToolDefsSha256.slice(0, 12)}… — this tree builds other bytes than the experiment registered`);
+  return { sha256: sha, flagOn, declared };
+}
+
 function estimate(jobs: Job[], defaultN: number, nOverride?: number) {
   let upper = 0; let expected = 0; let calls = 0;
   const rows: string[] = [];
@@ -1672,7 +1824,7 @@ function estimate(jobs: Job[], defaultN: number, nOverride?: number) {
       const per = costForExecution({ inputTokens: e.inputTokens ?? 0, outputTokens: e.outputTokens ?? aOut, cacheReadTokens: e.cacheReadTokens ?? 0, cacheCreationTokens: e.cacheCreationTokens ?? 0 }, j.author.model, new Date()).costUsd ?? 0;
       const n = j.node.nByVariant?.[j.variant] === 0 ? 0 : (nOverride ?? j.node.nByVariant?.[j.variant] ?? j.node.n ?? defaultN);
       upper += n * per; expected += n * per; calls += n * Math.max(1, (parsedResult(j.snap.author)?.toolLoop?.totalTurns ?? 0) + 1);
-      rows.push(`  ${j.node.id.padEnd(7)} ${j.variant.padEnd(9)} ${j.architectOnly ? 'architect' : j.producerOnly ? 'producer' : 'harvester'}[${shortModel(j.author.model)}/${effortOf(j.author)}, tools ${j.stored ? `recorded (${j.stored.length} stored calls)` : 'stub'}] persisted mix ${e.inputTokens ?? 0} in/${e.cacheCreationTokens ?? 0} write/${e.cacheReadTokens ?? 0} read/${e.outputTokens ?? 0} out · ${n}× ≈ $${(n * per).toFixed(2)}`);
+      rows.push(`  ${j.node.id.padEnd(7)} ${j.variant.padEnd(9)} ${j.architectOnly ? 'architect' : j.synthesisLeaf ? `synthesis-${j.synthesisLeaf}` : j.producerOnly ? 'producer' : 'harvester'}[${shortModel(j.author.model)}/${effortOf(j.author)}, tools ${j.stored ? `recorded (${j.stored.length} stored calls)` : 'stub'}] persisted mix ${e.inputTokens ?? 0} in/${e.cacheCreationTokens ?? 0} write/${e.cacheReadTokens ?? 0} read/${e.outputTokens ?? 0} out · ${n}× ≈ $${(n * per).toFixed(2)}`);
       continue;
     }
     const rOut = j.snap.reviewer!.exec.outputTokens ?? 6000;
@@ -1766,6 +1918,7 @@ async function run(args: Args) {
     if (got.toLowerCase() !== needPin.toLowerCase()) throw new Error(`${exp.label} requires the Git file source pin ${needPin}; this process runs ${got} — run it as GIT_FILE_SOURCE_PIN=${needPin} npx ts-node -r tsconfig-paths/register scripts/leg-replay-lab/lab.ts run --experiment …`);
     console.log(`   Git file source pin ${got} (required by the experiment)`);
   }
+  const svc = servicesToolDefsGuard(exp as any);
   for (const [k, v] of Object.entries(exp.flags)) process.env[k] = v;
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -1773,6 +1926,7 @@ async function run(args: Args) {
   fs.mkdirSync(out, { recursive: true });
   const code = codeState();
   console.log(`🧪 leg replay lab — ${exp.label} · ${args.spend ? 'LIVE (--spend)' : args.fakeLlm ? 'FAKE MODEL, $0' : 'DRY RUN, $0'} · n=${n} · out ${path.relative(REPO, out)}`);
+  if (svc.declared) console.log(`   services toolDefs ${svc.sha256.slice(0, 12)}… (${svc.declared}; HUB_AGGREGATE_ENABLED=${svc.flagOn})`);
   console.log(`   code ${code.head.slice(0, 12)}${Object.keys(code.dirty).length ? ` + ${Object.keys(code.dirty).length} modified/untracked file(s) under lib/ scripts/ prisma/ (lab excluded): ${Object.keys(code.dirty).join(', ')}` : ' (clean)'}`);
 
   // ME-P2-6: refuse an arm that would run without its node's plant unless the node names it in `unplantedArms` — before any call.
@@ -1826,6 +1980,12 @@ async function run(args: Args) {
       for (const [v, vr] of Object.entries<any>(r.variants)) if (vr.fidelityFailures?.length) console.log(`      ⚠️ ${v}: ${vr.fidelityFailures.join(' | ')}`);
       continue;
     }
+    if (r.synthesisLeaf) {
+      const ps = r.persistedScore;
+      console.log(`   ${id.padEnd(7)} synthesis ${r.synthesisLeaf} · root ${r.root} · acquirer ${r.chain.acquirer} (${ps.evidence.docs} result doc(s), ${ps.evidence.truncated} truncated: ${ps.evidence.sources.join(', ')})${r.chain.harvester ? ` · upstream Harvester ${r.chain.harvester}` : ''} · persisted: ${ps.claims} claim(s) — field ${ps.perStatus.field} · computed ${ps.perStatus.computed} · CONTRADICTED ${ps.contradicted} (own ${ps.contradictedOwn} / upstream ${ps.contradictedUpstream}) · unbound ${ps.perStatus.unbound} · pointer ${ps.perStatus.pointer} · anchors ${ps.coverage.named}/${ps.coverage.anchors} (proxies — read them) · record ${r.record.calls} call(s)${r.hubRowsAt ? ` · hub rows at ${r.hubRowsAt.at} (${r.hubRowsAt.rows})` : ''}`);
+      for (const [v, vr] of Object.entries<any>(r.variants)) console.log(`      ${v}: model ${vr.models.author}/${vr.models.authorEffort}${vr.fidelityFailures.length ? ` · ⚠️ ${vr.fidelityFailures.join(' | ')}` : ' · fidelity ✓'}`);
+      continue;
+    }
     if (r.programProducer) {
       const ps = r.persistedScore?.perClass;
       console.log(`   ${id.padEnd(7)} producer control pass: stored report.md = shipping extraction of the stored finalResponse ${c.reportEqualsStrippedFinal === true ? '✓' : c.reportEqualsStrippedFinal === false ? `✗ (reportMdSource ${JSON.stringify(c.reportMdSource)})` : '— (no stored report.md)'} · legs ${r.program.legs.map((l: any) => l.live).join('/')} · gates ${r.program.gates.length} · persisted score a${ps?.a.lines ?? '—'} b${ps?.b.lines ?? '—'} c${ps?.c.lines ?? '—'} d1 ${ps?.d1.lines ?? '—'} d2 ${ps?.d2.lines ?? '—'} (proxies — read them) · record ${r.record.calls} call(s)${r.siblingReads ? ` · R-SIBLING-READ: ${r.siblingReads.reads.map((x: any) => `${x.key} from ${x.from} (${x.gapSeconds} s before)`).join(', ')}` : ''}${r.hubRowsAt ? ` · hub rows at ${r.hubRowsAt.at} (${r.hubRowsAt.rows}; vs today +[${r.hubRowsAt.addedVsToday.join(', ')}] −[${r.hubRowsAt.removedVsToday.join(', ')}])` : ' · hub rows = TODAY (R-HUB unless the run started after the last hub cut)'}`);
@@ -1854,7 +2014,7 @@ async function run(args: Args) {
   const manifest = {
     label: exp.label, startedAt: new Date().toISOString(), spend: !!args.spend, fakeLlm: args.fakeLlm ?? null, n, flags: exp.flags, warmFirst: !args.noWarmFirst,
     batch: args.batch ? { transport: 'message-batches', roles: 'author, reviewer, architect (harvester standard)', cacheTtl: '1h', dropped: 'betas + fallbacks where the provider sends them (Opus 5.5)', divergences: ['served tier = batch', 'loop deadline extended (time-budget decisions read ample time)', 'no server-side refusal fallback'] } : null,
-    code, experimentDir: dir ? path.relative(REPO, dir) : null, nodes: nodeReports, estimate: { expectedUsd: est.expected, upperUsd: est.upper, calls: est.calls },
+    code, experimentDir: dir ? path.relative(REPO, dir) : null, servicesToolDefs: svc, nodes: nodeReports, estimate: { expectedUsd: est.expected, upperUsd: est.upper, calls: est.calls },
   };
   fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
   if (!args.spend && !args.fakeLlm) {
@@ -1889,8 +2049,9 @@ async function run(args: Args) {
   const captures: import('./batch-transport').CaptureRecord[] = [];
   const transport = transportProof ? installBatchTransport({ mode: 'capture', ttl: '1h', onCapture: (r) => captures.push(r) })
     : args.batch ? installBatchTransport({ mode: 'batch', ttl: '1h', log: (m) => console.log(m) }) : null;
-  // Author / Reviewer / Architect samples run in the batch scope; Harvesters (many turns, cache-read heavy) stay standard.
-  const batchScoped = <T extends { job: Job }>(fn: (t: T) => Promise<void>) => (t: T) => inBatchScope(!!transport && (!!t.job.architectOnly || !!t.job.producerOnly || !!t.job.reviewerBase), () => fn(t));
+  // Author / Reviewer / Architect samples run in the batch scope; Harvesters (many turns, cache-read heavy) stay standard. L-SYN-W1: a
+  // SYNTHESIS leaf (Writer: one call; artifact Harvester: one call, or two after a served comment write) is batched — the many-turn reason does not apply.
+  const batchScoped = <T extends { job: Job }>(fn: (t: T) => Promise<void>) => (t: T) => inBatchScope(!!transport && (!!t.job.architectOnly || !!t.job.producerOnly || !!t.job.synthesisLeaf || !!t.job.reviewerBase), () => fn(t));
   let spent = 0;
   let stopped = false;
   // L-CS-K cap (2026-11-16): checked before EVERY model call (live.ts setLabCallGuard), not only when a sample starts.
@@ -1948,6 +2109,12 @@ async function run(args: Args) {
     const racy = async (p: Promise<number>) => { if (process.env.LAB_TEST_SPEND_MUTATION === 'racy') spent += await p; else await p; };
     if (job.architectOnly) {
       try { await racy(runArchitectSample(job, i, sd, sample, apiKey, providerFake, onCall)); }
+      catch (e) { failed(e); }
+      fs.writeFileSync(path.join(sd, 'sample.json'), JSON.stringify(sample, null, 2));
+      return;
+    }
+    if (job.synthesisLeaf) {
+      try { await racy(runSynthesisSample(job, i, sd, sample, apiKey, providerFake, onCall)); }
       catch (e) { failed(e); }
       fs.writeFileSync(path.join(sd, 'sample.json'), JSON.stringify(sample, null, 2));
       return;
@@ -2463,7 +2630,7 @@ function summarize(out: string, measures?: Measure[]) {
   const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.json'), 'utf8'));
   const rows: Array<Record<string, any>> = [];
   for (const node of Object.keys(manifest.nodes)) {
-    if (manifest.nodes[node].programProducer) continue; // read by producer-score, not by the verdict summary
+    if (manifest.nodes[node].programProducer || manifest.nodes[node].synthesisLeaf) continue; // read by producer-score / synw-score, not by the verdict summary
     const nd = path.join(out, node);
     for (const v of fs.readdirSync(nd).filter((d) => fs.statSync(path.join(nd, d)).isDirectory())) {
       const samples = fs.readdirSync(path.join(nd, v)).filter((d) => d.startsWith('sample-'))
@@ -2679,6 +2846,7 @@ async function countTokensCmd(args: Args): Promise<number> {
   if (!args.experiment) throw new Error('count-tokens needs --experiment <dir> [--only A,B] [--variants v]');
   const dir = path.resolve(args.experiment);
   const exp = loadExperiment(dir);
+  servicesToolDefsGuard(exp as any);
   for (const [k, v] of Object.entries(exp.flags)) process.env[k] = v;
   const nodes = exp.nodes.filter((nd) => !args.only || args.only.includes(nd.id));
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -2759,6 +2927,105 @@ if (require.main === module) {
     if (args.cmd === 'summarize') return summarize(path.resolve(args.run!));
     if (args.cmd === 'snapshot') return snapshotInfo(args);
     if (args.cmd === 'provenance-check') { process.exitCode = await provenanceCheck(args); return; }
+    if (args.cmd === 'synw-self-test') {
+      const sw = await import('./score-synw');
+      const m = process.argv.includes('--mutate') ? process.argv[process.argv.indexOf('--mutate') + 1] as import('./score-synw').SynwMutation : undefined;
+      const f = sw.synwSelfTest(m);
+      console.log(f.length ? `❌ synw-self-test${m ? ` --mutate ${m}` : ''}: ${f.length} failure(s)\n   ${f.join('\n   ')}` : `✅ synw-self-test${m ? ` --mutate ${m}` : ''}: ${sw.synwCases().length} synthetic cases read as written`);
+      process.exit(f.length ? 1 : 0);
+    }
+    if (args.cmd === 'synw-proof') {
+      // L-SYN-W1 §3 byte proof, read from a `--fake-llm persisted` run of synthesis leaf nodes. $0. Residuals pass only when NAMED.
+      const runDir = path.resolve(args.run!);
+      const manifest = JSON.parse(fs.readFileSync(path.join(runDir, 'manifest.json'), 'utf8'));
+      if (manifest.fakeLlm !== 'persisted') throw new Error(`synw-proof reads a --fake-llm persisted run (this run: ${manifest.fakeLlm ?? (manifest.spend ? 'SPEND' : 'dry')})`);
+      const RESIDUAL = /^(relations\.unchangedSinceRun|inputContext\.taskRowUnchanged)/;
+      let red = 0; const lines: string[] = [];
+      for (const [id, nr] of Object.entries<any>(manifest.nodes)) {
+        if (!nr.synthesisLeaf) continue;
+        for (const v of Object.keys(nr.variants)) {
+          const sd = path.join(runDir, id, v, 'sample-01');
+          const rd = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
+          const s = JSON.parse(rd(path.join(sd, 'sample.json')) ?? '{}');
+          const final = rd(path.join(sd, 'leaf.md')) !== null && rd(path.join(sd, 'leaf.md')) === rd(path.join(runDir, id, 'persisted.leaf.md'));
+          const tiers = (s.servedCalls ?? []).map((c: string) => c.split(':').pop());
+          const served = (s.servedCalls ?? []).length === nr.record.calls && tiers.every((t: string) => t === 'exact' || t === 'canonical');
+          const bytes = s.servedBytes ? s.servedBytes.identical === s.servedBytes.served : false;
+          const ps = JSON.parse(rd(path.join(runDir, id, 'persisted.synwScore.json')) ?? '{}');
+          const ss = JSON.parse(rd(path.join(sd, 'synwScore.json')) ?? '{}');
+          const score = JSON.stringify(ps.claims) === JSON.stringify(ss.claims) && ss.claims !== undefined;
+          const conf = s.author?.confidence === nr.persisted.confidence;
+          const fid = nr.variants[v].fidelityFailures as string[];
+          const named = fid.filter((f) => RESIDUAL.test(f)); const hard = fid.filter((f) => !RESIDUAL.test(f));
+          const ok = final && served && bytes && score && conf && s.valid === true && !s.error && hard.length === 0;
+          if (!ok) red++;
+          lines.push(`   ${ok ? '✅' : '❌'} ${id}/${v}: finalResponse ${final ? '=' : '≠'} · calls ${(s.servedCalls ?? []).length}/${nr.record.calls} [${tiers.join(',') || 'none'}] · bytes ${s.servedBytes?.identical}/${s.servedBytes?.served} · score ${score ? '=' : '≠'} (${ss.claims?.length ?? '—'} claims) · confidence ${conf ? '=' : `${s.author?.confidence}≠${nr.persisted.confidence}`} · valid ${s.valid}${s.error ? ` · ERROR ${s.error}` : ''}${hard.length ? ` · FIDELITY ${hard.join(' | ')}` : ''}${named.length ? ` · residual ${named.map((x) => x.split(':')[0]).join(', ')}` : ''}`);
+        }
+      }
+      console.log(lines.join('\n'));
+      console.log(red ? `❌ synw-proof: ${red} cell(s) red` : '✅ synw-proof: every synthesis leaf cell reproduces its stored output, served calls and score byte for byte (residuals named)');
+      process.exit(red ? 1 : 0);
+    }
+    if (args.cmd === 'synw-blind') {
+      // L-SYN-W1 §6: arm-blind packets (+ the stored reports as pre-marked decoys) for the hand read. $0. Key written beside the first run.
+      const { synthesisBlindPackets } = await import('./synthesis-leaf');
+      const runs = String(args.run ?? '').split(',').filter(Boolean).map((r) => path.resolve(r));
+      if (!runs.length || !args.out) throw new Error('synw-blind needs --run <runDir>[,<runDir>] --out <blindDir> [--no-decoys]');
+      const r = synthesisBlindPackets(runs, path.resolve(args.out), { decoys: !process.argv.includes('--no-decoys'), load: (id) => loadSnapshot(id) });
+      console.log(`🙈 synw-blind: ${r.packets} packet(s) (${r.decoys} decoy(s)) → ${path.relative(REPO, path.resolve(args.out))} · key ${path.relative(REPO, r.keyPath)} (never give the key to the reader)`);
+      return;
+    }
+    if (args.cmd === 'synw-score') {
+      // Every derived-claim flag of every synthesis sample (or of every BLIND packet, node visible, arm never printed), for the hand read. $0.
+      const sw = await import('./score-synw');
+      const all = process.argv.includes('--all');
+      const blindDir = process.argv.includes('--blind') ? path.resolve(process.argv[process.argv.indexOf('--blind') + 1]) : null;
+      if (blindDir) {
+        for (const code of fs.readdirSync(blindDir).filter((d) => fs.existsSync(path.join(blindDir, d, 'report.md'))).sort()) {
+          const node = fs.readFileSync(path.join(blindDir, code, 'node.txt'), 'utf8').trim();
+          const ev = JSON.parse(fs.readFileSync(path.join(blindDir, 'truth', `${node}.json`), 'utf8'));
+          const upf = path.join(blindDir, 'truth', `${node}.upstream.md`);
+          const sc = sw.scoreSynthesisReport(fs.readFileSync(path.join(blindDir, code, 'report.md'), 'utf8'), ev, fs.existsSync(upf) ? fs.readFileSync(upf, 'utf8') : '');
+          console.log(`### ${code} (${node}): ${sc.claims.length} claim(s) · CONTRADICTED ${sc.contradicted} (own ${sc.contradictedOwn} / upstream ${sc.contradictedUpstream}) · computed ${sc.perStatus.computed} · field ${sc.perStatus.field} · unbound ${sc.perStatus.unbound} · pointer ${sc.perStatus.pointer} · anchors ${sc.coverage.named}/${sc.coverage.anchors}${sc.coverage.missing.length ? ` (missing ${sc.coverage.missing.join(', ')})` : ''}`);
+          for (const l of sw.formatSynwFlags(sc, all)) console.log(l);
+        }
+        return;
+      }
+      const runs = String(args.run ?? '').split(',').filter(Boolean).map((r) => path.resolve(r));
+      if (!runs.length) throw new Error('synw-score needs --run <runDir>[,<runDir>] [--arm v] [--all] | --blind <blindDir>');
+      const arm = process.argv.includes('--arm') ? process.argv[process.argv.indexOf('--arm') + 1] : null;
+      const sl = await import('./synthesis-leaf');
+      // ADDENDUM 1: validity re-read under the amended rule; Reading A counts residual samples, Reading B excludes them.
+      const tally = new Map<string, { reports: number; invalid: number; withContra: number; withContraOwn: number; computedOwn: number; residual: number; withContraB: number }>();
+      for (const runDir of runs) {
+        const manifest = JSON.parse(fs.readFileSync(path.join(runDir, 'manifest.json'), 'utf8'));
+        for (const [id, nr] of Object.entries<any>(manifest.nodes)) {
+          if (!nr.synthesisLeaf) continue;
+          const ownTask = sl.synthesisOwnTaskId(nr, (x) => loadSnapshot(x));
+          console.log(`\n## ${id} (${nr.synthesisLeaf} ${nr.authorExecutionId}) — persisted: CONTRADICTED ${nr.persistedScore.contradicted} (own ${nr.persistedScore.contradictedOwn}) · computed ${nr.persistedScore.perStatus.computed}`);
+          for (const v of Object.keys(nr.variants).filter((x) => !arm || x === arm)) {
+            const vd = path.join(runDir, id, v);
+            if (!fs.existsSync(vd)) continue;
+            for (const sdn of fs.readdirSync(vd).filter((d) => d.startsWith('sample-')).sort()) {
+              const sj = path.join(vd, sdn, 'sample.json'); const f = path.join(vd, sdn, 'leaf.md');
+              if (!fs.existsSync(f) || !fs.existsSync(sj)) { console.log(`### ${v}/${sdn}: no leaf.md`); continue; }
+              const s = sl.revalidateSynthesisSample(path.join(vd, sdn), nr.synthesisLeaf, ownTask);
+              const ev = JSON.parse(fs.readFileSync(path.join(runDir, id, 'truth.json'), 'utf8'));
+              const sc = sw.scoreSynthesisReport(fs.readFileSync(f, 'utf8'), ev, fs.readFileSync(path.join(runDir, id, 'upstream.md'), 'utf8'));
+              const t = tally.get(`${nr.synthesisLeaf}/${v}`) ?? { reports: 0, invalid: 0, withContra: 0, withContraOwn: 0, computedOwn: 0, residual: 0, withContraB: 0 };
+              if (!s.valid) t.invalid++;
+              else { t.reports++; if (sc.contradicted) t.withContra++; if (sc.contradictedOwn) t.withContraOwn++; t.computedOwn += sc.derivedProxy.computedOwn; if (s.residuals.length) t.residual++; else if (sc.contradicted) t.withContraB++; }
+              tally.set(`${nr.synthesisLeaf}/${v}`, t);
+              console.log(`### ${v}/${sdn}${s.valid ? '' : ` — INVALID (${s.reason})`}${s.residuals.length ? ` — residual ${s.residuals.join(',')}` : ''}: ${sc.claims.length} claim(s) · CONTRADICTED ${sc.contradicted} (own ${sc.contradictedOwn}) · computed ${sc.perStatus.computed} · anchors ${sc.coverage.named}/${sc.coverage.anchors}${sc.coverage.missing.length ? ` (missing ${sc.coverage.missing.join(', ')})` : ''}`);
+              for (const l of sw.formatSynwFlags(sc, all)) console.log(l);
+            }
+          }
+        }
+      }
+      console.log('\nPROXY TALLY (reports, not lines; the blind hand read decides every class):');
+      for (const [k, t] of tally) console.log(`   ${k}: ${t.reports} valid report(s) · ${t.withContra} with ≥ 1 CONTRADICTED (own ${t.withContraOwn}) · Writer/Harvester-own computed claims ${t.computedOwn} · invalid ${t.invalid} · residual (R-SELF-CONTEXT / R-COMMENT-STUB) ${t.residual} — Reading B (residuals excluded): ${t.reports - t.residual} report(s), ${t.withContraB} with ≥ 1 CONTRADICTED`);
+      return;
+    }
     if (args.cmd === 'producer-self-test') {
       const sp = await import('./score-producer');
       const m = process.argv.includes('--mutate') ? process.argv[process.argv.indexOf('--mutate') + 1] as import('./score-producer').ProducerMutation : undefined;

@@ -23,10 +23,14 @@ import { pickResultJsonSummary } from '@/lib/services/execution-artifacts';
 import { REQUIREMENTS_OPERATOR_ARTIFACTS } from '@/lib/agents/harness/requirements-artifact-names';
 import { EDIT_APPLICATION_MANIFEST_NAME } from '@/lib/agents/harness/held-bytes/edit-manifest';
 import { HELD_BYTES_MANIFEST_NAME } from '@/lib/agents/harness/held-bytes/held-bytes-fact';
+import { REPORT_MEASURES_ARTIFACT_NAME } from '@/lib/agents/harness/report-measures';
 
 /** PLATFORM-HELD-BYTES V-5h (built in push-2 code review, BC-P2-2 / EF-P2-6): the two held manifests are consumed only by the
  *  platform's own readers (V-6's chain recompute, `held.get`) — handles, paths and live ref ids, never a result a reasoner reads. */
 export const HELD_OPERATOR_ARTIFACTS: readonly string[] = [EDIT_APPLICATION_MANIFEST_NAME, HELD_BYTES_MANIFEST_NAME];
+/** Plan A (2026-12-09): the report-pipeline measurement record — measure-only, read by operators and replay tooling, NEVER by an
+ *  agent (it would contaminate the reviewer series it measures). Excluded from lean AND verbose. Pinned by test:report-measures. */
+export const REPORT_MEASURE_ARTIFACTS: readonly string[] = [REPORT_MEASURES_ARTIFACT_NAME];
 import { selectAuthoritativeExecution, CHAIN_SELECTION_OPTIONS } from '@/lib/services/execution-selection';
 import { computeVerdictFreshness, freshnessWord } from '@/lib/agents/harness/chained-predecessors';
 import { isReviewerSet } from '@/lib/agents/harness/parse-verdict';
@@ -63,7 +67,7 @@ const RESULTS_EXECUTION_SELECT = {
   // correction) are OPERATOR artifacts (diff reads), never a result a
   // reasoner reads — excluded here so neither the lean card's ".md = report" picker nor the verbose envelope sees it.
   artifacts: {
-    where: { name: { notIn: [...REQUIREMENTS_OPERATOR_ARTIFACTS, ...HELD_OPERATOR_ARTIFACTS] } },
+    where: { name: { notIn: [...REQUIREMENTS_OPERATOR_ARTIFACTS, ...HELD_OPERATOR_ARTIFACTS, ...REPORT_MEASURE_ARTIFACTS] } },
     select: { id: true, name: true, type: true, content: true, createdAt: true },
   },
 } satisfies Prisma.AgentExecutionSelect;

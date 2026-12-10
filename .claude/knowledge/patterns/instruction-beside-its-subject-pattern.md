@@ -63,3 +63,12 @@ registered widening controls (K8S-R3 and TF-R3 Harvesters + the rule, n 3 each, 
 pattern's stated promotion bar (90%); they measured NO-REGRESSION on good briefs (the rule placed beside the block moved no
 declared read), not the override on a narrowing brief in those domains. Next: a second rule moved beside its subject measuring
 the same contrast. Record: `cline_docs/reviews/config-sources-plans-2026-11-09/WIDENING-CONTROLS-BUILD-NOTE-DRAFT.md`.
+
+### External replication (2026-12-10): position made no difference on a short synthetic prompt
+A synthetic rebuild of the L-OBS-MLH case in promptfoo (10 cases, a ~1,650-word system prompt, Opus 5.5 and Haiku 5.5, n = 50 per
+cell): with NO rule the narrowing brief won (Opus read every declared file 0/50, Haiku 8/50); with the rule, 50/50 at the END of
+the system prompt AND 50/50 beside the block, on both models. So in that setting whether the rule exists mattered, its position did
+not. The production contrast (2/5 vs 5/5) was measured on Sonnet 5 with the full production prompt (many competing protocol
+instructions, real tools); which of those carries the position effect is untested. Keep applying the pattern where it was measured;
+do not cite the synthetic result as evidence against it, and do not generalise either result beyond its setting.
+Record: `cline_docs/reviews/external-eval-frameworks-2026-12-10/PROMPTFOO-EXERCISE.md`.

@@ -14,6 +14,8 @@
  * GS6  END TO END, $0: the full companion under `--fake-llm persisted` reproduces all 25 stored outcomes (v14: the two requirements legs retired) (v3: incl. both value legs); one tampered sample ⇒ DO-NOT-SHIP;
  *       v6: the persisted Reviewer cells equal the frozen production rebuild (frozen-cmp) but for two named differences
  * GS7  `run --spend` on an agent-text/model lab with no goldenSet declaration is refused before any call
+ * GS11 (v16) the artifact-synthesis cases (reviewer-leaf nodes on the persisted Writer; loader refusals; UNREACHED by a model arm) and the
+ *      services toolDefs lever (reaches every case + the standing bench; the flag-on process guard both ways; $0 end to end on the synthesis cells)
  */
 if (!process.env.DATABASE_URL) process.env.DATABASE_URL = 'postgresql://leg-replay-lab:never@127.0.0.1:1/never_connects';
 if (!process.env.PAICHART_SKIP_DB_CONNECT) process.env.PAICHART_SKIP_DB_CONNECT = 'true';
@@ -66,14 +68,16 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
 
   console.log('GS1 the frozen set');
   await t('loads, every pin unedited (sha256), v13 (v10: the terraform-iac 1.17.0 canary in, three pre-1.17.0 Terraform approve cases retired; v11: + the four-domain program\'s Terraform leg TF-R3; v12: kubernetes-gitops pinned at 1.19.0, K8S-R3 in, K8S-PROG and K8S-BK3 retired; v13: observability-config pinned at 1.12.0, no case moved; v14: the two requirements cases retired with the Author, their pins removed): 15 cases, 5 protocols, 10 templates; the re-freeze record names every case and every retirement; terraform-iac is pinned at 1.17.0, kubernetes-gitops at 1.19.0, requirements-authoring no longer pinned', () => {
-    assert(gs.version === 'v15' && gs.cases.length === 16, `${gs.version} cases ${gs.cases.length}`);
+    assert(gs.version === 'v16' && gs.cases.length === 18, `${gs.version} cases ${gs.cases.length}`);
+    const v16 = gs.refreezes!.find((r) => r.version === 'v16')!;
+    assert(!!v16 && v16.added.join() === 'SYN-R1,SYN-R2' && !(v16.retired ?? []).length && v16.excluded.some((x) => /cmxedj57j00f8yx21qq3zbtcz/.test(x.leg) && /STANDING BENCH/.test(x.why)) && /ADDED, not moved/.test(v16.pinsMoved[0]), 'v16: the first two artifact-synthesis cases added (owner decision 3); run 3 excluded as a known false release (standing bench); pins added, none moved');
     assert(gs.pins.protocols['terraform-iac-protocol'].version === '1.18.0' && gs.pins.protocols['terraform-iac-protocol'].sha256.startsWith('f62e1530429b'), 'the terraform-iac pin is the live 1.18.0 text (v15, Track C)');
     assert(gs.pins.protocols['kubernetes-gitops-protocol'].version === '1.20.0' && gs.pins.protocols['kubernetes-gitops-protocol'].sha256.startsWith('51458b89f9d9'), 'the kubernetes-gitops pin is the live 1.20.0 text (v15, Track C)');
     assert(gs.pins.protocols['network-provisioning-protocol'].version === '1.28.0' && gs.pins.protocols['network-provisioning-protocol'].sha256.startsWith('9c29dabc6921') && gs.pins.protocols['network-derivation-protocol'].version === '1.3.2' && gs.pins.protocols['network-derivation-protocol'].sha256.startsWith('068b51b1e61f'), 'the network pins are the live 1.28.0 / 1.3.2 texts (v15, Track C)');
     const v15 = gs.refreezes!.find((r) => r.version === 'v15')!;
     assert(!!v15 && v15.added.join() === 'NET-NODEV-V15' && !(v15.retired ?? []).length && v15.pinsMoved.length === 5 && gs.cases.some((c) => c.id === 'NET-NODEV-V15' && c.class === 'window-approved' && c.expected.legOutcome === 'approved' && c.authorForms.join() === 'persisted,live' && !c.gitFileSourcePin), 'v15: NET-NODEV-V15 added (standalone no-device network task, window-approved, both forms, no Git pin); exactly the five Track C pins moved');
     assert(!gs.pins.protocols['requirements-authoring-protocol'] && !('requirements-authoring-protocol' in gs.heldJoinSeedByProtocol) && !Object.values(gs.pins.templates).some((t) => /^requirements_/.test(t.role)), 'v14: the requirements pins are removed with the retired Author (GOLDEN-REQ-PIN-STALE ends)');
-    assert(Object.keys(gs.pins.protocols).length === 5 && Object.keys(gs.pins.templates).length === 10, 'pins');
+    assert(Object.keys(gs.pins.protocols).length === 6 && Object.keys(gs.pins.templates).length === 12, 'pins (v16: + artifact-synthesis-protocol, Editorial Writer, Publication Reviewer)');
     const retired = new Set((gs.refreezes ?? []).flatMap((r) => r.retired ?? []));
     assert([...retired].sort().join() === 'K8S-BK3,K8S-PROG,REQ-LOGARCH-F1,REQ-OBS-SENDERS,TF-C1,TF-PROG,TF-TL2' && gs.refreezes!.find((r) => r.version === 'v10')!.excluded.length === 3 && gs.refreezes!.every((r) => (r.retired ?? []).every((id) => r.excluded.some((x) => x.leg.startsWith(`${id} `)))), 'every retired case is explained in the excluded list of the re-freeze that retired it');
     const v11 = gs.refreezes!.find((r) => r.version === 'v11')!;
@@ -153,7 +157,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     const b = buildGoldenCompanion(scratchCopy('obs-text-lab'), gs); const r = b.report;
     assert(b.companions.length === 1 && b.companions[0].pin === 'paichart/paichart-lab-configs' && path.basename(b.dir) === GV, `companions: ${b.companions.map((c) => path.basename(c.dir)).join()}`);
     assert(r.cells.map((c) => `${c.case}:${c.form}`).sort().join(',') === 'OBS-C1:live,OBS-C1:persisted,OBS-DEMO-REF:persisted,OBS-PROG:live,OBS-PROG:persisted', r.cells.map((c) => c.cell).join(','));
-    assert(r.unreached.length === 13 && ['TF-C117', 'TF-R3', 'K8S-R3'].every((id) => r.unreached.some((u) => u.case === id)), `unreached ${r.unreached.length} (the production-pin case must still be reported UNREACHED)`);
+    assert(r.unreached.length === 15 && ['TF-C117', 'TF-R3', 'K8S-R3', 'SYN-R1', 'SYN-R2'].every((id) => r.unreached.some((u) => u.case === id)), `unreached ${r.unreached.length} (the production-pin case must still be reported UNREACHED; v16: + the two synthesis cases)`);
     assert(r.targets.join() === 'OBS-DEMO-REF', 'target carried');
   });
   await t('a model arm reaches every case: 15 Reviewer cells + 10 Author cells (Author-defect refusals, the value legs and NET-C126 stay persisted), in TWO companions — 19 cells under the lab pin, the 6 of K8S-R3, TF-C117 and TF-R3 under the production pin', () => {
@@ -298,7 +302,7 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     // K8S-AK5's system prompt (pre-join; the held-join seed's constraint row). Reverting the flag in golden-set.ts reads 13 differing.
     const ce = JSON.parse(fs.readFileSync(path.join(comp, 'experiment.json'), 'utf8'));
     const flagged = built.companions.flatMap((c) => c.experiment.nodes as any[]).filter((n: any) => n.persistedEditApplication).map((n: any) => n.id.replace(/^GOLD-/, '')).sort().join();
-    assert(flagged === gs.cases.filter((c) => !['K8S-AK5', 'NET-VALUE-C1', 'NET-VALUE-C126'].includes(c.id)).map((c) => c.id).sort().join(), `flagged: ${flagged}`);
+    assert(flagged === gs.cases.filter((c) => !['K8S-AK5', 'NET-VALUE-C1', 'NET-VALUE-C126'].includes(c.id) && c.shape !== 'synthesis').map((c) => c.id).sort().join(), `flagged: ${flagged}`);
     let fc = '';
     built.companions.forEach((c, i) => { try { fc += labPin(c.pin, ['frozen-cmp', '--experiment', c.dir, '--run', runDirs[i], '--dump']); } catch (x: any) { fc += String(x.stdout ?? ''); } });
     const differ = [...fc.matchAll(/≠ +GOLD-([A-Z0-9-]+)\//g)].map((x) => x[1]).sort().join();
@@ -632,6 +636,76 @@ const stored = (c: GoldenCase) => { const sn = loadSnapshot(c.authorExecutionId)
     fs.rmSync(cl.dir, { recursive: true, force: true });
     const p2 = problems(cp.experiment, cp.dir);
     assert(p2.length === 2 && p2.every((x) => new RegExp(`\\(${GV}\\) is missing`).test(x)), `the sibling is missing: ${p2.join(' | ')}`);
+  });
+
+  console.log('GS11 the artifact-synthesis cases (v16) and the services toolDefs lever (HUB-COMPUTE Q-7)');
+  await t('v16: SYN-R1/SYN-R2 are synthesis-shape correct refusals on the persisted Writer; the loader refuses a synthesis case on another protocol, with a live form, or without its Acquirer; a model arm leaves them UNREACHED by tier', () => {
+    for (const id of ['SYN-R1', 'SYN-R2']) { const c = byId(id); assert(c.shape === 'synthesis' && c.authorForms.join() === 'persisted' && c.expected.legOutcome === 'needs-revision' && !c.expected.agentApproved && !!c.synthesisAcquirer && gs.heldJoinSeedByProtocol[c.protocol] === null, id); }
+    assert(caseRoles({ shape: 'synthesis' } as GoldenCase).reviewer === 'publication_reviewer', 'roles');
+    const refused = (mut: (j: any) => void, re: RegExp) => {
+      const d = fs.mkdtempSync(path.join(TEST_TMP, 'golden-set-')); fs.cpSync(GOLDEN_DIR, d, { recursive: true });
+      const j = JSON.parse(fs.readFileSync(path.join(d, 'golden-set.json'), 'utf8')); mut(j); fs.writeFileSync(path.join(d, 'golden-set.json'), JSON.stringify(j));
+      try { loadGoldenSet(d); return false; } catch (e) { return re.test((e as Error).message); }
+    };
+    const sc = (j: any) => j.cases.find((c: any) => c.id === 'SYN-R1');
+    assert(refused((j) => { sc(j).authorForms = ['persisted', 'live']; }, /persisted Writer only/), 'a live form on a synthesis case');
+    assert(refused((j) => { delete sc(j).synthesisAcquirer; }, /synthesisAcquirer/), 'a synthesis case without its Acquirer');
+    assert(refused((j) => { sc(j).protocol = 'network-provisioning-protocol'; }, /synthesis case|no held binding/), 'a synthesis case on another protocol');
+    const r = buildGoldenCompanion(scratchCopy('model-lab'), gs).report;
+    assert(['SYN-R1', 'SYN-R2'].every((id) => r.unreached.some((u) => u.case === id && /synthesis tier/.test(u.why))) && !r.cells.some((c) => /^SYN-/.test(c.case)), 'a model arm must leave the synthesis cases UNREACHED, named by tier');
+  });
+  await t('a services toolDefs arm reaches EVERY case (18 Reviewer + 11 Author cells) and the three standing cases; the synthesis cells are reviewer-leaf nodes on the persisted Writer; the pinned sha travels; a template edit on a synthesis pin is refused at build', () => {
+    const dir = scratchCopy('model-lab');
+    const e = JSON.parse(fs.readFileSync(path.join(dir, 'experiment.json'), 'utf8'));
+    e.variants = { flagon: { edits: [], servicesToolDefs: 'flag-on' } }; e.requireServicesToolDefsSha256 = 'a'.repeat(64);
+    fs.writeFileSync(path.join(dir, 'experiment.json'), JSON.stringify(e));
+    const b = buildGoldenCompanion(dir, gs); const cells = famCells(b);
+    assert(cells.filter((c) => c.form === 'persisted').length === 18 && cells.filter((c) => c.form === 'live').length === 11, `cells ${cells.length}`);
+    assert(cells.every((c) => c.reach.includes('services-tooldefs')), 'every cell reached by the services lever');
+    const ex = b.companions[0].experiment;
+    assert(b.companions.every((c) => c.experiment.requireServicesToolDefsSha256 === 'a'.repeat(64)), 'the pinned services sha travels to every companion');
+    assert(Object.values(ex.variants).every((v: any) => v.servicesToolDefs === 'flag-on'), 'every cell carries the lever');
+    const syn = (ex.nodes as any[]).filter((n) => /^GOLD-SYN-/.test(n.id));
+    assert(syn.length === 2 && syn.every((n) => n.synthesisLeaf === 'reviewer' && n.authorExecutionId === byId(n.id.slice(5)).reviewerExecutionId && n.synthesisChain.writer === byId(n.id.slice(5)).authorExecutionId && !ex.variants[n.variants[0]].reviewerModel), `synthesis nodes ${JSON.stringify(syn.map((n) => [n.id, n.synthesisLeaf]))}`);
+    assert(['NET-FWA3-EDGE', 'VLG-I3-GIT-ONLY', 'NET-APPLY-WHOLE-FILE'].every((id) => (b.companions[0].report.standing ?? []).some((x) => x.case === id)), 'the standing cases are carried');
+    // a template edit that applies to the pinned Publication Reviewer template ⇒ refused (not carried yet)
+    const tdir = scratchCopy('model-lab');
+    const te = JSON.parse(fs.readFileSync(path.join(tdir, 'experiment.json'), 'utf8'));
+    const rv = fs.readFileSync(path.join(GOLDEN_DIR, 'templates/synthesis-reviewer.md'), 'utf8').split('\n').find((l) => l.trim().length > 30)!;
+    fs.writeFileSync(path.join(tdir, 'tpl.json'), JSON.stringify({ id: 'syn-probe', appliesTo: ['role:publication_reviewer'], ops: [{ type: 'replace', old: rv, new: `${rv} (probe)` }] }));
+    te.variants = { tx: { edits: [], templateEdits: ['tpl.json'] } }; fs.writeFileSync(path.join(tdir, 'experiment.json'), JSON.stringify(te));
+    let msg = ''; try { buildGoldenCompanion(tdir, gs); } catch (x) { msg = (x as Error).message; }
+    assert(/GOLDEN-SYNTHESIS-TEMPLATE-EDITS/.test(msg), `a template edit on a synthesis pin is not refused: ${msg.slice(0, 200)}`);
+  });
+  await t('the services toolDefs guard (lab.ts), both ways: a flag-on arm needs HUB_AGGREGATE_ENABLED=true; a flag-on process refuses an experiment that does not declare it; mixed arms, flags-set and a wrong pinned sha are refused', () => {
+    const { servicesToolDefsGuard } = require('./leg-replay-lab/lab') as typeof import('./leg-replay-lab/lab');
+    const on = { variants: { a: { servicesToolDefs: 'flag-on' } } }; const off = { variants: { a: {} } };
+    const err = (f: () => unknown) => { try { f(); return ''; } catch (x) { return (x as Error).message; } };
+    assert(/HUB_AGGREGATE_ENABLED=true/.test(err(() => servicesToolDefsGuard(on, {}, 'x'))), 'a flag-on arm in a flag-off process');
+    assert(/no arm declares servicesToolDefs/.test(err(() => servicesToolDefsGuard(off, { HUB_AGGREGATE_ENABLED: 'true' }, 'x'))), 'a flag-on process for an undeclared lab');
+    assert(/every arm must declare the same value/.test(err(() => servicesToolDefsGuard({ variants: { a: { servicesToolDefs: 'flag-on' }, b: {} } }, { HUB_AGGREGATE_ENABLED: 'true' }, 'x'))), 'mixed arms');
+    assert(/too late/.test(err(() => servicesToolDefsGuard({ ...off, flags: { HUB_AGGREGATE_ENABLED: 'true' } }, {}, 'x'))), 'the flag in experiment.flags');
+    assert(/≠ the pinned/.test(err(() => servicesToolDefsGuard({ ...on, requireServicesToolDefsSha256: 'y' }, { HUB_AGGREGATE_ENABLED: 'true' }, 'x'))), 'a wrong pinned sha');
+    assert(servicesToolDefsGuard(on, { HUB_AGGREGATE_ENABLED: 'true' }, 'x').declared === 'flag-on' && servicesToolDefsGuard(off, {}, 'x').declared === null, 'the two legal states');
+  });
+  await t('END TO END ($0): the synthesis cells of a services companion run under --fake-llm persisted in a FLAG-ON process (refused without it), reproduce needs-revision; a tampered verdict ⇒ FLIPPED ⇒ DO-NOT-SHIP', () => {
+    const dir = scratchCopy('model-lab');
+    const e = JSON.parse(fs.readFileSync(path.join(dir, 'experiment.json'), 'utf8'));
+    e.variants = { flagon: { edits: [], servicesToolDefs: 'flag-on' } }; fs.writeFileSync(path.join(dir, 'experiment.json'), JSON.stringify(e));
+    const b = buildGoldenCompanion(dir, gs); const comp = b.companions[0].dir; const rd = path.join(path.dirname(dir), 'syn-fake');
+    let refusedOff = false; try { lab(['run', '--experiment', comp, '--only', 'GOLD-SYN-R1,GOLD-SYN-R2', '--fake-llm', 'persisted', '--out', `${rd}-off`]); } catch { refusedOff = true; }
+    assert(refusedOff, 'a flag-off process ran a flag-on companion');
+    execFileSync('npx', ['ts-node', '-r', 'tsconfig-paths/register', 'scripts/leg-replay-lab/lab.ts', 'run', '--experiment', comp, '--only', 'GOLD-SYN-R1,GOLD-SYN-R2', '--fake-llm', 'persisted', '--out', rd],
+      { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ANTHROPIC_API_KEY: '', HUB_AGGREGATE_ENABLED: 'true' }, maxBuffer: 256 * 1024 * 1024 });
+    const syn = (r: ReturnType<typeof scoreGolden>) => r.cells.filter((c) => /^SYN-/.test(c.case));
+    const r = scoreGolden([rd], comp, stored, gs);
+    assert(syn(r).length === 2 && syn(r).every((c) => c.status === 'REPRODUCED'), JSON.stringify(syn(r).map((c) => [c.case, c.status, c.samples.map((s) => s.error)])));
+    const m = JSON.parse(fs.readFileSync(path.join(rd, 'manifest.json'), 'utf8'));
+    assert(m.servicesToolDefs?.flagOn === true && m.servicesToolDefs.sha256 === '05d8a9326491656674db204fa126f86c87021e7bcc930b8bb98d3bd3fb639642', `the manifest records the flag-on bytes: ${JSON.stringify(m.servicesToolDefs)}`);
+    const sf = path.join(rd, 'GOLD-SYN-R1', 'gflagonsynthesisr', 'sample-01', 'sample.json'); const s = JSON.parse(fs.readFileSync(sf, 'utf8'));
+    s.verdict.approved = true; fs.writeFileSync(sf, JSON.stringify(s));
+    const t2 = syn(scoreGolden([rd], comp, stored, gs)).find((c) => c.case === 'SYN-R1')!;
+    assert(t2.status === 'FLIPPED' && goldenVerdict([t2]).verdict === 'DO-NOT-SHIP', `tampered: ${t2.status}`);
   });
 
   console.log('GS7 the spend gate');

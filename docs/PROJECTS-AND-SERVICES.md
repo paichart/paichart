@@ -157,6 +157,35 @@ perform(action: "agent.execute", taskId: "<task id>", waitForCompletion: false) 
 - **Quote what a service returns, and say plainly what could not be read.** A missing answer is a fact to report, not a gap
   to fill.
 
+### Counting in the hub (`aggregate`) — built, not yet switched on
+
+For a service that cannot run code against its own data, the hub can do the counting: add an `aggregate` spec to the call and
+the hub returns only the counts it computed from the service's complete answer — never the raw records alongside.
+
+```
+services(action: 'call', targetService: 'internetdb-service', tool: 'lookup_ips', arguments: { ips: [ … ] },
+         aggregate: { from: 'results', groupBy: ['recorded'], metrics: { ips: 'countDistinct:ip' } })
+```
+
+- **Spec:** `from` (path to the array, `[*]` flattens), optional `where` (`eq`, `ne`, `in`, `notIn`, `exists`, `missing`, `gte`,
+  `lte`, `contains`), optional `groupBy`, `metrics` (`count`, `countDistinct:<field>`, `sum`, `min`, `max`, `first`, `last`,
+  `values`), optional `sort` and `limit` (default 25, at most 50). The result carries `totals` over the whole response and a
+  `rest` row for groups past the limit; quote `totals`, never add rows up. A source's own `total` / `hasMore` come back under
+  `siblings`.
+- **Which services may aggregate is a per-service setting:** `configuration.aggregate: true` on the service's registry row.
+  **Only an admin or the platform seed can set it** (`scripts/seed-aggregate-opt-in.ts`; `--revoke --apply` removes it). No hub
+  tool can set it, and the seed opts in only platform-owned rows — a service registered by a user (a row with an owner) is
+  refused, because an owner could later point it at another endpoint. The first services opted in are `greynoise-service`,
+  `internetdb-service` and `abuseipdb-service`; adding another platform service is one line in the seed's list plus one known-answer
+  call to confirm its response shape.
+- **Always refused, whatever the setting:** internal services, Git-file and held-file sources, declared device or config sources
+  (matched by endpoint), and any call made from a change leg — the platform's own checks read those results raw.
+- **Every refusal is named** (`AGGREGATE_NOT_SUPPORTED` with a reason such as `not-opted-in`, `declared-source`, `change-leg`;
+  `AGGREGATE_DISABLED` while the hub's switch is off). The hub never quietly returns raw data instead. An error after the call ran
+  says `callCompleted: true`, so do not retry a tool that writes.
+- **Status:** built and deployed with the hub switch (`HUB_AGGREGATE_ENABLED`) **off**; until it is switched on every `aggregate`
+  is refused with `AGGREGATE_DISABLED`. Limits: 1 MB / 20,000 items in, 30 aggregated calls per user per minute.
+
 ## 6. Prompts
 
 - **Find and run prompts:** `list_prompts()` lists them, and `prompt_command(command: '/prompt <name> key=value …')` runs

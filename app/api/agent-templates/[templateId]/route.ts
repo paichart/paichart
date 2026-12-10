@@ -9,6 +9,7 @@ import { templateListCache } from '../template-cache';
 import { logger } from '@/lib/logger';
 import { buildPOVAccessFilter } from '@/lib/pov/auth/pov-access-filter';
 import { readJsonBody, payloadTooLargeResponse } from '@/lib/utils/read-json-body';
+import { withSerializationRetry } from '@/lib/database/serialization-retry';
 
 /**
  * GET /api/agent-templates/[templateId]
@@ -221,7 +222,7 @@ export async function PUT(request: NextRequest, props: { params: Promise<{ templ
     // cline_docs/reviews/harness-clobber-detection-2026-04-25/
     let updatedTemplate;
     try {
-      updatedTemplate = await prisma.$transaction(async (tx) => {
+      updatedTemplate = await withSerializationRetry(() => prisma.$transaction(async (tx) => {
         const existing = await tx.agentTemplate.findUnique({
           where: { id: templateId },
           select: {
@@ -307,7 +308,7 @@ export async function PUT(request: NextRequest, props: { params: Promise<{ templ
             createdBy: true,
           },
         });
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }), 'agent-templates/[templateId]:PUT');
     } catch (txError) {
       // Preserve the original 404 response shape for "not found".
       if (txError instanceof Error && txError.message === 'AgentTemplate not found') {

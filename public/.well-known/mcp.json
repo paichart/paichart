@@ -1,9 +1,9 @@
 {
   "serverInfo": {
-    "name": "pAIchart MCP Hub",
-    "version": "1.0.0",
-    "description": "AI-native service orchestration platform with per-user authentication, capability-based discovery, and multi-service workflow chaining",
-    "homepage": "https://paichart.app"
+    "name": "pAIchart",
+    "description": "pAIchart turns a short requirements file describing an infrastructure change into a program: a dependency graph of specialist AI agents that read your current configuration, write the change as exact edits and review it, with a person approving at each gate. The output is a reviewed change package with verification commands and a rollback; pAIchart never applies a change. Use cases cover network devices, Kubernetes, Terraform and observability stacks (Prometheus, OpenTelemetry), plus threat detection and incident response. Programs reach your systems read-only through an open MCP hub, which any MCP client can also use directly: register any MCP service, discover services by capability, call them as the signed-in user and chain them into workflows.",
+    "homepage": "https://paichart.app",
+    "repository": "https://github.com/paichart/paichart"
   },
   "transport": {
     "type": "streamable-http",
@@ -14,64 +14,89 @@
     "resources": true,
     "prompts": true
   },
-  "protocolVersion": "2025-06-18",
   "authentication": {
-    "schemes": ["bearer", "oauth2"],
-    "oauthProviders": ["github", "google", "microsoft"],
-    "jwksEndpoint": "https://paichart.app/api/auth/jwks"
+    "required": true,
+    "type": "oauth2",
+    "protectedResourceMetadata": "https://paichart.app/.well-known/oauth-protected-resource",
+    "authorizationServerMetadata": "https://paichart.app/.well-known/oauth-authorization-server",
+    "dynamicClientRegistration": true,
+    "pkce": "S256",
+    "identityProviders": [
+      "github",
+      "google",
+      "microsoft"
+    ],
+    "bearer": "RS256 JWT or personal API key in the Authorization header",
+    "jwks": "https://paichart.app/api/auth/jwks"
+  },
+  "programs": {
+    "description": "Agent dependency graphs that turn a requirements file into a reviewed change package that is never applied by pAIchart.",
+    "useCases": [
+      "network devices",
+      "Kubernetes (GitOps)",
+      "Terraform",
+      "observability (Prometheus, OpenTelemetry)",
+      "threat detection",
+      "incident response"
+    ],
+    "securityUseCases": "Threat detection and incident response: report pipelines gather facts from security services you register (for example firewall events and IP reputation) into a reviewed triage report with suggested actions; a person decides, and pAIchart takes no response action itself.",
+    "launch": {
+      "tool": "perform",
+      "actions": [
+        "task.create (type PIPELINE)",
+        "agent.execute"
+      ],
+      "prompts": [
+        "HOWTO-use-program-harness",
+        "HOWTO-use-pipeline-harness"
+      ]
+    },
+    "facts": [
+      "pAIchart never applies a change; your team applies the package.",
+      "Gates wait for a person (on the plan, on a value, on a change); agents cannot release a gate.",
+      "Systems are reached read-only, through MCP services you run, as the signed-in user.",
+      "A program is releasable only when every leg is approved, the platform arithmetic checks find no violation, every declared source was read and the integration review approved. The confidence score is recorded, not used."
+    ],
+    "examples": "https://github.com/paichart/paichart-configs/tree/main/usecases",
+    "docs": "https://github.com/paichart/paichart/blob/main/docs/PROGRAMS.md"
   },
   "tools": {
-    "summary": "9 consolidated MCP tools covering service discovery, workflow orchestration, project management, analytics, and service registration",
-    "notable": [
-      "services — Discover, call, and orchestrate external MCP services",
-      "registry — Register, update, and manage your own services",
-      "project — Query POV and task data",
-      "perform — Execute task and agent operations",
-      "analytics — AI-powered recommendations and metrics",
-      "search — Natural language resource discovery",
-      "fetch — Retrieve web content",
-      "template — Agent template management",
-      "prompt_command — Execute built-in workflow guides"
+    "list": [
+      "services — discover, call and health-check registered services; run sequential, parallel or conditional workflows",
+      "registry — register, update, delete and inspect your own services",
+      "project — read projects, phases and tasks",
+      "perform — create and update tasks; launch agents, pipelines and programs; release approval gates",
+      "analytics — recommendations and team performance",
+      "search — search your projects, tasks, agent runs and templates",
+      "fetch — retrieve one record by a search result ID",
+      "template — browse agent templates",
+      "list_prompts — list the built-in guides",
+      "prompt_command — run a built-in guide"
+    ],
+    "listWith": "tools/list (after sign-in)"
+  },
+  "prompts": {
+    "start": "HOWTO-get-started",
+    "listWith": "list_prompts",
+    "examples": [
+      "HOWTO-register-service",
+      "HOWTO-use-workflows",
+      "HOWTO-use-program-harness",
+      "HOWTO-use-pipeline-harness"
     ]
   },
   "resources": {
-    "summary": "MCP resources for service registry, workflows, and analytics",
-    "uris": [
-      "mcp://hub/services",
-      "mcp://hub/services/active",
-      "mcp://hub/workflows",
-      "mcp://hub/analytics",
-      "mcp://hub/services/category/ai-intelligence",
-      "mcp://hub/services/category/data-services",
-      "mcp://hub/services/category/automation",
-      "mcp://hub/services/category/monitoring"
-    ]
+    "prefix": "mcp://hub/",
+    "listWith": "resources/list"
   },
-  "prompts": {
-    "summary": "Built-in prompt templates for onboarding, service registration, and workflow orchestration",
-    "notable": [
-      "get_started — Interactive onboarding with role-based paths",
-      "register_guide — Step-by-step service registration tutorial",
-      "workflow_guide — Multi-service workflow orchestration guide"
-    ]
-  },
-  "services": {
-    "count": 11,
-    "categories": [
-      "data-analytics",
-      "browser-automation",
-      "communication",
-      "financial-data",
-      "energy-data",
-      "weather",
-      "security",
-      "ai-intelligence"
-    ]
+  "serviceCatalog": {
+    "public": "https://paichart.app/api/mcp/discover",
+    "authenticated": "services(action: \"discover\")"
   },
   "links": {
     "hub": "https://paichart.app/mcp",
     "jwks": "https://paichart.app/api/auth/jwks",
     "llmsTxt": "https://paichart.app/llms.txt",
-    "agentCard": "https://paichart.app/.well-known/agent-card.json"
+    "docs": "https://github.com/paichart/paichart/blob/main/docs/README.md"
   }
 }

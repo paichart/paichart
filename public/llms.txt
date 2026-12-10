@@ -1,58 +1,46 @@
-# pAIchart MCP Hub
+# pAIchart
 
-> AI-native service orchestration platform. Discover MCP services by capability, chain multi-service workflows at runtime, and authenticate per-user via JWKS/External OAuth.
+> pAIchart turns a short requirements file describing an infrastructure change into a program: a dependency graph of specialist AI agents that read your current configuration, write the change as exact edits and review it, with a person approving at each gate. The output is a reviewed change package with verification commands and a rollback; pAIchart never applies a change. Use cases cover network devices, Kubernetes, Terraform and observability stacks (Prometheus, OpenTelemetry), plus threat detection and incident response. Programs reach your systems read-only through an open MCP hub, which any MCP client can also use directly: register any MCP service, discover services by capability, call them as the signed-in user and chain them into workflows.
 
-pAIchart MCP Hub enables AI agents to discover, compose, and execute multi-service workflows dynamically. Unlike traditional automation platforms (Zapier, n8n) that require humans to pre-design every workflow, MCP Hub lets AI reason about goals and assemble the right services at runtime with per-user authentication, trust-level security, and business context awareness.
+## Programs: agent dependency graphs
+A program is one change, worked by several pipelines called legs. Each leg is four agents in a row: read the current
+state, design the change, write it as exact edits, review it. Value legs work out a value other legs need (for example a
+free address range) and change nothing; change legs write a change package. A planning agent draws the graph and a
+shared contract from your requirements, and a final review checks every leg against that contract.
 
-## Getting Started
-- [Connect to pAIchart](https://paichart.app): Sign in with GitHub, Google, or Microsoft OAuth
-- [MCP Hub UI](https://paichart.app/mcp): Service registry, workflows, and management interface
-- [JWKS Endpoint](https://paichart.app/api/auth/jwks): Public key endpoint for JWT validation (RS256)
+Use cases:
+- network devices
+- Kubernetes (GitOps)
+- Terraform
+- observability (Prometheus, OpenTelemetry)
+- threat detection
+- incident response
 
-Once connected via MCP (Claude Desktop, ChatGPT, or custom client), all documentation is available through built-in prompts and resources:
-- `/prompt list` — List all available workflow guides and tutorials
-- `/prompt register_guide` — Step-by-step service registration tutorial
-- `/prompt get_started` — Interactive onboarding with role-based paths
-- `/prompt workflow_guide` — Multi-service workflow orchestration guide
-- `services(action: "discover")` — Find services by capability or category
-- `registry(action: "register")` — Register your own MCP service (one command)
-- MCP Resources: `mcp://hub/services`, `mcp://hub/workflows`, `mcp://hub/analytics`
+Threat detection and incident response: report pipelines gather facts from security services you register (for example firewall events and IP reputation) into a reviewed triage report with suggested actions; a person decides, and pAIchart takes no response action itself.
 
-## Key Capabilities
-- AI-native service discovery by capability (not by name)
-- Per-user JWT authentication via JWKS (RS256, 95/100 security score)
-- External OAuth support for data-warehouse services (the user's own identity, not stored credentials)
-- 6-tier trust level system (INTERNAL, TRUSTED, OWNER, TEAM_MEMBER, SCOPED, ANONYMOUS)
-- Multi-service workflow chaining (sequential, parallel, conditional execution modes)
-- Works with Claude Desktop, ChatGPT, and custom MCP clients
-- Runtime workflow composition (AI assembles workflows from goals, no pre-configuration)
+Facts:
+- pAIchart never applies a change; your team applies the package.
+- Gates wait for a person (on the plan, on a value, on a change); agents cannot release a gate.
+- Systems are reached read-only, through MCP services you run, as the signed-in user.
+- A program is releasable only when every leg is approved, the platform arithmetic checks find no violation, every declared source was read and the integration review approved. The confidence score is recorded, not used.
 
-## Registered Services
-- Browser Automation: Web scraping, screenshots, PDFs, form filling via Playwright (7 tools)
-- EIA Energy Data: U.S. electricity generation, pricing, storage opportunity analysis (6 tools)
-- EODHD Financial: Real-time quotes, fundamentals, historical market data (4 tools)
-- Weather: Current conditions, forecasts, air quality via OpenWeatherMap (4 tools)
-- Notifications: Email (Brevo), Slack, webhooks with broadcast and escalation (4 tools)
-- Alpha Vantage: 113+ financial data tools via wrapper pattern (3 meta-tools)
-- KPI Service: Task completion rates, on-time rates, stale task ratios (internal)
-- Recommendation Engine: Data-driven task recommendations based on POV progress (internal)
+Launch from any MCP client: `perform(action: "task.create", type: "PIPELINE", ...)` then `perform(action: "agent.execute")`.
+Guides: `/prompt HOWTO-use-program-harness`, `/prompt HOWTO-use-pipeline-harness`.
+- [Programs](https://github.com/paichart/paichart/blob/main/docs/PROGRAMS.md): how programs, legs and gates work
+- [Example programs](https://github.com/paichart/paichart-configs/tree/main/usecases): released specs to run or copy
 
-## MCP Protocol
-- Transport: Streamable HTTP (recommended for external), SSE (internal Docker services)
-- Authentication: OAuth 2.0 (GitHub, Google, Microsoft), API keys, JWT tokens
-- Service registration: One MCP command via registry(action: "register")
-- Service discovery: Query by capability via services(action: "discover")
-- Workflow execution: Chain services via services(action: "workflow.execute")
+## The MCP hub
+- Register any MCP service (`registry`), find services by what they do (`services` discover), call them and chain them into sequential, parallel or conditional workflows.
+- Every call runs as the signed-in user; pAIchart stores no device, cluster or cloud credentials.
+- Live service catalogue: https://paichart.app/api/mcp/discover (public services; signed-in users see more with `services(action: "discover")`).
 
-## Architecture
-- MCP protocol standard (compatible with any MCP client)
-- Zero-overhead internal routing for platform services
-- POV-scoped business context (Proof of Value engagement tracking)
-- Docker-based service deployment (Gold Standard v2 pattern)
-- PostgreSQL + Prisma ORM backend
-- RS256 asymmetric JWT signing with JWKS endpoint
+## Connect
+- MCP endpoint: https://paichart.app/mcp (Streamable HTTP). An unauthenticated request returns 401 with the protected-resource metadata.
+- OAuth 2.1 with PKCE and dynamic client registration; sign in with GitHub, Google or Microsoft: https://paichart.app/.well-known/oauth-authorization-server
+- JWKS for pAIchart-issued tokens: https://paichart.app/api/auth/jwks
+- Then run `/prompt HOWTO-get-started`, or `list_prompts` for every guide.
 
-## Optional
-- Trust Level System: How authentication decisions are made (accessible via MCP prompts once connected)
-- Gold Standard Service Pattern: Build production MCP services with Docker (accessible via MCP prompts)
-- Token validation: validate forwarded JWTs in your own service via JWKS (prompt HOWTO-validate-jwt-tokens once connected)
+## Docs
+- [Source and documentation](https://github.com/paichart/paichart)
+- [All documentation](https://github.com/paichart/paichart/blob/main/docs/README.md)
+- [MCP Server Card](https://paichart.app/.well-known/mcp.json)

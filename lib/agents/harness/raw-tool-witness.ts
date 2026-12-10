@@ -143,6 +143,72 @@ export function extractRawToolDocuments(toolCalls: unknown): RawToolDocument[] {
   return docs;
 }
 
+/**
+ * A tool result PARSED for record lookups (derivedClaims, Plan A 2026-12-09): a JSON string becomes its value, and an MCP
+ * envelope `{content:[{text}]}` becomes its first text, parsed, recursively. Port of the v3 prototype's `parse`.
+ */
+export function parseToolValue(o: unknown): unknown {
+  if (typeof o === 'string') {
+    const s = o.trim();
+    if (s.startsWith('{') || s.startsWith('[')) {
+      try { return parseToolValue(JSON.parse(s)); } catch { return o; }
+    }
+    return o;
+  }
+  if (Array.isArray(o)) return o.map(parseToolValue);
+  if (o && typeof o === 'object') {
+    const d = o as Record<string, unknown>;
+    const c = d.content;
+    if (Array.isArray(c) && c.length > 0 && c[0] && typeof c[0] === 'object' && 'text' in (c[0] as object)) {
+      return parseToolValue((c[0] as Record<string, unknown>).text);
+    }
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(d)) out[k] = parseToolValue(v);
+    return out;
+  }
+  return o;
+}
+
+export interface ServiceCallRecords {
+  /** One parsed value per evidence call, labelled `<targetService>.<tool>` or `platform.task.context`. */
+  sources: Array<{ call: number; source: string; value: unknown }>;
+  /** Evidence calls considered (a `services` call or a `project task.context` call). */
+  calls: number;
+  /** Evidence calls stored as a persist preview (`{truncated:true, preview}`): they contribute no records. */
+  persistTruncatedCalls: number;
+}
+
+/**
+ * The record-shaped witness of an execution's tool calls: each `services` `call` result's `data.result`, and each `project
+ * task.context` result, parsed. The `arguments` an agent sent are never evidence (they are its own code), nor is any other
+ * tool's result. A call stored as a preview is counted and yields nothing — only whole results are records. Never throws.
+ */
+export function extractServiceCallRecords(toolCalls: unknown): ServiceCallRecords {
+  const out: ServiceCallRecords = { sources: [], calls: 0, persistTruncatedCalls: 0 };
+  if (!Array.isArray(toolCalls)) return out;
+  toolCalls.forEach((tc, call) => {
+    if (!tc || typeof tc !== 'object') return;
+    const t = tc as Record<string, unknown>;
+    const a = argsOf(t) ?? {};
+    const isServiceCall = t.tool === 'services' && a.action === 'call';
+    const isTaskContext = t.tool === 'project' && a.action === 'task.context';
+    if (!isServiceCall && !isTaskContext) return;
+    out.calls++;
+    const r = t.result;
+    if (r && typeof r === 'object' && (r as Record<string, unknown>).truncated === true) { out.persistTruncatedCalls++; return; }
+    if (isTaskContext) { out.sources.push({ call, source: 'platform.task.context', value: parseToolValue(r) }); return; }
+    const content = r && typeof r === 'object' ? (r as Record<string, unknown>).content : null;
+    if (!Array.isArray(content)) return;
+    for (const c of content) {
+      const d = c && typeof c === 'object' ? (c as Record<string, unknown>).data : null;
+      if (d && typeof d === 'object' && !Array.isArray(d) && 'result' in (d as object)) {
+        out.sources.push({ call, source: `${String(a.targetService)}.${String(a.tool)}`, value: parseToolValue((d as Record<string, unknown>).result) });
+      }
+    }
+  });
+  return out;
+}
+
 /** NFKC + trim: the comparison form used on BOTH sides of every match in this domain's witness reads. */
 export function normLine(s: string): string {
   return s.normalize('NFKC').trim();

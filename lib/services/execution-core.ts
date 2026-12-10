@@ -756,7 +756,8 @@ export async function runExecutionCore(input: ExecutionCoreInput, observers: Exe
       heldStamps = { heldBytes: { held: 0, refused: {}, reason: isHeldCaptureEnabled() ? 'no-files' : 'capture-off' } };
     }
 
-    await stampExecutionNets(prisma, {
+    // `?.`/`??`: a caller-side stub of stampExecutionNets may return nothing; the measures are then simply absent.
+    const reportMeasures = (await stampExecutionNets(prisma, {
       task: { id: task.id, type: task.type, metadata: task.metadata, inputContext: task.inputContext },
       agentRole: agentRole ?? null,
       harnessMode: harnessContext?.mode ?? null,
@@ -772,7 +773,7 @@ export async function runExecutionCore(input: ExecutionCoreInput, observers: Exe
       platformDriftCalls,
       fileSourceCompare,
       held: heldStamps,
-    }, resultJson as Record<string, unknown>);
+    }, resultJson as Record<string, unknown>))?.reportMeasures ?? null;
 
     // ── Per-net operator telemetry. Deliberately OUTSIDE the registry: these lines are specific
     // claims about specific facts, and a uniform "log the fact" would either say nothing useful or
@@ -857,6 +858,8 @@ export async function runExecutionCore(input: ExecutionCoreInput, observers: Exe
       resultJson,
       ...(heldCaptures && (heldCaptures.refs.length || heldCaptures.refusals.length) ? { heldCaptures } : {}),
       ...(heldVariant ? { heldVariant } : {}),
+      // Plan A (2026-12-09): the report-pipeline measures — null (and nothing written) outside artifact-synthesis.
+      reportMeasures,
       logs: executionLogs,
       endTime,
       executionCreatedAt: execution.createdAt ?? null,

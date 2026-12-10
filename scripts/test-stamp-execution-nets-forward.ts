@@ -131,7 +131,8 @@ async function stampHarvester(opts: { platformDriftCalls?: readonly unknown[]; c
 
   await test('F4 source pins: the core passes configSources + platformDriftCalls as PLAIN properties; the rescue never calls the platform', async () => {
     const core = fs.readFileSync(path.join(__dirname, '..', 'lib/services/execution-core.ts'), 'utf8');
-    const call = core.slice(core.indexOf('await stampExecutionNets('), core.indexOf('}, resultJson as Record<string, unknown>);', core.indexOf('await stampExecutionNets(')));
+    // End marker without the `;`: since Plan A (2026-12-09) the call is `(await stampExecutionNets(…))?.reportMeasures`.
+    const call = core.slice(core.indexOf('await stampExecutionNets('), core.indexOf('}, resultJson as Record<string, unknown>)', core.indexOf('await stampExecutionNets(')));
     assert(/\n\s*configSources: legConfigSources,/.test(call) && /\n\s*platformDriftCalls,/.test(call), 'core: both fields as plain properties');
     assert(!/\.\.\.\(/.test(call), 'core: no spread in the stampExecutionNets input (a spread is not excess-property-checked)');
     const rescue = fs.readFileSync(path.join(__dirname, '..', 'lib/services/execution-completion-anchored.ts'), 'utf8');

@@ -368,7 +368,10 @@ export function producerFidelityChecks(snap: Snapshot, r: RebuiltPrompt, systemB
   out.push({ name: 'template.systemPromptFrozen', ok: candidate ? null : systemBaseUsed === cfg.systemPrompt,
     detail: candidate ? 'candidate arm: the system base is the candidate row (not the frozen copy, by design)' : (systemBaseUsed === cfg.systemPrompt ? 'system base == frozen config.systemPrompt' : 'system base ≠ frozen config.systemPrompt') });
   const { renderPipelineContextSection } = require('../../lib/agents/harness/render-pipeline-context') as typeof import('../../lib/agents/harness/render-pipeline-context');
-  const s6 = renderPipelineContextSection(cfg.inputContext).join('\n');
+  // L-SYN-W1 (2026-12-09): render §6 as the shipping builder does (build-agent-prompt-body.ts), with the template's bound protocol — a
+  // protocol that mandates no marker block (artifact-synthesis) drops the machine-parsed line. A producer binds none ⇒ unchanged.
+  const { namedProtocolOfTemplate } = require('../../lib/agents/harness/protocol-marker-mandates') as typeof import('../../lib/agents/harness/protocol-marker-mandates');
+  const s6 = renderPipelineContextSection(cfg.inputContext, { boundProtocol: namedProtocolOfTemplate(b.template) }).join('\n');
   const res = parsedResult(b);
   const cc = res?.chainedContext ?? null;
   const entries = Array.isArray(cfg.inputContext?.chainedFrom) ? cfg.inputContext.chainedFrom.length : 0;

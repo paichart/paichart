@@ -18,14 +18,18 @@
  *   targetService     a stored service NAME: ^[A-Za-z0-9][A-Za-z0-9 \-]{0,127}$ (prod has `Browser Automation Service`)
  *   requestedTool     an MCP tool name: ^[A-Za-z0-9_.-]{1,128}$
  *   targetServiceId   a registry id, cuid or slug: ^[a-z0-9][a-z0-9-]{0,127}$
- *   errorType         the gateway's closed set: SERVICE_CALL_FAILED | INTERNAL_SERVICE_ERROR | RATE_LIMITED | VALIDATION
+ *   errorType         the gateway's closed set: SERVICE_CALL_FAILED | INTERNAL_SERVICE_ERROR | RATE_LIMITED | VALIDATION | AGGREGATE
  *   retryAfterSec     a finite number 0–86400
+ *   aggregateError    (hub compute, HUB-COMPUTE-SERVICE S3) an AGGREGATE_* code: ^AGGREGATE_[A-Z_]{1,40}$
+ *   callCompleted     (hub compute) boolean — whether the service call ran before the aggregate refusal or failure
+ *   aggregateApplied  (hub compute) boolean — false when the service's own error was passed through, nothing aggregated
+ * The hub-compute keys are OPERATOR facts like the rest: the calling agent reads the same facts in the error TEXT (S0-TRACE T-2).
  * Everything else the gateway puts in `_meta` (timestamp, executionTime, effectiveTimeout, recentSuccessRate …) is not
  * kept: free text and volatile numbers have no place in a stored operator fact.
  * Plan: cline_docs/reviews/platform-held-bytes-2026-10-13/STAGE-B-PLAN.md P1-4.
  */
 
-export type GatewayErrorType = 'SERVICE_CALL_FAILED' | 'INTERNAL_SERVICE_ERROR' | 'RATE_LIMITED' | 'VALIDATION';
+export type GatewayErrorType = 'SERVICE_CALL_FAILED' | 'INTERNAL_SERVICE_ERROR' | 'RATE_LIMITED' | 'VALIDATION' | 'AGGREGATE';
 
 export interface GatewayMeta {
   targetService?: string;
@@ -33,13 +37,17 @@ export interface GatewayMeta {
   targetServiceId?: string;
   errorType?: GatewayErrorType;
   retryAfterSec?: number;
+  aggregateError?: string;
+  callCompleted?: boolean;
+  aggregateApplied?: boolean;
 }
 
 const SERVICE_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 \-]{0,127}$/;
 const TOOL_NAME_RE = /^[A-Za-z0-9_.-]{1,128}$/;
 const SERVICE_ID_RE = /^[a-z0-9][a-z0-9-]{0,127}$/;
+const AGGREGATE_ERROR_RE = /^AGGREGATE_[A-Z_]{1,40}$/;
 export const GATEWAY_ERROR_TYPES: readonly GatewayErrorType[] = Object.freeze(
-  ['SERVICE_CALL_FAILED', 'INTERNAL_SERVICE_ERROR', 'RATE_LIMITED', 'VALIDATION'] as GatewayErrorType[],
+  ['SERVICE_CALL_FAILED', 'INTERNAL_SERVICE_ERROR', 'RATE_LIMITED', 'VALIDATION', 'AGGREGATE'] as GatewayErrorType[],
 );
 
 /** The allowlisted, validated subset of a gateway `_meta`, or null when nothing survives. Never throws. */
@@ -56,6 +64,9 @@ export function filterGatewayMeta(raw: unknown): GatewayMeta | null {
   if (typeof m.retryAfterSec === 'number' && Number.isFinite(m.retryAfterSec) && m.retryAfterSec >= 0 && m.retryAfterSec <= 86400) {
     out.retryAfterSec = m.retryAfterSec;
   }
+  if (typeof m.aggregateError === 'string' && AGGREGATE_ERROR_RE.test(m.aggregateError)) out.aggregateError = m.aggregateError;
+  if (typeof m.callCompleted === 'boolean') out.callCompleted = m.callCompleted;
+  if (typeof m.aggregateApplied === 'boolean') out.aggregateApplied = m.aggregateApplied;
   return Object.keys(out).length > 0 ? out : null;
 }
 

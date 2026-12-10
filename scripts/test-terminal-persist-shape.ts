@@ -857,7 +857,10 @@ await test('SYN-1 write order: task.update (NO metadata) → cone walk → teard
   const calls: RecordedCall[] = [];
   await runTerminalSuccessTx(makeMockTx({ harnessOwned: true, taskRow: FCU_ROW, failedChildren: FCU_FAILED,
     coneRows: [{ id: 'cmnodeC00000000000000001', title: 'Node C' }], teardownRows: [] }, calls), fcuInput());
-  const seq = calls.map((c) => (c.op === '$queryRaw' ? `$queryRaw:${(c as any).kind}` : c.op));
+  // 2026-12-09: the cone marks each dependent with its own `||` merge (blockedByUpstreamFailure, BC19) — label those so
+  // "the merge" below means this branch's failedChildUnclosed merge, not a cone write.
+  const seq = calls.map((c) => (c.op === '$queryRaw' ? `$queryRaw:${(c as any).kind}`
+    : c.op === '$executeRaw' && String((c as any).sql).includes("'blockedByUpstreamFailure'") ? '$executeRaw:cone' : c.op));
   const after = seq.slice(seq.indexOf('agentArtifact.findMany')); // from the post-artifact region (the cone's per-row read is also a findUnique)
   // The decision reads, in order: ownership (lazy), FAILED children, dispatch fact, the shared unsettled count LAST.
   const iO = after.indexOf('$queryRaw:ownership'), iF = after.indexOf('$queryRaw:failedChildren'),
@@ -865,14 +868,15 @@ await test('SYN-1 write order: task.update (NO metadata) → cone walk → teard
   assert(iO > 0 && iO < iF && iF < iD && iD < iC && iC < iU, `decision-read order wrong: ${after.join(' > ')}`);
   const tail = after.slice(iU);
   const iCone = tail.indexOf('$queryRaw:cone'), iTd = tail.indexOf('$queryRaw:teardown'), iMerge = tail.indexOf('$executeRaw'),
+    iConeMark = tail.indexOf('$executeRaw:cone'),
     iCmt = tail.lastIndexOf('comment.create');
-  assert(iCone > 0 && iCone < iTd && iTd < iMerge && iMerge < iCmt, `write order wrong: ${tail.join(' > ')}`);
+  assert(iCone > 0 && iCone < iConeMark && iConeMark < iTd && iTd < iMerge && iMerge < iCmt, `write order wrong: ${tail.join(' > ')}`);
   const tu = calls.find((c) => c.op === 'task.update')!;
   assertEq(tu.args.data.executionStatus, 'FAILED', 'leg executionStatus FAILED');
   assert(!('status' in tu.args.data), 'leg status untouched (stays IN_PROGRESS, like R4/HNO/bail)');
-  assert(!('metadata' in tu.args.data), 'S15: legFailureMetaMerge stays NULL — the {...legMeta} spread must not also write metadata (BC19)');
-  const merge = calls.filter((c) => c.op === '$executeRaw') as any[];
-  assertEq(merge.length, 1, 'exactly ONE || merge on this branch');
+  assert(!('metadata' in tu.args.data), 'S15: legFailureMetaMerge stays NULL — the leg update must not also write metadata (BC19)');
+  const merge = calls.filter((c) => c.op === '$executeRaw' && !String((c as any).sql).includes("'blockedByUpstreamFailure'")) as any[];
+  assertEq(merge.length, 1, 'exactly ONE || merge on the leg on this branch (the cone\'s per-dependent merges are separate)');
   assert(merge[0].sql.includes("jsonb_build_object('failedChildUnclosed'"), 'the merge writes the failedChildUnclosed key');
   const fact = JSON.parse(merge[0].values[0]);
   assertEq(fact.coneTaskIds, ['cmnodeC00000000000000001'], 'coneTaskIds come from the walk\'s return');
@@ -881,6 +885,33 @@ await test('SYN-1 write order: task.update (NO metadata) → cone walk → teard
   const cmt = calls.filter((c) => c.op === 'comment.create').pop()!;
   assert(cmt.args.data.text.startsWith('⛔ **SYNTHESIZE ended unclosed with a FAILED child**'), 'state-named heading (fold #1)');
   assert(cmt.args.data.text.includes('1 same-stage dependent(s) blocked') && cmt.args.data.text.includes('Author'), 'comment rendered from the fact + in-tx titles');
+});
+
+await test('BC19 (2026-12-09): R4 leg + cone write ONLY their own keys via atomic || — no {...legMeta} spread, no unlocked cone read', async () => {
+  const calls: RecordedCall[] = [];
+  await runTerminalSuccessTx(makeMockTx({ harnessOwned: true, taskRow: FCU_ROW, failedChildren: [],
+    coneRows: [{ id: 'cmnodeC00000000000000001', title: 'Node C' }], teardownRows: [] }, calls), fcuInput({ truncationStalled: true }));
+  const tu = calls.find((c) => c.op === 'task.update' && (c.args as any).where?.id === 'cmtask000000000000000001')!;
+  assertEq(tu.args.data.executionStatus, 'FAILED', 'R4 fired (leg FAILED)');
+  assert(!('metadata' in tu.args.data), 'the leg update must not write metadata (a spread of the unlocked read would lose concurrent keys)');
+  const legMerge = calls.filter((c) => c.op === '$executeRaw' && (c as any).values?.includes?.('cmtask000000000000000001')) as any[];
+  assertEq(legMerge.length, 1, 'exactly one atomic merge on the leg');
+  const delta = JSON.parse(legMerge[0].values[0]);
+  assert('truncationStall' in delta, 'the merge carries the truncationStall key');
+  assert(!('keepMe' in delta) && !('pipelineStageId' in delta), `the merge carries ONLY the new keys, never the read metadata: ${Object.keys(delta)}`);
+  assert(legMerge[0].sql.includes("COALESCE(metadata::jsonb, '{}'::jsonb) ||"), 'the merge is an atomic jsonb || over the current row');
+  const coneUpdate = calls.find((c) => c.op === 'task.update' && (c.args as any).where?.id === 'cmnodeC00000000000000001')!;
+  assert(coneUpdate && !('metadata' in coneUpdate.args.data), 'the cone status update must not write metadata');
+  assert(!calls.some((c) => c.op === 'task.findUnique' && (c.args as any).where?.id === 'cmnodeC00000000000000001'), 'no unlocked metadata read of the cone task');
+  const coneMerge = calls.filter((c) => c.op === '$executeRaw' && String((c as any).sql).includes("'blockedByUpstreamFailure'")) as any[];
+  assertEq(coneMerge.length, 1, 'one atomic blockedByUpstreamFailure merge per cone task');
+  // Source half — covers the HNO and pre-flight-bail branches too (they share legFailureMetaMerge): no branch may
+  // spread the unlocked read back in, and the cone never re-reads metadata to spread it.
+  const persistSrcBc19 = fs.readFileSync(path.join(process.cwd(), 'lib/services/execution-terminal-persist.ts'), 'utf8');
+  const code = persistSrcBc19.split('\n').filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*')).join('\n');
+  assert(!/\.\.\.legMeta\b/.test(code), 'no `...legMeta` spread in execution-terminal-persist.ts (BC19 — write deltas via atomic ||)');
+  const coneSrcBc19 = fs.readFileSync(path.join(process.cwd(), 'lib/services/mark-forward-cone.ts'), 'utf8');
+  assert(!/\.\.\.depMeta\b/.test(coneSrcBc19) && !/findUnique\(\{[^}]*select: \{ metadata/.test(coneSrcBc19), 'mark-forward-cone.ts never reads-and-spreads metadata');
 });
 
 await test('SYN-1 declines with no FAILED child: one decision read (failedChildren), no dispatch/count, no writes beyond SUCCESS', async () => {

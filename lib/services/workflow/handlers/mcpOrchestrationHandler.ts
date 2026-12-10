@@ -40,6 +40,17 @@ const { checkPOVRequirement } = require('../security/trust-level') as {
   };
 };
 
+// Hub compute step (HUB-COMPUTE-SERVICE): this admin REST / engine route does not aggregate in v1 (owner Q-0) — it REFUSES.
+const { isAggregateEnabled, stepsCarryingAggregate } = require('@/lib/mcp/server/config/aggregate-flag') as {
+  isAggregateEnabled: () => boolean;
+  stepsCarryingAggregate: (steps: unknown) => number[];
+};
+const aggregateSpec = require('@/lib/mcp/server/utils/aggregate-spec') as {
+  CODES: { DISABLED: string; NOT_SUPPORTED: string };
+  DISABLED_DETAIL: string;
+  aggregateErrorText: (code: string, o: { callCompleted: boolean; reason?: string | null; detail?: string }) => string;
+};
+
 // Import the shared JavaScript orchestration engine
 // Using require for JS module compatibility
 const { OrchestrationEngine } = require('../core/orchestration-engine') as {
@@ -133,6 +144,29 @@ export class MCPServiceOrchestrationHandler implements WorkflowHandler {
         error: {
           message: 'Workflow steps are required. Provide steps array or workflowName that resolves to steps.',
           code: 'VALIDATION_FAILED',
+        },
+      };
+    }
+
+    // Hub compute S2 (owner Q-0, Q-8; S0-TRACE T-5): the engine step schema keeps `aggregate` (catchall) and this route forwards
+    // only `step.arguments`, so a step carrying it would silently return raw. Refused before execution, every step: flag off ⇒
+    // AGGREGATE_DISABLED; flag on ⇒ AGGREGATE_NOT_SUPPORTED reason route-not-built (v1 builds services.call and the MCP
+    // workflow.execute only).
+    const stepsWithAggregate = stepsCarryingAggregate(params.steps);
+    if (stepsWithAggregate.length > 0) {
+      const enabled = isAggregateEnabled();
+      const code = enabled ? aggregateSpec.CODES.NOT_SUPPORTED : aggregateSpec.CODES.DISABLED;
+      return {
+        success: false,
+        workflowId: context.execution.workflowId,
+        status: 'FAILED',
+        error: {
+          message: aggregateSpec.aggregateErrorText(code, {
+            callCompleted: false,
+            reason: enabled ? 'route-not-built' : null,
+            detail: `${enabled ? 'This workflow route does not aggregate; use services(action: "workflow.execute").' : aggregateSpec.DISABLED_DETAIL} Step(s) ${stepsWithAggregate.join(', ')} carry it; no step was run.`,
+          }),
+          code,
         },
       };
     }
