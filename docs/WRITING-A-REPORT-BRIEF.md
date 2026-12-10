@@ -39,15 +39,24 @@ removes them before the run.
    - Keep the result small: group by stable keys, and cap long lists with a count of the rest.
    - **If a source cannot run code,** ask the hub to count instead: add an `aggregate` spec to that call (see
      [PROJECTS-AND-SERVICES.md § Counting in the hub](PROJECTS-AND-SERVICES.md)). This works only for services an admin has opted
-     in (`configuration.aggregate: true`); today that is GreyNoise, InternetDB and AbuseIPDB, once the hub switch is on. Aggregate
-     every number the report states from that source, or make a second, narrow call for the one value you need. Until then, the
-     brief must forbid counts, shares and rankings over that source's results and have agents name the items instead.
+     in (`configuration.aggregate: true`); at paichart.app that is GreyNoise, InternetDB and AbuseIPDB (on a self-hosted install
+     the hub switch must be on too). Aggregate every number the report states from that source, or make a second, narrow call for
+     the one value you need. Group by exactly what the sentence will say: grouped by two fields, an agent adds rows together to
+     answer a one-field question. Where aggregation is not available, the brief must forbid counts, shares and rankings over that
+     source's results and have agents name the items instead.
    - Go through every section of the report you are asking for and list the counts it needs or invites — "the other N items",
      "the remaining N events", "N of last week's items came back". Each one must be a field the code returns. If it is not, add it
      to the code or change the section so it names the items instead. In practice, the one count the code leaves out is the one
      that comes back wrong.
    - If no source can run code, the counting stays with the agents for now. Keep the numbers few, and expect the reviewer to
      refuse more often.
+   - Three more places agents form numbers of their own, each seen in an audited run:
+     - **The summary.** An email or summary section restates facts already given, with the same values; it adds no new count,
+       pattern, ranking or comparison. Say so in the brief.
+     - **Repeats over time.** Never let agents describe a rhythm ("daily", "weekly") from the dates; return it from the code (for
+       example the days between hits, or "every N days" when the gap is constant) or have them list the dates.
+     - **Decision tables.** If the brief gives rules for a suggested action, end the table with a catch-all row ("no rule matched:
+       investigate") and say which rule wins when two match ("first match wins, in this order"). Otherwise agents decide alone.
 3. **Have someone else read your domain notes before the first run.** The notes are the one part of the brief nothing checks: the
    rules below compare the report with its sources, not with the truth, so a wrong note goes straight into the report.
 4. **Write the brief from the skeleton below.** Its rules exist for one reason each: the numbers rule stops counting, the source
@@ -117,7 +126,7 @@ DELIVERABLE (markdown):
 - <one finding per item: the source's facts quoted, then each enrichment source on its own labelled line>
 - <correlations, stated as facts from the returned groups>
 - SUGGESTED actions per item, labelled as suggestions for a person to decide, with the facts each rests on.
-- A 3–5 line summary ready for email.
+- A 3–5 line summary ready for email, restating facts given above only.
 - LAST SECTION, "Source totals (as returned)": the SOURCE BLOCK. The reviewer checks every number and every claim against it.
 Never invent items or values; say plainly what could not be read. <Read-only statement: any change is a person's action after
 approval.>

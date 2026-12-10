@@ -8,6 +8,13 @@
 > `HAND-AUDIT.md`). Leaves provisional on the acceptance bar in step 6. Analysis:
 > `cline_docs/reviews/source-backed-roadmap-2026-12-09/RECONCILIATION.md` (v2, independently audited).
 >
+> **Update 2026-12-10 — derived claims moved to the source.** Blind hand audits (HAND-AUDIT.md): code returning every stated value
+> (brief v3.1) ⇒ 0 wrong derived claims of ~20; v3.2 ⇒ 2 of ~60, both comparisons the agents formed across returned fields; the
+> hub `aggregate` for enrichment (brief v4.2 canary) ⇒ 0 of 33, every aggregate correct by hand recount; the chat prompt
+> `threat_intel_edge_triage` v1.3.0 ⇒ 1 (a summary's "daily" for an every-second-day schedule — a cadence no field stated). The
+> four brief rules this taught are in step 2. Still provisional: the step-6 bar needs 10 runs per brief. Reusable rule:
+> `.claude/knowledge/patterns/source-computed-derived-claims-pattern.md`.
+>
 > **Purpose**: the repeatable process for designing a report pipeline (`artifact-synthesis`) that reads live data from MCP
 > services and hands a person facts to act on — threat detection, incident triage, posture review, any recurring digest.
 > It says WHEN each step happens and what it must produce. The user-facing method is `docs/WRITING-A-REPORT-BRIEF.md`.
@@ -26,6 +33,9 @@
 - A report pipeline refused by its Publication Reviewer twice for the same kind of reason.
 
 Not for a report built from local records only (no Phase 0 acquisition): steps 0–1 have nothing to act on there.
+
+**Also a chat prompt that reads live services** (no pipeline, no reviewer): steps 0–2 apply unchanged, and the hand audit is the
+only check — `threat_intel_edge_triage` v1.3 (2026-12-10) was built this way.
 
 ## The failure classes this exists for
 
@@ -83,6 +93,15 @@ evidence appendix IS that block) · enrichment with budget rules (budget first, 
 subtraction, sum, ranking or count of the agents' own judgements unless the code returns it — name the items instead; quote timestamps,
 never characterise the gap between them; quote every field an enrichment service returns) · DOMAIN NOTES · the deliverable
 shape, ending with the evidence appendix the reviewer checks against · read-only statement. Template: the user guide.
+Four rules learned 2026-12-10, each from an audited error:
+- **A summary only restates.** An email, abstract or summary section repeats facts already given, with the same values and words —
+  no new count, cadence, ranking or comparison (v1.3.0's one error was in its summary).
+- **No cadence words.** A repeat is described by its days and, where the code returns one, an "every N days" field; never
+  "daily", "weekly", "nightly" on the agent's own reading of dates.
+- **Group by exactly what the sentence states.** An aggregate grouped by two keys invites adding rows ("2 observed" from
+  `['observed','classification']`); group by the one key the claim needs.
+- **Decision tables are exhaustive and ordered.** End with a catch-all row ("no rule matched ⇒ investigate") and state the order,
+  first match wins; an IP that matches no rule, or two, makes the agent decide alone.
 **The brief is code too:** domain notes get a second reader before the first run, as the code block gets a live run. A wrong note
 passes every check this protocol adds, because those checks compare the report with its sources, not with the truth.
 

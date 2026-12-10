@@ -67,6 +67,7 @@ Hand audits (blind, every derived claim recomputed from the Acquirer's raw resul
 | v3.2 (10 Dec) | code; enrichment still hand-counted | 2 of ~60 — both a hand comparison across returned fields (a trend, a superlative); ~9 banned-but-true enrichment rankings |
 | v4.2 canary (10 Dec) | code + 4 hub aggregates | **0** of 33; all 4 aggregates correct by hand recount |
 | chat prompt v1.3.0 (10 Dec) | code + 5 hub aggregates | **1** — a summary's "daily" for an every-second-day schedule: a cadence no field stated; every quoted value and aggregate correct |
+| chat prompt v1.3.1 (10 Dec) | code (+ cadence fields) + 5 hub aggregates | **0**; one banned-but-true count of the agent's own suggestions in the email summary |
 
 The remaining defects were copy errors (one wrong hostname), which a reviewer CAN catch — the value is in the package.
 
