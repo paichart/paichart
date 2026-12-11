@@ -41,6 +41,24 @@ what a service returned was right.
 - **Every suggested action is a suggestion.** Anything that changes a system — blocking an address, applying a fix — is a person's
   decision at an approval gate.
 
+## The report reviewer, and when it is wrong
+
+A report's reviewer works differently from a change leg's ([HOW-CHANGE-LEGS-STAY-ACCURATE.md](HOW-CHANGE-LEGS-STAY-ACCURATE.md)). It reads
+the finished report and its "Source totals" section — not the raw service answers — and today it **also judges whether quoted values are
+real**. Because it sees only the report, it can mistake one part of it for another and call a correct value "fabricated". In the
+reports we audited in December 2026 this happened once in four runs: the values were all correct, and the platform's own number check
+agreed with them, but the reviewer refused the report.
+
+To check a refusal that says a value was invented or does not match:
+
+1. **Find the value in the report's "Source totals (as returned)" section** — the verbatim data the report was written from.
+2. **Read the platform's number check** for the run: `report-measures.json`, an operator file stored with the Writer's run (open it as
+   that run's artifact; `agent.results` does not return it). A cited number it lists as matching was found in the returned data.
+3. **If the reviewer was wrong, the report stays refused**; run the report again. Nothing a reviewer refuses is released.
+
+This will tighten: the plan is for the report reviewer to be shown the platform's number check before it can claim a value was invented,
+as a change leg's reviewer is shown its checks.
+
 ## What this cannot promise
 
 - **A wrong source.** If a service returns stale or wrong data, the report repeats it faithfully. Reports say how fresh each answer is

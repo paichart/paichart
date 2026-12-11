@@ -61,6 +61,26 @@ Reviewer, not corrected. On a self-hosted install this correction pass is off un
 - **It grades its own evidence.** Each finding is marked *verified* (checked against a source) or *accepted* (taken on trust), so a person
   can see how much of the approval rests on checking.
 
+### What the Reviewer does not judge
+
+The Reviewer reads the **package** — the Author's change, the platform's diff, the receipts and the check results — not the raw data the
+Harvester read. It therefore cannot see where a quoted line came from, and it is not the check for that: the platform compares every
+quote with what was actually read, byte for byte (section 3, `quoteFidelity`). The Reviewer's job is judgement: is the change right,
+complete, consistent with the plan, and safe to apply.
+
+### When you think the Reviewer is wrong
+
+A Reviewer can be honest and wrong — for example, calling a correct quote "reconstructed" because it mistook one part of the package for
+another. To check:
+
+1. **Read its blocking items and its VERIFIED / ACCEPTED marks.** An item it only *accepted* rests on trust, not on a check.
+2. **Check a "fabricated" or "does not match the source" claim against the platform's facts for that leg** — the `quoteFidelity`
+   result on its card or in `npm run report:gate`, and the source file itself. Two minutes, read-only.
+3. **If the Reviewer was wrong, the leg still stays refused.** The platform never turns a refusal into an approval, and it will not
+   re-run the same Reviewer on the same input. Start a fresh run of the change; the refused run keeps its verdict on the record. In a
+   program, the refused program can stay parked at its gate, and releasing that gate afterwards only closes the record — the refusal
+   stays visible.
+
 ## 6. The platform can only make an outcome stricter
 
 When a fact proves a package cannot be trusted as complete — a declared file was never read, an edit did not apply, a source was
