@@ -47,11 +47,35 @@ const SEPARATOR_RULES: Array<[string, string, string]> = [
 const SEPARATORS_ARE_REAL = LINE_SEPARATORS.map(([, c]) => c.codePointAt(0)).join(',') === '13,8232,8233' && LINE_SEPARATORS.every(([, c]) => c.length === 1);
 const CHILD_MB = 1024 * 1024;
 const childFill = (unit: string, size = CHILD_MB): string => unit.repeat(Math.ceil(size / unit.length)).slice(0, size);
+/** R10-TIMING-FLAKY (2026-12-11): a timing judgement re-measures up to 3 times and keeps the FASTEST run, only when a run is over its
+ *  bar. A catastrophic (quadratic / backtracking) rule is slow on every run, so the guard keeps its meaning; a run slowed by host load
+ *  (the gates' export dry-run builds and tests a second copy of the repo) no longer fails it. Returns the fastest ms seen. */
+function fastestMs(f: () => void, bar: number): number {
+  let best = Infinity;
+  for (let i = 0; i < 3; i++) { const t0 = Date.now(); f(); const ms = Date.now() - t0; if (ms < best) best = ms; if (best < bar) break; }
+  return best;
+}
+/** R10-TIMING-FLAKY (2026-12-11), measured: a fixed millisecond bar cannot tell a slow LINEAR rule from a QUADRATIC one. At idle on the
+ *  maintainers' host two linear cases sit at their bars (arm 2 on 1 MB of `x-token-\n`: 1,062–1,570 ms vs 1,500; the serialized
+ *  `(?:[ \t]|\\+t)*…` sweep rule on 250 KB: 283–396 ms vs 400, and 110–160 / 180–220 / 280–400 ms at 62.5 / 125 / 250 KB — it doubles),
+ *  so any host load failed them; scaling the bar by a reference workload did not help (4 burners: still 1,580 ms). The guard exists to
+ *  catch quadratic rules, and growth is what tells them apart: when a case misses its bar, time it again on HALF the input (fastest of 3
+ *  each, same moment, same load). Linear ≈ 2×, quadratic ≈ 4×; it passes when the ratio is under 3. A catastrophic rule fails both. */
+function scalesLinearly(run: (input: string) => void, input: string): boolean {
+  const half = input.slice(0, Math.floor(input.length / 2));
+  const tHalf = fastestMs(() => run(half), 0);
+  const tFull = fastestMs(() => run(input), 0);
+  return tHalf > 0 ? tFull / tHalf < 3 : tFull < 50;
+}
+/** Within the bar, or — when it misses — growing linearly with the input (never quadratically). */
+function withinBarOrLinear(ms: number, bar: number, run: (input: string) => void, input: string): boolean {
+  return ms < bar || scalesLinearly(run, input);
+}
 const sourceToRegex = (s: string): RegExp | null => { const m = /^(?:line|block|serialized):\/(.*)\/([a-z]*)$/s.exec(s); return m ? new RegExp(m[1], m[2]) : null; };
 function childSeparators(): never {
   if (!SEPARATORS_ARE_REAL) process.exit(3);
   const out = (o: Record<string, unknown>) => process.stdout.write(JSON.stringify(o) + '\n');
-  const time = (f: () => void): number => { const t0 = Date.now(); f(); return Date.now() - t0; };
+  const time = (f: () => void): number => fastestMs(f, 400); // R10-TIMING-FLAKY: re-measured when slow; every bar here is ≥ 400 ms
   for (const [rule, head, needle] of SEPARATOR_RULES) {
     const plainSrc = R10_RULE_SOURCES.filter((s) => s.startsWith('line:') && s.includes(needle));
     const armSrc = R10_SERIALIZED_RULE_SOURCES.filter((s) => s.startsWith('serialized:') && s.includes(needle));
@@ -88,8 +112,8 @@ function childSweep(): never {
     const seps: Array<[string, string]> = s.startsWith('serialized:') ? [...LINE_SEPARATORS, ['an encoded newline', '\\n']] : LINE_SEPARATORS;
     scan: for (const h of heads) for (const [sepName, sep] of seps) {
       const input = childFill(h + sep, SWEEP_SIZE); inputs += 1;
-      const t0 = Date.now(); input.replace(re, (w) => w); const ms = Date.now() - t0;
-      if (ms > SWEEP_BAR) { flagged.push(`${ms} ms /${re.source.slice(0, 60)}…/ on ${JSON.stringify(h)} + ${sepName}`); break scan; }
+      const ms = fastestMs(() => { input.replace(re, (w) => w); }, SWEEP_BAR);
+      if (!withinBarOrLinear(ms, SWEEP_BAR, (x) => { x.replace(re, (w) => w); }, input)) { flagged.push(`${ms} ms /${re.source.slice(0, 60)}…/ on ${JSON.stringify(h)} + ${sepName}`); break scan; }
     }
   }
   process.stdout.write(JSON.stringify({ kind: 'sweep', rules, inputs, flagged }) + '\n');
@@ -484,12 +508,13 @@ if (process.env.R10V13_SKIP_TIMING === '1') {
     ['nginx map: one 1 MB entry', 'map $http_authorization $ok {\n"' + 'a1'.repeat(MB / 2)],
   ];
   for (const [name, input] of CASES) {
-    let t0 = Date.now(); const r = redactArtifactSecrets(input); const ms = Date.now() - t0;
-    check(`timing plain — ${name} (${input.length} chars) under ${BAR} ms (got ${ms} ms)`, ms < BAR);
+    let r: ReturnType<typeof redactArtifactSecrets> = redactArtifactSecrets('');
+    const ms = fastestMs(() => { r = redactArtifactSecrets(input); }, BAR);
+    check(`timing plain — ${name} (${input.length} chars) under ${BAR} ms, or linear in the input (got ${ms} ms)`, withinBarOrLinear(ms, BAR, (x) => { redactArtifactSecrets(x); }, input));
     check(`timing plain — ${name}: line count unchanged`, r.redacted.split('\n').length === input.split('\n').length);
     const enc = input.split('\n').join('\\n');
-    t0 = Date.now(); redactSerializedLeaf(enc); const ms2 = Date.now() - t0;
-    check(`timing arm 2 — ${name} (${enc.length} chars) under ${BAR} ms (got ${ms2} ms)`, ms2 < BAR);
+    const ms2 = fastestMs(() => { redactSerializedLeaf(enc); }, BAR);
+    check(`timing arm 2 — ${name} (${enc.length} chars) under ${BAR} ms, or linear in the input (got ${ms2} ms)`, withinBarOrLinear(ms2, BAR, (x) => { redactSerializedLeaf(x); }, enc));
   }
   // R10-LINE-SEPARATOR-QUADRATIC — the six fixed rules × bare CR / U+2028 / U+2029 at 1 MB, each rule's own regex (plain source and
   // derived arm-2 source), then the whole redactor; in a child killed at 60 s (v12 took about 100 s on ONE of these inputs).
@@ -517,8 +542,8 @@ if (process.env.R10V13_SKIP_TIMING === '1') {
   }
   const LINE_CASES: Array<[string, string]> = [['1 MB of `://`', fill('://')], ['1 MB of `a`', 'a'.repeat(MB)], ['1 MB of `$`', '$'.repeat(MB)], ['1 MB of `a:`', fill('a:')], ['1 MB with U+2028', fill('a ' + U)]];
   for (const [name, input] of LINE_CASES) {
-    const t0 = Date.now(); isCredentialShapedLine(input); const ms = Date.now() - t0;
-    check(`timing isCredentialShapedLine — ${name} under 250 ms (got ${ms} ms)`, ms < 250);
+    const ms = fastestMs(() => { isCredentialShapedLine(input); }, 250);
+    check(`timing isCredentialShapedLine — ${name} under 250 ms, or linear in the input (got ${ms} ms)`, withinBarOrLinear(ms, 250, (x) => { isCredentialShapedLine(x); }, input));
   }
 }
 

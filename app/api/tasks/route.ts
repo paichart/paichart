@@ -29,8 +29,11 @@ const getTasksWrapper: ApiHandler<Task[]> = async (
   if ('error' in result) {
     return result;
   }
+  // TASK-LIST-FALSE-COMPLETE-TOTAL (2026-12-10): return the handler's pagination envelope beside `data`
+  // ({ total, limit, offset, hasMore } — `total` is a count with the same filters). It was dropped here, so the
+  // MCP task.list had no total and reported the page as "complete results". Additive: `data` is unchanged.
   // Cast to API layer Task type to resolve type incompatibility between service and API layers
-  return { data: result.data as Task[] };
+  return Response.json({ data: result.data as Task[], pagination: result.pagination });
 };
 
 // Wrapper to match the expected type signature

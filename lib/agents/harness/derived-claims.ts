@@ -30,7 +30,9 @@
  *
  * EVIDENCE (the caller builds it): the Acquirer's `services.call` results and `project task.context` results, parsed —
  * `extractServiceCallRecords` in raw-tool-witness.ts. NEVER the Writer's SOURCE BLOCK or any agent's prose: the sentence
- * walk below skips fenced blocks and every section headed "source totals" / "source block".
+ * walk below skips only DATA fences (json / yaml, or a block opening a JSON value; report-body.ts). Since v2 it READS agent
+ * prose under a "source totals" / "source block" heading and inside a non-data fence: that prose is the agent's own claim, not
+ * evidence (v1 skipped it, and missed run 3's false release there).
  *
  * HUB AGGREGATE BODIES (HUB-COMPUTE-SERVICE S4b, DESIGN-v0.2 §6.6 [A-5], BC-F9 / BC-F10): a `services.call` result the hub
  * aggregated is `{ aggregate: { rows, rest, totals, siblings }, _aggregate }`. `_aggregate` (spec echo, specVersion, inputChars,
@@ -54,7 +56,13 @@
  * port against its stored rows. Production uses 'anchored-only' (the default).
  */
 
-export const DERIVED_CLAIMS_VERSION = 1;
+import { reportTextLines } from './report-body';
+
+/**
+ * 2 (2026-12-11, DERIVED-CLAIMS-APPENDIX-BLIND): prose is read wherever it sits; only data fences are skipped (report-body.ts).
+ * 1 (2026-12-09): fences and every "source totals" / "source block" section skipped.
+ */
+export const DERIVED_CLAIMS_VERSION = 2;
 
 /** Hard cap on listed claims; the counts stay exact past it. */
 export const MAX_LISTED_CLAIMS = 200;
@@ -267,18 +275,17 @@ function computedCounts(ev: Ev[], anchor: string, noun: string): Map<number, str
 
 // ── report walk ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Prose sentences with line numbers. Fenced blocks and every "source totals" / "source block" section are skipped. */
+/**
+ * Prose sentences with line numbers. v2 (DERIVED-CLAIMS-APPENDIX-BLIND, 2026-12-11): only DATA fences are skipped
+ * (report-body.ts — the rule shared with reportNumbers). Prose under a "Source totals" / "SOURCE BLOCK" heading and inside a
+ * non-data fence IS read: v1 skipped both, and run 3's false release sat in exactly that place.
+ */
 export function proseSentences(md: string): Array<{ line: number; s: string }> {
   const out: Array<{ line: number; s: string }> = [];
-  let skip = false; let fence = false;
-  md.split('\n').forEach((l, idx) => {
-    const i = idx + 1;
-    if (l.trim().startsWith('```')) { fence = !fence; return; }
-    if (fence) return;
-    if (/^#+\s/.test(l)) { skip = /source totals|source block/i.test(l); return; }
-    if (skip || !l.trim()) return;
-    for (const s of l.split(/(?<=[.;!?])\s+(?=[A-Z(*`])/)) out.push({ line: i, s });
-  });
+  for (const { line, text } of reportTextLines(md)) {
+    if (/^#+\s/.test(text) || !text.trim()) continue;
+    for (const s of text.split(/(?<=[.;!?])\s+(?=[A-Z(*`])/)) out.push({ line, s });
+  }
   return out;
 }
 

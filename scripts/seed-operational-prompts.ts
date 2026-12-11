@@ -4705,773 +4705,160 @@ services(action: "workflow.execute", {
     name: 'energy_operations_optimizer',
     description: "Correlate weather forecasts with energy infrastructure data to generate **operational recommendations** for existing energy businesses.",
     category: AgentCategory.ANALYSIS,
-    useCase: "Weather + EIA data = operational predictability that reduces costs, prevents emergencies, and optimizes existing infrastructure.\n- Maintenance optimization (15-25% revenue preservation)\n- Blackout prevention ($5-10M saved per avoided event)\n- Production cost reduction (8-12% energy savings)\n- Dispatch efficiency (20-30% emergency cost reduction)",
+    useCase: "Weather-driven operating alerts for one U.S. state: EIA generation mix and grid utilisation beside a 5-day forecast. Every figure is a field the services return (shares, utilisation, temperature extremes, hot/cold/wind days); patterns such as wind lulls, cloudy stretches for solar and heat or cold days are flagged with the facts they rest on. Suggestions only.",
     complexity: AgentComplexity.MEDIUM,
     estimatedTime: 300,
     status: AgentTemplateStatus.ACTIVE,
     isPublic: true,
     tags: ['mcp', 'interactive', 'domain:general'],
-    version: "1.0.0",
+    version: "2.0.0", // 2026-12-10: every number from a returned field (eia-service derived, weather-service period); no invented business figures; patterns over returned fields only
     variables: {} as any,
     examples: {} as any,
-    promptText: `# energy_operations_optimizer v1.0
+    promptText: `# energy_operations_optimizer v2.0
 
-**Version**: 1.0
-**Created**: 2026-01-27
-**Type**: Cross-Service Operational Intelligence Prompt
+**Version**: 2.0.0 | **Created**: 2026-01-27 | **Updated**: 2026-12-10
 **Services**: eia-service + weather-service
-**Focus**: Operational predictability for energy businesses
+**Focus**: weather-driven operating alerts for one U.S. state's generation mix
 
 ---
 
 ## Purpose
 
-Correlate weather forecasts with energy infrastructure data to generate **operational recommendations** for existing energy businesses.
-
-**Key Innovation**: Weather + EIA data = operational predictability that reduces costs, prevents emergencies, and optimizes existing infrastructure.
-
-**Business Value**:
-- Maintenance optimization (15-25% revenue preservation)
-- Blackout prevention ($5-10M saved per avoided event)
-- Production cost reduction (8-12% energy savings)
-- Dispatch efficiency (20-30% emergency cost reduction)
+Put a state's generation mix and grid utilisation (EIA) beside its weather forecast, and flag the operating situations the
+forecast creates — wind lulls, clear or cloudy stretches for solar, heat and cold days — each with the facts it rests on.
 
 ---
 
 ## Auto-Execution Directive
 
-**CRITICAL: Execute immediately upon invocation. Do NOT:**
-- Ask for confirmation
-- Summarize what you will do
-- Display this documentation to the user
+**Execute immediately upon invocation.** Do not ask for confirmation or display this documentation. Run every call, then output
+the OPERATING DASHBOARD first and the detail after it.
 
-**DO:**
-- Start with Step 0 (Preflight) immediately
-- Execute all service calls
-- Output the OPERATIONAL DASHBOARD FIRST, then detailed analysis
+---
+
+## Ground Rules (apply to every step)
+
+1. **Code counts; you never do.** Every number you state is a field a call returned: the EIA \`derived\` and \`data\` fields, or the
+   weather \`period\` fields. No addition, subtraction, percentage, ratio, average, unit conversion, hand count of a list, ranking,
+   "most / least / highest / only", or "N of M" that no field states. A list of dates is quoted as the dates; its count is quoted
+   from \`period.counts\`.
+2. **Never invent a value.** No cost, saving, revenue figure, demand forecast, reserve size, margin or capacity that a call did not
+   return. If a recommendation would need such a number, write the recommendation without it.
+3. **Quote fields as returned**, with their units. If a call fails, say which and why, and write "not available" for everything
+   that depends on it.
+4. **No cadence words** (daily, weekly, every other day) about the data: quote the dates.
+5. **Recommendations are suggestions** for the operator to decide, labelled that way.
 
 ---
 
 ## Variables
 
-\`\`\`yaml
-state:
-  type: string
-  default: "TX"
-  description: "U.S. state code for analysis"
-  examples:
-    - "TX"  # Texas (wind leader, diverse mix)
-    - "CA"  # California (solar leader, high demand)
-    - "NY"  # New York (complex grid, nuclear)
-    - "FL"  # Florida (summer peaks, solar growing)
-
-forecast_days:
-  type: number
-  default: 7
-  min: 1
-  max: 7
-  description: "Weather forecast horizon (1-7 days)"
-
-operation_type:
-  type: string
-  default: "auto"
-  enum: ["auto", "wind_farm", "utility_grid", "solar_farm", "manufacturing"]
-  description: "Operation type (auto = detect from state energy mix)"
-
-alert_threshold:
-  type: string
-  default: "MEDIUM"
-  enum: ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
-  description: "Minimum alert severity to show"
-\`\`\`
+| Variable | Value (empty = default) |
+|---|---|
+| state | \`{{state}}\` (default "TX"; two-letter U.S. state code) |
+| forecast_days | \`{{forecast_days}}\` (default 5; the weather service returns at most 5) |
+| alert_threshold | \`{{alert_threshold}}\` (default "MEDIUM"; show patterns of this severity or higher: LOW < MEDIUM < HIGH) |
 
 ---
 
 ## Workflow
 
-### STEP 0: Preflight - Verify Services
+### STEP 0: Preflight
 
 \`\`\`
-call: services({ action: "discover", category: "data-services" })
-
-check:
-  - eia-service: status == "ACTIVE" && approvalStatus == "APPROVED"
-  - weather-service: status == "ACTIVE" && approvalStatus == "APPROVED"
-
-if services missing:
-  - Output error: "Required services not available"
-  - List which services are missing
-  - Stop execution
+call: services({ action: "health", service_name: "eia-service" })
+call: services({ action: "health", service_name: "weather-service" })
 \`\`\`
+If either is unhealthy, stop and say which.
 
-**Save as**: \`SERVICE_STATUS\`
-
----
-
-### STEP 1: Get State Energy Profile (EIA Data)
+### STEP 1: Generation mix and grid utilisation (EIA)
 
 \`\`\`
-call: services({
-  action: "call",
-  targetService: "eia-service",
-  tool: "get_generation_mix_by_state",
-  arguments: {
-    state: "{{state}}",
-    period: "latest"
-  }
-})
+call: services({ action: "call", targetService: "eia-service", tool: "get_generation_mix_by_state",
+                 arguments: { state: "{{state}}", period: "latest" } })
 \`\`\`
-
-**Save as**: \`GENERATION_MIX\`
-
-**Extract:**
-- \`TOTAL_GENERATION\` - Total MWh
-- \`FUEL_PERCENTAGES\` - {coal, naturalGas, nuclear, solar, wind, hydro, other}
-- \`PRIMARY_FUEL\` - Highest percentage fuel type
-- \`RENEWABLE_PERCENT\` - solar + wind percentage
+**Save as** \`MIX\`. Quote from \`derived\` (computed by the service): \`primaryFuel\`, \`primaryFuelPercent\`, \`solarPlusWindPercent\`
+(solar + wind only — hydro is not included; say so), \`fuelsByPercentDesc\` (each fuel with its percent, highest first),
+\`totalGenerationTWh\`. A fuel's share is its entry in \`fuelsByPercentDesc\`.
 
 \`\`\`
-call: services({
-  action: "call",
-  targetService: "eia-service",
-  tool: "get_capacity_utilization_by_state",
-  arguments: {
-    state: "{{state}}",
-    season: "both"
-  }
-})
+call: services({ action: "call", targetService: "eia-service", tool: "get_capacity_utilization_by_state",
+                 arguments: { state: "{{state}}", season: "both" } })
 \`\`\`
+**Save as** \`CAP\`. Quote \`data.utilizationRatio\` (percent), \`data.summerCapacity\` and \`data.winterCapacity\` (MW). **Domain note:**
+\`data.peakDemand\` is the larger of the summer and winter capacity figures, not a demand measurement — never call it demand, peak
+load or a forecast.
 
-**Save as**: \`CAPACITY_DATA\`
-
-**Extract:**
-- \`SUMMER_CAPACITY_GW\` - Summer capacity in GW
-- \`WINTER_CAPACITY_GW\` - Winter capacity in GW
-- \`UTILIZATION_PERCENT\` - Current utilization
-- \`PEAK_DEMAND_GW\` - Peak demand
-
----
-
-### STEP 2: Get Weather Forecast (State Capital)
-
-Determine state capital for weather forecast:
-
-\`\`\`yaml
-state_capitals:
-  TX: "Austin,US"
-  CA: "Sacramento,US"
-  NY: "Albany,US"
-  FL: "Tallahassee,US"
-  # ... add as needed
-\`\`\`
+### STEP 2: Weather forecast (the state capital)
 
 \`\`\`
-call: services({
-  action: "call",
-  targetService: "weather-service",
-  tool: "forecast",
-  arguments: {
-    location: STATE_CAPITAL,
-    days: {{forecast_days}},
-    units: "imperial"
-  }
-})
+call: services({ action: "call", targetService: "weather-service", tool: "forecast",
+                 arguments: { location: "<capital city of {{state}}>, US", days: {{forecast_days}}, units: "imperial" } })
 \`\`\`
+**Save as** \`WX\`. Quote from \`period\` (computed by the service): \`days\`, \`maxTemp\` + \`maxTempDate\`, \`minTemp\` + \`minTempDate\`,
+\`avgDailyMax\`, \`avgDailyMin\`, \`hotDays\`, \`coldDays\`, \`highWindDays\`, \`lowWindDays\`, \`longestHighWindRunDays\`,
+\`longestLowWindRunDays\`, \`clearDays\`, \`cloudyOrWetDays\`, \`counts\`, \`thresholds\`. Units: °F and mph (\`tempUnit\`, \`windUnit\`).
+**Domain note:** one city's forecast stands for the state; a day's wind and conditions are its first forecast slot (\`method\`).
 
-**Save as**: \`FORECAST_DATA\`
+### STEP 3: Operating patterns
 
-\`\`\`
-call: services({
-  action: "call",
-  targetService: "weather-service",
-  tool: "current_weather",
-  arguments: {
-    location: STATE_CAPITAL,
-    units: "imperial"
-  }
-})
-\`\`\`
+Evaluate every pattern; any number may apply. Each condition compares a returned field with a fixed number — nothing else.
 
-**Save as**: \`CURRENT_WEATHER\`
+| Pattern | Severity | Conditions (all must hold) | Suggested action |
+|---|---|---|---|
+| P1 WIND_STRONG | MEDIUM | wind share ≥ 15 AND \`longestHighWindRunDays\` ≥ 2 | dispatch wind fully on \`highWindDays\`; check turbine high-wind limits |
+| P2 WIND_LULL | HIGH | wind share ≥ 15 AND \`longestLowWindRunDays\` ≥ 2 | arrange backup generation for \`lowWindDays\` |
+| P3 SOLAR_CLEAR | LOW | solar share ≥ 10 AND \`counts.clearDays\` ≥ 3 | schedule solar-side maintenance outside \`clearDays\` |
+| P4 SOLAR_CLOUDY | MEDIUM | solar share ≥ 10 AND \`counts.cloudyOrWetDays\` ≥ 2 | plan for reduced solar output on \`cloudyOrWetDays\` |
+| P5 HEAT | MEDIUM, or HIGH when \`utilizationRatio\` ≥ 85 | \`counts.hotDays\` ≥ 1 | prepare for heat-driven demand on \`hotDays\` |
+| P6 COLD | MEDIUM, or HIGH when \`utilizationRatio\` ≥ 85 | \`counts.coldDays\` ≥ 1 | prepare for heating demand and fuel supply on \`coldDays\` |
+| P7 WEATHER_SENSITIVE_MIX | LOW | \`solarPlusWindPercent\` ≥ 25 | weather drives a large share of generation; watch forecast updates |
+| P8 NO_PATTERN | LOW | none of P1–P7 applies | routine monitoring |
 
-**Extract from forecasts:**
-- \`MAX_TEMP\` - Highest temp in forecast
-- \`MIN_TEMP\` - Lowest temp in forecast
-- \`AVG_TEMP\` - Average daily temp
-- \`WIND_SPEEDS[]\` - Daily wind speeds
-- \`CONDITIONS[]\` - Daily weather conditions
-- \`HOT_DAYS\` - Count of days > 95°F
-- \`COLD_DAYS\` - Count of days < 32°F
-- \`HIGH_WIND_DAYS\` - Count of days with wind > 20 mph
+For each pattern that applies and meets \`alert_threshold\`, state: the pattern id, its severity, every field its conditions rest on
+with the value returned (for example "wind share 17.2 (fuelsByPercentDesc); longestLowWindRunDays 2"), the dates it concerns, and
+the suggested action.
 
 ---
 
-### STEP 3: Operational Pattern Detection (Decision Tree)
+## Output Format (in this order)
 
-Apply rules based on state energy mix and weather forecast.
+### 1. ⚡ OPERATING DASHBOARD
 
-#### Rule Set: Wind Farm Operations
+| Metric | Value |
+|---|---|
+| State / period | {{state}}, EIA \`period\`; forecast \`days\` from \`<first date>\` |
+| Generation | \`totalGenerationTWh\` TWh; primary fuel \`primaryFuel\` (\`primaryFuelPercent\`%) |
+| Solar + wind | \`solarPlusWindPercent\`% (hydro not included) |
+| Grid utilisation | \`utilizationRatio\`% |
+| Temperature | \`minTemp\`°F (\`minTempDate\`) to \`maxTemp\`°F (\`maxTempDate\`) |
+| Hot / cold days | hot: \`hotDays\` · cold: \`coldDays\` (thresholds: \`thresholds\`) |
+| Wind | high: \`highWindDays\` · low: \`lowWindDays\` |
+| Patterns | the ids that apply, by name |
 
-\`\`\`yaml
-rules:
-  # CRITICAL: High wind period (maximize generation)
-  - id: WIND_MAXIMIZE_GENERATION
-    severity: HIGH
-    conditions:
-      - RENEWABLE_PERCENT.wind > 15%  # Significant wind in state
-      - AND AVG_WIND_SPEED > 20 mph for 3+ consecutive days
-    operational_impact: "Optimal generation period - defer all maintenance"
-    recommendation:
-      action: "MAXIMIZE_GENERATION"
-      details:
-        - "Cancel non-critical maintenance (all turbines online)"
-        - "Expect 90-100% capacity factor"
-        - "Lock in favorable power purchase agreements"
-        - "Revenue opportunity: +25-40% vs normal week"
-    confidence: HIGH
-    timeframe: "Days {{high_wind_start}}-{{high_wind_end}}"
+### 2. 🚨 Patterns (one block per pattern from Step 3)
 
-  # HIGH: Low wind window (maintenance opportunity)
-  - id: WIND_MAINTENANCE_WINDOW
-    severity: MEDIUM
-    conditions:
-      - RENEWABLE_PERCENT.wind > 15%
-      - AND AVG_WIND_SPEED < 10 mph for 3+ consecutive days
-    operational_impact: "Low generation expected - optimal maintenance window"
-    recommendation:
-      action: "SCHEDULE_MAINTENANCE"
-      details:
-        - "Schedule turbine maintenance Days {{low_wind_start}}-{{low_wind_end}}"
-        - "Expected generation loss: 15-25% (minimal)"
-        - "Complete repairs before high-wind period resumes"
-        - "Revenue preservation: 15-25% vs random scheduling"
-    confidence: HIGH
-    timeframe: "Days {{low_wind_start}}-{{low_wind_end}}"
+### 3. 📊 Generation mix
 
-  # MEDIUM: Variable wind (monitor closely)
-  - id: WIND_VARIABLE_PATTERN
-    severity: LOW
-    conditions:
-      - RENEWABLE_PERCENT.wind > 15%
-      - AND wind_variability > 50%  # High day-to-day variation
-    operational_impact: "Unpredictable generation - keep backup ready"
-    recommendation:
-      action: "STANDBY_MODE"
-      details:
-        - "Keep natural gas peakers on standby"
-        - "Monitor hourly forecasts for ramp events"
-        - "Defer long-duration maintenance"
-    confidence: MEDIUM
-    timeframe: "Entire forecast period"
-\`\`\`
+A table: fuel, percent — one row per entry of \`fuelsByPercentDesc\`, in its order. No commentary that compares fuels by hand.
 
-#### Rule Set: Solar Farm Operations
+### 4. 🌤️ Forecast
 
-\`\`\`yaml
-rules:
-  # HIGH: Extended sunny period (maximize generation)
-  - id: SOLAR_OPTIMAL_GENERATION
-    severity: HIGH
-    conditions:
-      - RENEWABLE_PERCENT.solar > 10%
-      - AND CLEAR_DAYS >= 4  # 4+ days of clear/mostly clear
-    operational_impact: "Peak solar generation expected"
-    recommendation:
-      action: "MAXIMIZE_GENERATION"
-      details:
-        - "Defer panel cleaning to after sunny period"
-        - "Expect 80-90% capacity factor"
-        - "Prepare for rapid ramp-down if weather changes"
-    confidence: HIGH
-    timeframe: "Days {{clear_start}}-{{clear_end}}"
+A table: date, \`tempMin\`, \`tempMax\`, \`conditions\`, \`windSpeed\`, \`precipitation\` — one row per day of \`WX.data\`, as returned.
 
-  # CRITICAL: Cloud cover period (dispatch planning)
-  - id: SOLAR_CLOUD_IMPACT
-    severity: HIGH
-    conditions:
-      - RENEWABLE_PERCENT.solar > 10%
-      - AND CLOUDY_DAYS >= 2
-      - AND solar_drop_expected > 40%
-    operational_impact: "Significant solar shortfall - backup generation needed"
-    recommendation:
-      action: "PREPARE_BACKUP"
-      details:
-        - "Pre-warm {{backup_capacity_needed}} GW natural gas peakers"
-        - "Alert grid operator 4 hours before cloud cover"
-        - "Expect {{solar_shortfall_mw}} MW shortfall"
-        - "Cost impact: \${{backup_cost_estimate}}/hour"
-    confidence: HIGH
-    timeframe: "Days {{cloudy_start}}-{{cloudy_end}}"
-\`\`\`
+### 5. ✉️ Summary (3–5 short lines)
 
-#### Rule Set: Utility Grid Operations
+Restate only facts already given above, with the same values and words; a summary adds no new count, cadence, ranking or comparison.
 
-\`\`\`yaml
-rules:
-  # CRITICAL: Heat wave (demand spike risk)
-  - id: HEAT_WAVE_DEMAND_SPIKE
-    severity: CRITICAL
-    conditions:
-      - MAX_TEMP > 100°F
-      - AND HOT_DAYS >= 3
-    operational_impact: "AC load spike - blackout risk if capacity insufficient"
-    recommendation:
-      action: "EMERGENCY_PREPARATION"
-      details:
-        - "Pre-position {{reserve_capacity_needed}} GW reserves"
-        - "Defer all maintenance on peaker plants"
-        - "Alert demand response programs (prepare load shedding)"
-        - "Estimated peak demand: {{peak_demand_forecast}} GW"
-        - "Available margin: {{capacity_margin}}% ({{margin_status}})"
-      severity_assessment:
-        - margin > 10%: "SAFE - monitor"
-        - margin 5-10%: "TIGHT - standby"
-        - margin < 5%: "CRITICAL - activate demand response"
-    confidence: HIGH
-    timeframe: "Peak risk: Days {{heat_start}}-{{heat_end}}, 2-7pm"
+### 6. 🔄 Next steps
 
-  # HIGH: Cold snap (heating load spike)
-  - id: COLD_SNAP_HEATING_LOAD
-    severity: HIGH
-    conditions:
-      - MIN_TEMP < 25°F
-      - AND COLD_DAYS >= 2
-    operational_impact: "Heating load spike - natural gas generation increase needed"
-    recommendation:
-      action: "INCREASE_GENERATION"
-      details:
-        - "Increase natural gas generation by {{gas_increase_percent}}%"
-        - "Pre-order fuel if reserves < 80%"
-        - "Monitor for infrastructure freeze risk"
-        - "Estimated additional demand: {{additional_demand_mw}} MW"
-    confidence: HIGH
-    timeframe: "Days {{cold_start}}-{{cold_end}}"
-
-  # MEDIUM: Renewable intermittency (dispatch planning)
-  - id: RENEWABLE_INTERMITTENCY
-    severity: MEDIUM
-    conditions:
-      - RENEWABLE_PERCENT > 25%
-      - AND weather_variability == HIGH  # Changing conditions
-    operational_impact: "Variable renewable output - backup cycling needed"
-    recommendation:
-      action: "OPTIMIZE_DISPATCH"
-      details:
-        - "Keep {{backup_mw}} MW quick-start capacity ready"
-        - "Monitor hourly forecasts for cloud/wind changes"
-        - "Use battery storage for smoothing (if available)"
-        - "Expected cycling: {{ramp_events_expected}} ramp events"
-    confidence: MEDIUM
-    timeframe: "Entire forecast period"
-\`\`\`
-
-#### Rule Set: Manufacturing/Industrial
-
-\`\`\`yaml
-rules:
-  # HIGH: Low-demand period (cost optimization)
-  - id: LOW_DEMAND_OPPORTUNITY
-    severity: MEDIUM
-    conditions:
-      - CURRENT_UTILIZATION < 60%  # Grid has headroom
-      - AND weather == MILD  # 60-80°F, no extremes
-    operational_impact: "Grid has excess capacity - favorable energy rates"
-    recommendation:
-      action: "INCREASE_PRODUCTION"
-      details:
-        - "Schedule energy-intensive processes now"
-        - "Grid utilization low ({{UTILIZATION_PERCENT}}%)"
-        - "Rates likely favorable due to low demand"
-        - "Potential savings: 8-12% vs peak-demand periods"
-    confidence: MEDIUM
-    timeframe: "Next {{mild_weather_days}} days"
-
-  # CRITICAL: Extreme weather (production risk)
-  - id: EXTREME_WEATHER_PRODUCTION_RISK
-    severity: HIGH
-    conditions:
-      - (MAX_TEMP > 105°F OR MIN_TEMP < 10°F)
-      - AND state_utilization > 85%
-    operational_impact: "Grid stressed - power interruption risk"
-    recommendation:
-      action: "REDUCE_LOAD"
-      details:
-        - "Shift production to off-peak hours"
-        - "Consider temporary production halt if grid emergency declared"
-        - "Backup generators on standby"
-        - "Cost of interruption: \${{interruption_cost_estimate}}/hour"
-    confidence: HIGH
-    timeframe: "Peak risk: {{extreme_weather_window}}"
-\`\`\`
-
-**Output**: \`OPERATIONAL_ALERTS[]\` - Array of matched rules
+- Re-run with a different \`state\`, or after the forecast updates.
+- Suggestions only — an operator decides.
 
 ---
 
-### STEP 4: Generate Operational Recommendations
-
-For each OPERATIONAL_ALERT:
-
-\`\`\`yaml
-recommendation_generation:
-  for each alert in OPERATIONAL_ALERTS:
-    if alert.severity >= {{alert_threshold}}:
-
-      # Build recommendation
-      recommendation = {
-        operation_type: detect_operation(GENERATION_MIX),
-        action: alert.recommendation.action,
-        severity: alert.severity,
-        impact: alert.operational_impact,
-        details: alert.recommendation.details,
-        confidence: alert.confidence,
-        timeframe: alert.timeframe,
-        business_value: estimate_value(alert, CAPACITY_DATA),
-        weather_driver: alert.id
-      }
-
-      RECOMMENDATIONS.append(recommendation)
-
-  # Sort by severity (CRITICAL > HIGH > MEDIUM > LOW)
-  RECOMMENDATIONS.sort(severity DESC, confidence DESC)
-\`\`\`
-
-**Auto-detect operation type:**
-\`\`\`javascript
-function detect_operation(generation_mix) {
-  if (generation_mix.wind > 20%) return "WIND_FARM_OPERATIONS";
-  if (generation_mix.solar > 15%) return "SOLAR_FARM_OPERATIONS";
-  if (generation_mix.naturalGas > 40%) return "UTILITY_GRID_OPERATIONS";
-  return "GENERAL_OPERATIONS";
-}
-\`\`\`
-
-**Save as**: \`RECOMMENDATIONS[]\`
-
----
-
-## Output Template
-
-**IMPORTANT**: Always output OPERATIONAL DASHBOARD FIRST.
-
-\`\`\`markdown
-# ⚡ Energy Operations Dashboard - {{state}}
-
-**Generated:** {{timestamp}}
-**State:** {{state}} ({{state_name}})
-**Forecast Period:** {{forecast_days}} days
-**Services:** eia-service ✅ + weather-service ✅
-
----
-
-## 🎯 OPERATIONAL DASHBOARD - Quick View
-
-### Current State Profile
-
-| Metric | Value | Status |
-|--------|-------|--------|
-| **Total Generation** | {{TOTAL_GENERATION}} TWh/month | — |
-| **Primary Fuel** | {{PRIMARY_FUEL}} ({{primary_fuel_percent}}%) | — |
-| **Renewable Mix** | Solar {{solar_pct}}% + Wind {{wind_pct}}% = {{RENEWABLE_PERCENT}}% | {{renewable_status}} |
-| **Capacity** | {{SUMMER_CAPACITY_GW}} GW (summer) / {{WINTER_CAPACITY_GW}} GW (winter) | — |
-| **Utilization** | {{UTILIZATION_PERCENT}}% | {{utilization_status}} |
-
-**Utilization Status**:
-- < 60%: ✅ NORMAL (grid has headroom)
-- 60-80%: ⚠️ ELEVATED (monitor closely)
-- > 80%: 🔴 HIGH (stressed, risk of issues)
-
-**Renewable Status**:
-- < 15%: Low (traditional grid)
-- 15-30%: Moderate (emerging renewables)
-- > 30%: High (significant intermittency management needed)
-
----
-
-### Weather Forecast Summary
-
-**Current:** {{CURRENT_TEMP}}°F (feels {{CURRENT_FEELS_LIKE}}°F), {{CURRENT_CONDITIONS}}
-
-**<forecast_days>-Day Outlook:**
-
-Produce a markdown table with columns: Day / High / Low / Wind / Conditions / Grid Impact. One row per day in DAILY_FORECASTS. Use the format: day_num (integer), tempMax (°F), tempMin (°F), windSpeed (mph), conditions (string), grid_impact_emoji. Use ⚡/🔴/✅ emoji per the grid-impact severity mapping.
-
-After the table, emit four bold metadata lines:
-- **Temperature Range:** <MIN_TEMP>°F to <MAX_TEMP>°F
-- **Hot Days (>95°F):** <HOT_DAYS count>
-- **Cold Days (<32°F):** <COLD_DAYS count>
-- **High Wind Days (>20mph):** <HIGH_WIND_DAYS count>
-
----
-
-### 🚨 Operational Alerts (<OPERATIONAL_ALERTS count>)
-
-If RECOMMENDATIONS is non-empty, emit one markdown table per recommendation with four rows:
-- Row 1 (header-like): <severity_emoji> | **<action>** | <confidence> confidence | <timeframe>
-- Row 2 (separator): |---|---|---|---|
-- Row 3: **Impact:** | <impact> | | |
-- Row 4: **Business Value:** | <business_value> | | |
-
-If RECOMMENDATIONS is empty, emit a single "no alerts" table:
-- ✅ | **NO ALERTS** | Normal operations | Entire period
-- |---|---|---|---|
-- **Status:** | No weather-driven operational changes needed | | |
-
----
-
-## 📋 Detailed Recommendations
-
-If RECOMMENDATIONS is non-empty, emit one subsection per recommendation (1-indexed):
-
-- Level-3 heading "<N>. <action> - <severity> <severity_emoji>"
-- "**Operational Impact:** <impact>"
-- "**Recommended Actions:**" followed by a bulleted list, one bullet per item in the recommendation's details array ("- <action_item>")
-- "**Weather Driver:** <weather_driver>"
-- "**Confidence:** <confidence>"
-- "**Timeframe:** <timeframe>"
-- "**Estimated Value:** <business_value>"
-- "**Grid Context:**" followed by a bulleted list:
-  - "Current utilization: <UTILIZATION_PERCENT>%"
-  - "Available headroom: <100 minus UTILIZATION_PERCENT>%"
-  - "<PRIMARY_FUEL> provides <primary_fuel_percent>% of generation"
-- Separator line "---" after each recommendation
-
-If RECOMMENDATIONS is empty, emit a single "Normal Operations" subsection instead:
-
-- Level-2 heading "✅ Normal Operations - No Alerts"
-- "**Weather Analysis:** <forecast_days>-day forecast shows normal conditions for <state>."
-- "**Current Status:**" bulleted list with: Temperature range <MIN_TEMP>-<MAX_TEMP>°F (typical for season); No extreme weather events expected; Grid utilization <UTILIZATION_PERCENT>% (<utilization_status>)
-- "**Recommendation:** Continue normal operations. Re-run analysis in 24-48 hours."
-
----
-
-## 📊 Energy Mix Analysis
-
-**{{state}} Current Generation Mix:**
-
-| Fuel Type | Generation (MWh) | Percentage | Weather Sensitivity |
-|-----------|------------------|------------|---------------------|
-| Natural Gas | {{gas_mwh}} | {{gas_pct}}% | ⚡ Moderate (backup for renewables) |
-| Wind | {{wind_mwh}} | {{wind_pct}}% | 🌬️ HIGH (wind speed correlation) |
-| Solar | {{solar_mwh}} | {{solar_pct}}% | ☀️ HIGH (cloud cover impact) |
-| Coal | {{coal_mwh}} | {{coal_pct}}% | ⚫ Low (baseload, weather-independent) |
-| Nuclear | {{nuclear_mwh}} | {{nuclear_pct}}% | ☢️ Low (baseload, weather-independent) |
-| Hydro | {{hydro_mwh}} | {{hydro_pct}}% | 💧 Moderate (seasonal/drought) |
-| Other | {{other_mwh}} | {{other_pct}}% | — |
-
-**Total Generation:** {{TOTAL_GENERATION}} TWh/month
-
-**Weather Exposure:** {{RENEWABLE_PERCENT}}% of generation is weather-dependent (solar + wind)
-
----
-
-## 🎯 Cross-Correlation Insights
-
-### What Weather + EIA Data Reveals
-
-Emit the following bold-headed insight blocks, but ONLY when the triggering condition is met for the analysed state. Skip blocks whose condition is not met.
-
-- **If RENEWABLE_PERCENT > 25**: "**High Renewable State** (<RENEWABLE_PERCENT>% solar + wind):" followed by bullets: "Weather drives <RENEWABLE_PERCENT>% of generation"; "Forecast accuracy critical for dispatch planning"; "Backup capacity must match intermittency"; "🎯 Recommendation: Use hourly forecasts for real-time dispatch optimization".
-- **If wind percentage > 20**: "**Wind Leader** (<wind_pct>%):" followed by bullets about wind speed forecast impact on <wind_mwh> MWh generation, 5 mph change = ~<wind_impact_percent>% generation change, and a 7-day-wind-forecast maintenance-planning recommendation.
-- **If solar percentage > 15**: "**Solar Significant** (<solar_pct>%):" with bullets on cloud cover impact on <solar_mwh> MWh generation, 60-80% generation drop on cloudy days, hourly forecast recommendation for backup dispatch coordination.
-- **If natural gas percentage > 40**: "**Natural Gas Heavy** (<gas_pct>%):" with bullets on temperature extremes driving demand, gas as backup for renewable intermittency, temperature-forecast-guides-fuel-procurement recommendation.
-
-If none of the above conditions is met, omit this section entirely and move to the next heading.
-
----
-
-## 💰 Business Value Estimates
-
-### Potential Savings/Revenue This Period
-
-For each item in RECOMMENDATIONS, emit a bold-headed block:
-
-- "**<action>:**" followed by a bulleted list:
-  - "Type: <value_type> (cost avoidance, revenue preservation, efficiency gain)"
-  - "Estimate: <business_value>"
-  - "Confidence: <confidence>"
-  - "Basis: <value_calculation_basis>"
-
-After all per-recommendation blocks, emit: "**Total Potential Value:** \${{total_value_estimate}}"
-
-**Calculation Basis:**
-- Wind maintenance optimization: 15-25% revenue preservation
-- Blackout prevention: $5-10M per avoided event
-- Production cost optimization: 8-12% energy savings
-- Dispatch efficiency: 20-30% emergency cost reduction
-
----
-
-## 📈 Historical Weather-Energy Correlations
-
-**<state> Specific Examples:**
-
-Produce a markdown table with columns Date / Weather Event / Energy Impact / Lesson. Populate rows based on the analysed state. If no state-specific examples are known, emit a single row "No state-specific historical events recorded — monitor live forecasts for pattern detection."
-
-State-specific reference events to draw from:
-- **TX**: Feb 2021 multi-day freeze (<10°F) caused 30 GW offline, $130B damage — lesson: pre-position reserves for cold snaps. Aug 2023 heat wave (110°F+) drove peak demand 85 GW (record) — lesson: demand response prevented blackouts. Dec 2022 Winter Storm Uri caused natural gas supply disruption — lesson: weather + fuel logistics = critical.
-- **CA**: Aug 2020 heat wave + fires caused rolling blackouts — lesson: solar drops evening = backup needed. Sep 2022 Flex Alert success managed heat wave without blackouts — lesson: demand response + forecast = success.
-- **NY**: Jan 2018 bomb cyclone drove peak demand spike — lesson: cold weather = heating load.
-
-Include only the rows for the state currently being analysed.
-
-**Key Insight:** Weather forecasting enables proactive operations vs reactive crisis management.
-
----
-
-## ✅ Recommended Actions (Prioritized)
-
-### Immediate (Next 24 hours):
-
-For each RECOMMENDATION whose timeframe mentions "Day 1", emit a checklist bullet: "- [ ] <action>: <impact>". If none match, emit "- [ ] No immediate actions required for the next 24 hours."
-
-### Short-term (Days 2-3):
-
-For each RECOMMENDATION whose timeframe mentions "Day 2" or "Day 3", emit a checklist bullet "- [ ] <action>: <impact>". If none match, emit "- [ ] No short-term actions identified."
-
-### Medium-term (Days 4-7):
-
-For each RECOMMENDATION whose timeframe mentions "Day 4+", emit a checklist bullet "- [ ] <action>: <impact>". If none match, emit "- [ ] No medium-term actions identified."
-
-### Ongoing:
-- [ ] Monitor weather forecast updates (run this analysis daily)
-- [ ] Track actual vs forecast accuracy
-- [ ] Adjust operations based on forecast changes
-- [ ] Document cost savings achieved
-
----
-
-## 🔄 Continuous Improvement
-
-**Recommended Analysis Frequency:**
-- **High renewable states** (>25%): Daily (weather drives operations)
-- **Moderate renewable** (10-25%): Every 2-3 days
-- **Low renewable** (<10%): Weekly (less weather-sensitive)
-
-**What to Monitor:**
-- Forecast accuracy (actual temps vs predicted)
-- Operational decision outcomes (savings achieved)
-- Correlation strength (weather → generation → costs)
-
-**Re-run this analysis:**
-- Daily during extreme weather periods
-- Every 2-3 days during normal conditions
-- Immediately if forecast changes significantly
-
----
-
-**Disclaimer:** Operational analysis for planning purposes. Weather forecasts have inherent uncertainty. Always maintain safety margins and follow grid operator protocols.
-
-**Prompt Version:** energy_operations_optimizer v1.0
-**Services Used:** 2 (eia-service, weather-service)
-**Operational Focus:** Cost reduction, blackout prevention, efficiency optimization
-\`\`\`
-
----
-
-## State-Specific Optimization Rules
-
-### Texas (Wind + Natural Gas Leader)
-
-**Focus**: Wind generation optimization, cold snap preparation
-
-**Key Metrics**:
-- Wind: 27% (U.S. leader)
-- Natural Gas: 40% (backup + baseload)
-- Solar: 10% (growing fast)
-
-**Weather Priorities**:
-1. 7-day wind forecast (maintenance planning)
-2. Cold snap alerts (<25°F = freeze risk)
-3. Heat wave monitoring (>100°F = demand spike)
-
----
-
-### California (Solar + Renewable Mandate)
-
-**Focus**: Solar intermittency management, heat wave preparation
-
-**Key Metrics**:
-- Solar: 23% (leader)
-- Natural Gas: 50% (backup)
-- Renewables: 32% total
-
-**Weather Priorities**:
-1. Hourly cloud cover (solar drop prediction)
-2. Heat wave tracking (>95°F = AC load)
-3. Wind forecast (desert solar + wind combo)
-
----
-
-### New York (Nuclear + Diverse Mix)
-
-**Focus**: Demand forecasting, winter preparation
-
-**Key Metrics**:
-- Natural Gas: 45%
-- Nuclear: 30% (baseload)
-- Hydro: 20%
-
-**Weather Priorities**:
-1. Cold snap alerts (<20°F = heating load)
-2. Summer heat (>90°F = AC demand)
-3. Storm tracking (infrastructure risk)
-
----
-
-### Florida (Summer Peak, Solar Growing)
-
-**Focus**: AC demand management, solar growth
-
-**Key Metrics**:
-- Natural Gas: 75% (dominant)
-- Solar: 12% (growing 20%/year)
-- Renewables: 15%
-
-**Weather Priorities**:
-1. Heat/humidity tracking (heat index >100 = peak AC)
-2. Hurricane monitoring (infrastructure risk)
-3. Solar forecast (cloud cover impacts)
-
----
-
-## Usage Examples
-
-\`\`\`bash
-# Default: Texas wind + grid optimization
-/prompt energy_operations_optimizer
-
-# California solar operations
-/prompt energy_operations_optimizer state="CA"
-
-# New York winter operations (7-day forecast)
-/prompt energy_operations_optimizer state="NY" forecast_days=7
-
-# High sensitivity (all alerts)
-/prompt energy_operations_optimizer alert_threshold="LOW"
-
-# Wind farm specific (Texas)
-/prompt energy_operations_optimizer state="TX" operation_type="wind_farm"
-
-# Manufacturing facility planning
-/prompt energy_operations_optimizer state="OK" operation_type="manufacturing"
-\`\`\`
-
----
-
-## Appendix: Confidence Scoring
-
-| Confidence | Criteria | Operational Risk |
-|------------|----------|------------------|
-| **HIGH** | Strong weather-energy correlation + Clear forecast pattern + <3 day timeframe | Low risk - high confidence decision |
-| **MEDIUM** | Moderate correlation + Developing pattern + 3-5 day timeframe | Moderate risk - monitor closely |
-| **LOW** | Weak correlation + Uncertain pattern + >5 day timeframe | High uncertainty - standby mode |
-
----
-
-## Tags
-
-\`#mcp\` \`#cross-service\` \`#operations\` \`#energy\` \`#eia\` \`#weather\` \`#grid-optimization\` \`#renewable-integration\` \`#cost-reduction\` \`#predictive-analytics\``,
+**Prompt Version:** energy_operations_optimizer v2.0
+**Services Used:** eia-service (generation mix, capacity utilisation), weather-service (forecast)`,
   },
   {
     name: 'pov_health_check',
@@ -5483,432 +4870,146 @@ For each RECOMMENDATION whose timeframe mentions "Day 4+", emit a checklist bull
     status: AgentTemplateStatus.ACTIVE,
     isPublic: true,
     tags: ['mcp', 'interactive', 'domain:general'],
-    version: "1.0.0",
+    version: "3.0.0", // 2026-12-10: every figure quoted from pov.details / task.list totals; hand-computed score and percentile removed
     variables: {
       "pov": { "type": "string", "required": true, "description": "POV identifier: povId, pov_name, or partial name for fuzzy matching" },
       "task_focus": { "type": "string", "default": "CRITICAL", "required": false, "description": "CRITICAL | HIGH_PRIORITY | ALL" },
       "include_recommendations": { "type": "boolean", "default": true, "required": false, "description": "Include AI-generated recommendations" },
-      "include_comparison": { "type": "boolean", "default": true, "required": false, "description": "Compare against similar POVs for percentile ranking" },
       "critical_task_limit": { "type": "number", "default": 5, "required": false, "description": "Max tasks to deep-dive via project(action: 'task.context')" }
     } as any,
     examples: {"example_1": {"input": {"pov": "CyberDefense Pro - Cisco Secure Email Gateway C695", "task_focus": "critical"}, "output": "A detailed POV health report including status, phases, high-priority tasks, blockers, and actionable steps."}, "example_2": {"input": {"pov": "cmgalshus00bcyx39sfdutido", "task_focus": "high_priority", "include_recommendations": true}, "output": "Deep dive into high-priority tasks for the given POV ID with AI recommendations and next steps."}, "example_3": {"input": {"pov": "CyberDefense Pro", "task_focus": "all"}, "output": "Full POV analysis with tasks across all priorities, phase breakdowns, risks, and recommended actions."}} as any,
-    promptText: `# POV Health Check v2.1
+    promptText: `# POV Health Check v3.0
 
-## Purpose & Differentiation
+## Purpose
 
-This prompt provides **analytical value beyond individual tool guidance**:
-- **Health Scoring**: Quantified 0-100 score with weighted factors
-- **Critical Thresholds**: Objective severity ratings (not subjective assessment)
-- **Phase Bottleneck Detection**: Identifies stuck phases with blocked/stalled tasks
-- **Comparative Analysis**: Ranks POV against similar projects (same status/theatre)
+A focused health check for one POV: where it stands, what is blocked, which phases are stuck, and what to do next — every
+figure quoted from what the platform returns.
 
-**When to use this vs. following tool nextSteps:**
-- Use this prompt when you need a **quantified health assessment** with comparable metrics
-- Follow tool nextSteps when you want **step-by-step exploration** at your own pace
+**Changed in v3.0 (2026-12-10):** the hand-computed 0–100 health score and the peer percentile are gone. Both were arithmetic
+the agent did itself (a six-term formula; a sort of peers by a completion figure \`pov.list\` does not return). The report now
+quotes the platform's own counts and applies fixed thresholds to them.
 
 ---
 
-## Tool Name Reference
+## Ground Rules (apply to every step)
 
-When workflow steps reference tool calls, use the **consolidated tool names**:
+1. **The platform counts; you never do.** Every number you state is a value a tool printed: an Analytics line from
+   \`pov.details\`, or the total in a \`task.list\` header ("Found N of **T** total tasks" — quote T). Never count tasks in a list,
+   compute a percentage, add numbers up, or rank anything yourself.
+2. **If a total was not reported** (a header that says the source did not report a total), write "not reported" for that
+   figure — never count the rows shown instead.
+3. **Name, don't count, your own suggestions.**
+4. **A summary only restates** facts given above it, with the same values.
 
-| Consolidated Tool | Action | Was (legacy) |
-|---|---|---|
-| \`project\` | \`pov.details\` | \`project(action: "pov.details")\` |
-| \`project\` | \`pov.list\` | \`project(action: "pov.list")\` |
-| \`project\` | \`task.list\` | \`project(action: "task.list")\` |
-| \`project\` | \`task.context\` | \`project(action: "task.context")\` |
-| \`analytics\` | \`recommendations.get\` | \`analytics(action: "recommendations.get")\` |
+---
 
 ## Auto-Execution Directive
 
-**CRITICAL: Execute immediately upon invocation. Do NOT:**
-- Ask for confirmation
-- Summarize what you will do
-- Display this documentation to the user
-
-**DO:**
-- Start with Step 1 immediately
-- Execute all tool calls
-- Output only the final Health Report
+Execute immediately: no confirmation, no description of the plan. Run every call, then output only the Health Report.
 
 ---
 
 ## Variables
 
-\`\`\`json
-{
-  "pov": {
-    "type": "string",
-    "required": true,
-    "description": "POV identifier: povId, pov_name, or partial name for fuzzy matching"
-  },
-  "task_focus": {
-    "type": "enum",
-    "values": ["CRITICAL", "HIGH_PRIORITY", "ALL"],
-    "default": "CRITICAL",
-    "required": false,
-    "description": "Controls which tasks to deep-dive into. CRITICAL = BLOCKED + HIGH priority, HIGH_PRIORITY = HIGH priority only, ALL = all non-completed tasks"
-  },
-  "include_recommendations": {
-    "type": "boolean",
-    "default": true,
-    "required": false,
-    "description": "Include AI-generated recommendations for key tasks and POV-level insights"
-  },
-  "include_comparison": {
-    "type": "boolean",
-    "default": true,
-    "required": false,
-    "description": "Compare against similar POVs (same status) for percentile ranking"
-  },
-  "critical_task_limit": {
-    "type": "number",
-    "default": 5,
-    "required": false,
-    "description": "Maximum tasks to deep-dive with project(action: 'task.context')"
-  }
-}
-\`\`\`
+| Variable | Value |
+|---|---|
+| pov | \`{{pov}}\` (povId, name or partial name) |
+| task_focus | \`{{task_focus}}\` (CRITICAL = BLOCKED + HIGH priority · HIGH_PRIORITY · ALL; default CRITICAL) |
+| include_recommendations | \`{{include_recommendations}}\` (default true) |
+| critical_task_limit | \`{{critical_task_limit}}\` (default 5; tasks to deep-dive) |
 
 ---
 
 ## Workflow
 
-### STEP 1: Identify and Load POV
+### STEP 1: Load the POV
 
 \`\`\`
-Execute: project({ action: "pov.details", pov_name: "{{pov}}" })
+project({ action: "pov.details", pov_name: "{{pov}}" })
+\`\`\`
+Save \`POV_ID\`, name, status, owner, team, phases (with their IDs). From its **Analytics** block quote: \`TOTAL_TASKS\` (Total
+Tasks), \`COMPLETED\` (Completed), \`COMPLETION_RATE\` (Completion Rate), \`OVERDUE\` (Overdue Tasks). If the POV is not found, show
+the suggestions the tool returned and stop.
+
+### STEP 2: Status and priority totals (the platform counts)
+
+Make each call with \`limit: 1\` — only the header's total is needed — and quote the total **T** from "Found N of T total tasks":
+
+\`\`\`
+project({ action: "task.list", povId: POV_ID, status: "BLOCKED", limit: 1 })        → BLOCKED
+project({ action: "task.list", povId: POV_ID, status: "IN_PROGRESS", limit: 1 })    → IN_PROGRESS
+project({ action: "task.list", povId: POV_ID, status: "OPEN", limit: 1 })           → OPEN
+project({ action: "task.list", povId: POV_ID, priority: "HIGH", status: "OPEN", limit: 1 })        → HIGH_OPEN
+project({ action: "task.list", povId: POV_ID, priority: "HIGH", status: "IN_PROGRESS", limit: 1 }) → HIGH_IN_PROGRESS
+project({ action: "task.list", povId: POV_ID, priority: "HIGH", status: "BLOCKED", limit: 1 })     → HIGH_BLOCKED
+\`\`\`
+Report the three HIGH figures separately — never add them.
+
+### STEP 3: Phase bottlenecks
+
+For each phase from Step 1:
+\`\`\`
+project({ action: "task.list", povId: POV_ID, phaseId: <phase id>, status: "BLOCKED", limit: 1 })
+\`\`\`
+Quote its total as that phase's \`PHASE_BLOCKED\`. Severity, by fixed thresholds: \`PHASE_BLOCKED\` ≥ 3 CRITICAL · = 2 HIGH ·
+= 1 MEDIUM · 0 OK.
+
+### STEP 4: Severity flags (fixed thresholds on quoted values)
+
+| Condition | Severity | Action |
+|---|---|---|
+| BLOCKED ≥ 3 | CRITICAL | Immediate escalation |
+| BLOCKED ≥ 1 | HIGH | Unblock within 24h |
+| HIGH_OPEN ≥ 5, or HIGH_IN_PROGRESS ≥ 5, or HIGH_BLOCKED ≥ 1 | HIGH | Prioritise this sprint |
+| OVERDUE ≥ 1 | HIGH | Review due dates |
+| COMPLETION_RATE is 0% (and TOTAL_TASKS ≥ 1) | CRITICAL | POV may be stalled |
+| COMPLETION_RATE < 20% and status VALIDATION | CRITICAL | Risk of missing close |
+| none of the above | — | "No severity flags" |
+
+Each flag names the quoted value it rests on (for example "BLOCKED 2").
+
+### STEP 5: Focus tasks
+
+List the tasks to deep-dive with \`task.list\` and the filter for \`{{task_focus}}\` (CRITICAL: \`status: "BLOCKED"\`, then
+\`priority: "HIGH"\`; HIGH_PRIORITY: \`priority: "HIGH"\`; ALL: no filter), \`limit: {{critical_task_limit}}\`, in the order the
+tool returns them. For each:
+\`\`\`
+project({ action: "task.context", taskId: <id>, includeHistory: true, includeRecommendations: {{include_recommendations}}, contextDepth: "full" })
 \`\`\`
 
-Extract and store:
-- \`POV_ID\`, \`POV_NAME\`, \`STATUS\`, \`OWNER\`
-- \`PHASES[]\` with stage counts
-- \`TEAM_MEMBERS[]\` with IDs
-- \`TASK_SUMMARY\` (total, completed, open, blocked)
-- \`GEOGRAPHY\` (theatre, country, region)
+### STEP 6: Recommendations (if include_recommendations)
 
-If POV not found: Display fuzzy suggestions from error and STOP.
+\`\`\`
+analytics({ action: "recommendations.get", povId: POV_ID, limit: 10 })
+\`\`\`
+If it fails, say so and continue.
 
 ---
 
-### STEP 2: Load All Tasks
+## Output (in this order)
 
-\`\`\`
-Execute: project({
-  action: "task.list",
-  povId: POV_ID,
-  limit: 200
-})
-\`\`\`
+**# POV Health Report: <name>** — then Generated, POV ID, Status, Owner.
 
-Store as \`ALL_TASKS[]\` and compute:
-- \`TOTAL_TASKS\` = count(ALL_TASKS)
-- \`COMPLETED_TASKS\` = count(status == "COMPLETED")
-- \`OPEN_TASKS\` = count(status == "OPEN")
-- \`IN_PROGRESS_TASKS\` = count(status == "IN_PROGRESS")
-- \`BLOCKED_TASKS\` = count(status == "BLOCKED")
-- \`HIGH_PRIORITY_OPEN\` = count(priority == "HIGH" AND status != "COMPLETED")
-- \`UNASSIGNED_TASKS\` = count(assignee is null/empty)
+**## Status** — a table: Total tasks (TOTAL_TASKS) · Completed (COMPLETED) · Completion rate (COMPLETION_RATE) · Overdue
+(OVERDUE) · Blocked (BLOCKED) · In progress (IN_PROGRESS) · Open (OPEN) · HIGH priority open / in progress / blocked (three
+separate values). Each cell as quoted, with its source (pov.details or task.list).
 
----
+**## Severity Flags** — one bullet per flag from Step 4: "<severity>: <condition> (<quoted value>) — <action>", or "No severity
+flags".
 
-### STEP 3: Compute Health Score (0-100)
+**## Phase Bottlenecks** — a table: Phase · Blocked (PHASE_BLOCKED) · Severity, one row per phase.
 
-**Health Score Formula:**
+**## Focus Tasks** — for each task (in the tool's order): title, ID, status, priority, assignee ("Unassigned" when empty),
+phase/stage, and its first recommendation if any.
 
-\`\`\`
-COMPLETION_SCORE = (COMPLETED_TASKS / TOTAL_TASKS) * 40
-  // Max 40 points for completion rate
+**## AI Recommendations** — up to 5 from Step 6, as returned.
 
-BLOCKED_PENALTY = min(BLOCKED_TASKS * 5, 20)
-  // -5 points per blocked task, max -20
+**## Next Steps** — Immediate / This week / Strategic checklists, each item naming the task or phase it concerns, drawn from the
+flags above.
 
-UNASSIGNED_PENALTY = min(UNASSIGNED_TASKS * 2, 10)
-  // -2 points per unassigned task, max -10
+**## Summary** (3–5 lines) — restate only facts given above, with the same values.
 
-HIGH_PRIORITY_PENALTY = min(HIGH_PRIORITY_OPEN * 3, 15)
-  // -3 points per open HIGH priority, max -15
-
-PROGRESS_BONUS = (IN_PROGRESS_TASKS > 0) ? 10 : 0
-  // +10 if work is actively in progress
-
-PHASE_HEALTH_BONUS = (see Step 4)
-  // 0-15 points based on phase progression
-
-HEALTH_SCORE = max(0, min(100,
-  COMPLETION_SCORE
-  - BLOCKED_PENALTY
-  - UNASSIGNED_PENALTY
-  - HIGH_PRIORITY_PENALTY
-  + PROGRESS_BONUS
-  + PHASE_HEALTH_BONUS
-))
-\`\`\`
-
----
-
-### STEP 4: Phase-Level Bottleneck Detection
-
-For each phase in \`PHASES[]\`:
-
-\`\`\`
-PHASE_TASKS = filter ALL_TASKS where phaseId == phase.id
-PHASE_BLOCKED = count(PHASE_TASKS where status == "BLOCKED")
-PHASE_COMPLETION = count(PHASE_TASKS where status == "COMPLETED") / count(PHASE_TASKS)
-
-IF PHASE_BLOCKED > 0:
-  BOTTLENECK_PHASES.push({
-    name: phase.name,
-    blocked_count: PHASE_BLOCKED,
-    completion: PHASE_COMPLETION,
-    severity: PHASE_BLOCKED >= 3 ? "CRITICAL" : PHASE_BLOCKED >= 2 ? "HIGH" : "MEDIUM"
-  })
-\`\`\`
-
-**Phase Health Bonus Calculation:**
-\`\`\`
-IF no BOTTLENECK_PHASES with severity == "CRITICAL":
-  PHASE_HEALTH_BONUS = 15
-ELSE IF no BOTTLENECK_PHASES with severity == "HIGH":
-  PHASE_HEALTH_BONUS = 10
-ELSE IF BOTTLENECK_PHASES.length <= 1:
-  PHASE_HEALTH_BONUS = 5
-ELSE:
-  PHASE_HEALTH_BONUS = 0
-\`\`\`
-
----
-
-### STEP 5: Critical Task Thresholds
-
-Apply these **objective thresholds** to categorize severity:
-
-| Condition | Severity | Action Required |
-|-----------|----------|-----------------|
-| \`BLOCKED_TASKS >= 3\` | CRITICAL | Immediate escalation |
-| \`BLOCKED_TASKS >= 1\` | HIGH | Unblock within 24h |
-| \`HIGH_PRIORITY_OPEN >= 5\` | CRITICAL | Resource reallocation |
-| \`HIGH_PRIORITY_OPEN >= 3\` | HIGH | Prioritize this sprint |
-| \`UNASSIGNED_TASKS >= 5\` | HIGH | Assign resources |
-| \`COMPLETION_RATE == 0%\` | CRITICAL | POV may be stalled |
-| \`COMPLETION_RATE < 20%\` AND \`STATUS == "VALIDATION"\` | CRITICAL | Risk of missing close |
-
-Store matching conditions in \`SEVERITY_FLAGS[]\`.
-
----
-
-### STEP 6: Comparative Analysis (if include_comparison == true)
-
-\`\`\`
-Execute: project({
-  action: "pov.list",
-  status: "{{STATUS}}",
-  limit: 50
-})
-\`\`\`
-
-For each comparison POV, compute completion rate:
-\`\`\`
-COMPARISON_DATA = comparable_povs.map(p => ({
-  id: p.id,
-  name: p.name,
-  completion: p.completedTasks / p.totalTasks * 100
-}))
-
-SORTED = COMPARISON_DATA.sort_by(completion DESC)
-PERCENTILE = (index_of(POV_ID in SORTED) / SORTED.length) * 100
-
-RANK_LABEL =
-  PERCENTILE <= 25 ? "Top 25% (Leader)" :
-  PERCENTILE <= 50 ? "Top 50% (Above Average)" :
-  PERCENTILE <= 75 ? "Bottom 50% (Below Average)" :
-  "Bottom 25% (Needs Attention)"
-\`\`\`
-
----
-
-### STEP 7: Deep Dive Tasks (based on task_focus)
-
-Select tasks based on \`{{task_focus}}\` setting:
-
-\`\`\`
-IF task_focus == "CRITICAL":
-  // BLOCKED tasks + HIGH priority open tasks
-  FOCUS_TASKS = ALL_TASKS
-    .filter(t => t.status == "BLOCKED" OR (t.priority == "HIGH" AND t.status != "COMPLETED"))
-    .sort_by(
-      status == "BLOCKED" ? 0 : 1,  // BLOCKED first
-      priority == "HIGH" ? 0 : 1,   // HIGH priority next
-      createdAt ASC                  // Oldest first
-    )
-
-ELSE IF task_focus == "HIGH_PRIORITY":
-  // Only HIGH priority tasks (any status except COMPLETED)
-  FOCUS_TASKS = ALL_TASKS
-    .filter(t => t.priority == "HIGH" AND t.status != "COMPLETED")
-    .sort_by(
-      status == "BLOCKED" ? 0 : status == "IN_PROGRESS" ? 1 : 2,
-      createdAt ASC
-    )
-
-ELSE IF task_focus == "ALL":
-  // All non-completed tasks
-  FOCUS_TASKS = ALL_TASKS
-    .filter(t => t.status != "COMPLETED")
-    .sort_by(
-      priority == "HIGH" ? 0 : priority == "MEDIUM" ? 1 : 2,
-      status == "BLOCKED" ? 0 : status == "IN_PROGRESS" ? 1 : 2,
-      createdAt ASC
-    )
-
-// Limit to configured maximum
-FOCUS_TASKS = FOCUS_TASKS.slice(0, {{critical_task_limit}})
-\`\`\`
-
-For each focus task:
-\`\`\`
-Execute: project({
-  action: "task.context",
-  taskId: task.id,
-  includeHistory: true,
-  includeAnalytics: true,
-  includeRecommendations: {{include_recommendations}},
-  contextDepth: "full"
-})
-\`\`\`
-
-Store results in \`TASK_CONTEXTS[]\`.
-
----
-
-### STEP 8: Get AI Recommendations (if include_recommendations == true)
-
-\`\`\`
-Execute: analytics({
-  action: "recommendations.get",
-  povId: POV_ID,
-  limit: 10
-})
-\`\`\`
-
-Store as \`AI_RECOMMENDATIONS[]\`.
-
----
-
-## Output Template
-
-Produce a markdown report with the sections below. Values in angle-brackets are fields you computed in Steps 1-8 — substitute them inline. Do NOT emit Handlebars-style placeholders in the output.
-
-**Report Header**: Level-1 heading "POV Health Report: <POV_NAME>". Below the heading, four bold metadata lines: Generated (current timestamp), POV ID, Status, Owner.
-
-**Health Score section**: Level-2 heading formatted as "Health Score: <HEALTH_SCORE>/100 <HEALTH_GRADE>" (e.g., "82/100 A"). Follow with a markdown table showing Component / Value / Score Impact columns, one row per component:
-- Completion Rate (value = COMPLETION_RATE%, impact = +COMPLETION_SCORE)
-- Blocked Tasks (value = BLOCKED_TASKS count, impact = -BLOCKED_PENALTY)
-- Unassigned Tasks (value = UNASSIGNED_TASKS count, impact = -UNASSIGNED_PENALTY)
-- High-Priority Open (value = HIGH_PRIORITY_OPEN count, impact = -HIGH_PRIORITY_PENALTY)
-- Active Progress (value = "Yes" if IN_PROGRESS_TASKS > 0 else "No", impact = +PROGRESS_BONUS)
-- Phase Health (value = PHASE_HEALTH_STATUS string, impact = +PHASE_HEALTH_BONUS)
-
-Follow the table with the Health Grade legend: 80-100 A (Healthy), 60-79 B (Good), 40-59 C (Needs Attention), 20-39 D (At Risk), 0-19 F (Critical).
-
-**Severity Flags section**: Level-2 heading "Severity Flags". If any flags matched in Step 6, emit them as bullets in the format "- <severity>: <condition> - <action>". If none matched, emit the single line "No critical severity flags detected."
-
-**Phase Analysis section**: Level-2 heading "Phase Analysis". Markdown table with columns Phase / Tasks / Completed / Blocked / Status. One row per phase (from PHASES array): name, task_count, completed percentage with %, blocked_count, and bottleneck_severity (or "OK" when absent).
-
-Follow the table with a level-3 subheading "Bottlenecks Detected". List each bottleneck phase as a bullet: "- **<name>**: <blocked_count> blocked tasks (<severity>)". If no bottlenecks, emit "No phase bottlenecks detected."
-
-**Comparative Ranking section**: Only include when include_comparison=true. Level-2 heading "Comparative Ranking". Lead line: "**Compared to <COMPARISON_COUNT> POVs with status \\"<STATUS>\\":**". Markdown table with columns Metric / This POV / Avg (Same Status) / Percentile — one row for Completion showing this POV's rate, the peer average, and the percentile. Follow with a bold line "**Ranking:** <RANK_LABEL>".
-
-**Focus Tasks section**: Level-2 heading "Focus Tasks - <task_focus> (<count>)" where count = length of FOCUS_TASKS. List up to critical_task_limit tasks (default 5). For each task, emit a level-3 subheading "<N>. <title>" (N = 1-indexed position), then bulleted metadata:
-- "**ID:** <id> | **Status:** <status> | **Priority:** <priority>"
-- "**Assignee:** <assignee>" (emit "UNASSIGNED" when null/empty)
-- "**Phase:** <phase> | **Stage:** <stage>"
-- "**Age:** <age_days> days"
-
-If the task has recommendations in its context (from task.context step), append one more bullet: "**AI Recommendation:** <first recommendation text>".
-
-**AI Recommendations section**: Only include when include_recommendations=true. Level-2 heading "AI Recommendations". List up to 5 items from AI_RECOMMENDATIONS as numbered items (1., 2., 3., ...):
-"<N>. **<type>** (<impact> impact, <confidence>% confidence)" then the description on the next indented line.
-
-**Actionable Next Steps section**: Level-2 heading "Actionable Next Steps" with three level-3 subsections:
-- "Immediate (Today)" — bulleted checklist (- [ ] ...) of IMMEDIATE_ACTIONS items
-- "This Week" — bulleted checklist of WEEKLY_ACTIONS
-- "Strategic" — bulleted checklist of STRATEGIC_ACTIONS
-
-Each action's text comes from the Action Generation Rules table below, matched against the severity flags from Step 6.
-
-**Footer**: Three bold lines:
-- "**Prompt Version:** pov_health_check v2.1"
-- "**Task Focus:** <task_focus>"
-- "**Unique Value:** Health scoring, phase bottlenecks, comparative ranking"
-
----
-
-## Action Generation Rules
-
-Generate actions based on severity flags:
-
-| Severity Flag | Action Category | Example Action |
-|---------------|-----------------|----------------|
-| BLOCKED >= 3 | Immediate | "Escalate blocked tasks to {{OWNER}} for unblocking" |
-| BLOCKED >= 1 | Immediate | "Review blocker on task {{task.title}} ({{task.id}})" |
-| UNASSIGNED >= 5 | Immediate | "Assign {{UNASSIGNED_TASKS}} tasks - team capacity review needed" |
-| HIGH_PRIORITY >= 5 | This Week | "Prioritize {{HIGH_PRIORITY_OPEN}} HIGH tasks in sprint planning" |
-| COMPLETION == 0% | Immediate | "POV appears stalled - schedule kickoff/restart meeting" |
-| PERCENTILE > 75% | Strategic | "POV underperforming peers - consider resource boost or scope reduction" |
-| COMPLETION > 80% | This Week | "POV near completion - prepare validation/close activities" |
-
----
-
-## Usage Examples
-
-\`\`\`json
-{
-  "example_1_basic": {
-    "input": {
-      "pov": "CyberDefense Pro"
-    },
-    "output": "Full health report with score, phase analysis, and recommendations (defaults: task_focus=CRITICAL, include_recommendations=true)"
-  },
-  "example_2_quick_check": {
-    "input": {
-      "pov": "cmgalshus00bcyx39sfdutido",
-      "task_focus": "CRITICAL",
-      "include_comparison": false,
-      "critical_task_limit": 3
-    },
-    "output": "Focused health check without comparative analysis, top 3 critical (BLOCKED + HIGH) tasks"
-  },
-  "example_3_high_priority_only": {
-    "input": {
-      "pov": "Global Tech Solutions",
-      "task_focus": "HIGH_PRIORITY",
-      "include_recommendations": true,
-      "critical_task_limit": 5
-    },
-    "output": "Health report focusing only on HIGH priority tasks, with AI recommendations"
-  },
-  "example_4_full_audit": {
-    "input": {
-      "pov": "NetworkShield Inc",
-      "task_focus": "ALL",
-      "include_comparison": true,
-      "include_recommendations": true,
-      "critical_task_limit": 10
-    },
-    "output": "Comprehensive analysis of ALL non-completed tasks with peer comparison and AI recommendations"
-  }
-}
-\`\`\`
-
----
-
-## Version History
-
-- **v2.1** (Dec 2025): Restored \`task_focus\` variable (CRITICAL/HIGH_PRIORITY/ALL), renamed \`include_ai_recommendations\` to \`include_recommendations\` for backward compatibility
-- **v2.0** (Dec 2025): Complete rewrite with health scoring, thresholds, phase bottlenecks, comparative analysis
-- **v1.0** (Nov 2025): Original workflow-based prompt (now in pov_health_check_old.md)`,
+**Prompt Version:** pov_health_check v3.0`,
   },
   {
     name: 'task_audit_and_planning',
@@ -5922,11 +5023,17 @@ Generate actions based on severity flags:
     status: AgentTemplateStatus.ACTIVE,
     isPublic: true,
     tags: ['mcp', 'interactive'],
-    version: "2.6.0",
+    version: "2.7.0", // 2026-12-10: counts quoted from the platform (audit_all_tasks Counts line, focus candidate; pov.details analytics); no hand-computed rates, counts or rankings
     variables: {"auto_drilldown": {"type": "boolean", "default": false, "required": false, "description": "Auto-select highest-impact POV (true) or present candidates for user choice (false). Set true for automated reports."}, "initial_context": {"type": "string", "required": false, "description": "\ud83c\udfaf RECOMMENDED: Context to prioritize (e.g., 'CyberDefense Pro', 'Mexico POVs', 'email gateway'). Biases POV selection and task focus.", "placeholder": "e.g., 'validation POVs for customer X'"}, "pov_status_filter": {"type": "string", "default": "IN_PROGRESS,STALLED,VALIDATION", "required": false, "validation": "^(PROJECTED|IN_PROGRESS|STALLED|VALIDATION|WON|LOST)(,(PROJECTED|IN_PROGRESS|STALLED|VALIDATION|WON|LOST))*$", "description": "POV statuses to audit (comma-separated). Options: PROJECTED,IN_PROGRESS,STALLED,VALIDATION,WON,LOST"}, "task_status_filter": {"type": "string", "default": "OPEN,IN_PROGRESS,BLOCKED", "required": false, "validation": "^(OPEN|IN_PROGRESS|BLOCKED|COMPLETED)(,(OPEN|IN_PROGRESS|BLOCKED|COMPLETED))*$", "description": "Task statuses to include (comma-separated). Options: OPEN,IN_PROGRESS,BLOCKED,COMPLETED"}, "focus_validation_povs": {"type": "boolean", "default": true, "required": false, "description": "Prefer VALIDATION POVs when selecting focus (recommended: true to accelerate deals toward WON)"}} as any,
     examples: "# Default execution - full audit with auto drilldown\n/prompt task_audit_and_planning_v2\n\n# Audit only VALIDATION POVs\n/prompt task_audit_and_planning_v2 pov_status_filter=[\"VALIDATION\"]\n\n# Dry run - see planned tool calls without executing\n/prompt task_audit_and_planning_v2 dry_run=true\n\n# Skip deep dive for faster execution\n/prompt task_audit_and_planning_v2 auto_drilldown=false\n\n# Limit scope for large portfolios\n/prompt task_audit_and_planning_v2 max_povs=10 max_critical_tasks=3" as any,
     promptText: `# ============================================================================
-# AUTO-EXECUTE PROMPT - task_audit_and_planning v2.6
+# AUTO-EXECUTE PROMPT - task_audit_and_planning v2.7
+# ============================================================================
+# CHANGELOG v2.7 (2026-12-10):
+#   - Every number is quoted from the platform: audit_all_tasks prints a Counts line per POV (total, completed,
+#     completion rate, open, in progress, blocked, HIGH priority not completed) and the Focus candidate;
+#     pov.details prints Total Tasks / Completed / Completion Rate / Overdue. No hand-computed rates or counts.
+#   - Risk levels compare the quoted completion rate with fixed thresholds; the focus POV is the platform's candidate.
 # ============================================================================
 # CHANGELOG v2.6:
 #   - Merged v2.5 improvements (audit_all_tasks as Step 1, fallback logic)
@@ -5939,6 +5046,11 @@ Generate actions based on severity flags:
 # ============================================================================
 
 You MUST automatically execute all MCP pAIchart tools immediately.
+
+NUMBERS RULE: every number you state is a value a tool printed — a Counts line or a summary line from audit_all_tasks,
+or an Analytics line from pov.details. Never count tasks in a list, never compute a percentage, never add numbers up,
+never rank POVs yourself. Counts of your own suggestions are never numbers: name the items. If a number you need was not
+printed, write "not reported" — do not work it out.
 
 NEVER ask "Should I run this?" or "Ready to begin?" or "Option A/B/C"
 NEVER switch to descriptive mode - always execute real tools
@@ -6029,14 +5141,17 @@ USER CONTEXT: "{{initial_context}}"
 Prioritize POVs/tasks matching this context.
 {{/if}}
 
-Calculate for each POV:
-  - Completion rate = (completed / total) * 100
-  - HIGH priority OPEN/BLOCKED count
-  - Risk level:
-      CRITICAL if 0% progress
-      HIGH     if completion < 20%
-      MEDIUM   if completion < 50%
-      LOW      if completion >= 70%
+For each POV, quote its **Counts** line from audit_all_tasks (computed by the platform over all of its tasks):
+  - Completion rate = the "completion rate" value, as printed
+  - HIGH-priority = the "HIGH priority not completed" value, as printed
+  - Risk level (compare the printed completion rate with these fixed numbers; first match wins):
+      CRITICAL if completion rate is 0.0%
+      HIGH     if completion rate < 20%
+      MEDIUM   if completion rate < 50%
+      WATCH    if completion rate < 70%
+      LOW      otherwise
+      n/a      if it printed "n/a (no tasks)"
+  If the fallback was used (no Counts lines), write "not reported" for completion and HIGH-priority, and risk "n/a".
 
 Present as condensed table:
   | POV Name (ID suffix) | Status | Complete | High-Pri | Risk | Owner |
@@ -6062,15 +5177,13 @@ Produce 3-7 concrete recommendations:
     OUTPUT: "No VALIDATION POVs found. Selecting IN_PROGRESS."
 
   IF {{auto_drilldown}} == true:
-    selected_pov = candidate with highest revenue OR most high_priority_open tasks
-    OUTPUT: "Auto-selected: [POV_NAME]"
+    selected_pov = the "Focus candidate (chosen by the platform)" line from audit_all_tasks
+    OUTPUT: "Auto-selected: [POV_NAME] — the platform's focus candidate"
+    (If there is no Focus candidate line, say so and stop before Step 5.)
 
   ELSE (auto_drilldown == false, default):
-    IF candidates.length > 3:
-      Present top 3 candidates ranked by (revenue DESC, then high_priority_open DESC)
-    ELSE:
-      Present all candidates
-    Ask user to select before continuing to Step 5
+    Present every candidate with its Counts line as printed (no ranking of your own), and name the platform's
+    Focus candidate. Ask the user to select before continuing to Step 5
 
 # ============================================================================
 
@@ -6126,7 +5239,7 @@ Use this EXACT structure:
 |---|---|---|---|---|---|
 [one row per POV]
 
-**Portfolio Health:** [N] active POVs | [N] VALIDATION | [N] IN_PROGRESS | [N] STALLED
+**Portfolio Health:** [the "Auditing N of M matching POV(s)" line as printed] — VALIDATION: [names] · IN_PROGRESS: [names] · STALLED: [names]
 
 ---
 
@@ -6139,12 +5252,12 @@ Use this EXACT structure:
 # Focus POV: [POV_NAME] (ID: ...last8chars)
 
 **Status:** [status] | **Owner:** [owner] | **Revenue:** $[amount]
-**Completion:** [X%] | **High-Priority Tasks:** [count] | **Overdue:** [count]
+**Completion:** [Completion Rate from pov.details] | **High-Priority not completed:** [from its Counts line] | **Overdue:** [Overdue Tasks from pov.details]
 
 ## Team
 [team members and roles]
 
-## Critical Tasks ([N] tasks)
+## Critical Tasks
 
 | Task (ID suffix) | Status | Assignee | Notes |
 |---|---|---|---|
@@ -6164,7 +5277,7 @@ Use this EXACT structure:
 
 ---
 
-**Prompt Version:** v2.6 | **Tool Calls:** [N] | **Execution Notes:** [any errors or fallbacks]
+**Prompt Version:** v2.7 | **Execution Notes:** [any errors or fallbacks]
 
 ---
 
@@ -6175,8 +5288,8 @@ Use this EXACT structure:
 #
 #   [x] Executed audit_all_tasks (or fallback pov.list + task.list calls)
 #   [x] Did NOT run a redundant task.list loop after audit_all_tasks succeeded
-#   [x] Calculated actual completion rates from real data
-#   [x] Selected a focus POV using the {{auto_drilldown}} logic
+#   [x] Quoted completion rates and counts from the Counts lines (none computed)
+#   [x] Selected the focus POV from the platform's Focus candidate ({{auto_drilldown}} logic)
 #   [x] Executed project(action: "pov.details") for focus POV
 #   [x] Executed project(action: "task.list") for focus POV critical tasks
 #   [x] Executed project(action: "task.context") for top 3-5 critical tasks
@@ -6280,12 +5393,12 @@ Use this EXACT structure:
     status: AgentTemplateStatus.ACTIVE,
     isPublic: true,
     tags: ['mcp', 'interactive', 'domain:finance'],
-    version: "1.0.0",
+    version: "2.2.0", // 2026-12-10: weather values from weather-service `period` (computed by the service); no hand-computed price changes; numbers rule; restate-only summary
     variables: {} as any,
     examples: {} as any,
-    promptText: `# weather_commodity_trading_signals v2.1
+    promptText: `# weather_commodity_trading_signals v2.2
 
-**Version**: 2.1
+**Version**: 2.2 (2026-12-10)
 **Created**: 2026-01-26
 **Type**: Cross-Service Analytics Prompt
 **Services**: weather-service + alpha-vantage-market-data
@@ -6358,6 +5471,18 @@ severity_threshold:
 
 ---
 
+## Ground Rules (apply to every step)
+
+1. **Code counts; you never do.** Every number you state is a field a call returned: the weather-service \`period\` block
+   (computed by the service), a forecast day as returned, or a price point as returned. No percentage change, difference,
+   average, ranking, "highest / lowest" or count that no field states — quote the values and their dates instead.
+2. **The Historical Reference table is the prompt author's background, not data from a service.** Label it that way; never
+   present its figures as current or as computed by this run.
+3. **Never invent a value** (a price, a forecast, a probability). If a call fails, say which and why.
+4. **Signals are suggestions**, not advice — the disclaimer applies to every one.
+
+---
+
 ## Workflow
 
 ### STEP 0: Preflight - Verify Services
@@ -6417,12 +5542,13 @@ call: services({
 
 **Save as**: \`CURRENT_WEATHER\`
 
-**Extract from results:**
-- \`DAILY_FORECASTS[]\` - Array of daily conditions
-- \`MAX_TEMP\` - Highest temp in forecast period
-- \`MIN_TEMP\` - Lowest temp in forecast period
-- \`WIND_MAX\` - Peak wind speed across forecast
-- \`CONDITIONS[]\` - Weather conditions array
+**Extract from results** (the service computes every period value — quote them, never recompute):
+- \`DAILY_FORECASTS[]\` - FORECAST_DATA.data, one entry per day as returned
+- \`MAX_TEMP\` / \`MAX_TEMP_DATE\` - period.maxTemp / period.maxTempDate
+- \`MIN_TEMP\` / \`MIN_TEMP_DATE\` - period.minTemp / period.minTempDate
+- \`HOT_DAYS\`, \`COLD_DAYS\`, \`HIGH_WIND_DAYS\` - period.hotDays (≥ 95°F), period.coldDays (≤ 32°F), period.highWindDays (≥ 20 mph); their counts in period.counts
+- \`TOTAL_PRECIP_MM\` - period.totalPrecipitationMm
+- \`CONDITIONS[]\` - each day's conditions and description, as returned
 - \`CURRENT_TEMP\` - Current temperature
 - \`CURRENT_FEELS_LIKE\` - Current feels-like temperature
 
@@ -6441,7 +5567,7 @@ rules:
     severity: CRITICAL
     conditions:
       - region MATCHES ["Houston", "Gulf", "New Orleans", "Miami", "Tampa"]
-      - AND (WIND_MAX > 75 OR CONDITIONS CONTAINS ["hurricane", "tropical storm", "cyclone"])
+      - AND CONDITIONS CONTAINS ["hurricane", "tropical storm", "cyclone"]  # a day's conditions/description text
     impact: "Gulf Coast refineries at risk - oil/gas supply disruption likely"
     commodities: [WTI, BRENT, NATURAL_GAS]
     price_direction: UP
@@ -6454,7 +5580,7 @@ rules:
     conditions:
       - region MATCHES ["Houston", "Texas", "Gulf", "Chicago", "Midwest"]
       - AND MIN_TEMP < 25
-      - AND consecutive_cold_days >= 2
+      - AND period.counts.coldDays >= 2  # days with tempMin ≤ 32°F (not necessarily consecutive)
     impact: "Extreme cold increases heating demand significantly"
     commodities: [NATURAL_GAS]
     price_direction: UP
@@ -6467,20 +5593,20 @@ rules:
     conditions:
       - region MATCHES ["Houston", "Texas", "Gulf"]
       - AND MIN_TEMP < 15
-      - AND consecutive_cold_days >= 3
+      - AND period.counts.coldDays >= 3  # days with tempMin ≤ 32°F (not necessarily consecutive)
     impact: "Infrastructure freeze risk - similar to Feb 2021 Texas Freeze"
     commodities: [NATURAL_GAS, WTI]
     price_direction: UP
     confidence: HIGH
     timeframe: "1-7 days"
-    historical_reference: "Feb 2021: Natural Gas +97% ($2.71 → $5.35)"
+    historical_reference: "Feb 2021 Texas freeze (see the Historical Reference table — background, not data)"
 
   # HIGH: Heat Wave (Cooling Demand)
   - id: HEAT_WAVE
     severity: HIGH
     conditions:
       - MAX_TEMP > 100
-      - AND consecutive_hot_days >= 3
+      - AND period.counts.hotDays >= 3  # days with tempMax ≥ 95°F (not necessarily consecutive)
     impact: "Extended heat wave increases cooling/power demand"
     commodities: [NATURAL_GAS]
     price_direction: UP
@@ -6510,7 +5636,7 @@ rules:
     severity: HIGH
     conditions:
       - region MATCHES ["Chicago", "Midwest", "Kansas", "Iowa", "Nebraska"]
-      - AND days_with_heavy_rain >= 3  # heavy = precipitation > 50%
+      - AND period.totalPrecipitationMm >= 50  # total over the forecast days, as returned
     impact: "Heavy rainfall threatens crop harvest and transport"
     commodities: [WHEAT, CORN]
     price_direction: UP
@@ -6522,7 +5648,7 @@ rules:
     severity: MEDIUM
     conditions:
       - region MATCHES ["Chicago", "Midwest", "Kansas", "Great Plains"]
-      - AND days_with_rain == 0
+      - AND period.totalPrecipitationMm == 0
       - AND forecast_days >= 5
       - AND MAX_TEMP > 90
     impact: "No precipitation + high heat = crop stress"
@@ -6592,14 +5718,11 @@ for commodity in COMMODITIES_TO_FETCH:
   })
 \`\`\`
 
-**Parse response and extract:**
-- \`current_price\` - Most recent price
-- \`current_date\` - Date of most recent price
-- \`previous_month_price\` - Prior month price
-- \`month_over_month_change\` - Percentage change
-- \`year_ago_price\` - Price 12 months ago
-- \`year_over_year_change\` - YoY percentage change
-- \`trend\` - UP if MoM > 0, DOWN if MoM < 0
+**From the response, quote as returned** (the service returns a dated series; compute nothing from it):
+- \`current_price\` / \`current_date\` - the most recent point (value and date)
+- \`previous_month_price\` / \`previous_month_date\` - the point before it
+- \`year_ago_price\` / \`year_ago_date\` - the point twelve entries back, if the series has it
+- No percentage change, difference or trend word: a reader compares the quoted values themselves.
 
 **Save as**: \`COMMODITY_DATA[]\`
 
@@ -6624,7 +5747,6 @@ signal_generation:
           direction: alert.price_direction,
           confidence: alert.confidence,
           current_price: data.current_price,
-          trend: data.trend,
           reasoning: alert.impact,
           weather_driver: alert.id,
           severity: alert.severity,
@@ -6684,11 +5806,11 @@ After the table, emit two bold metadata lines:
 
 Then a markdown table with columns Day / High / Low / Conditions / Alert. One row per item in DAILY_FORECASTS: date, tempMax°F, tempMin°F, conditions, alert_indicator.
 
-After the table: "**Temperature Range:** <MIN_TEMP>°F to <MAX_TEMP>°F"
+After the table: "**Temperature Range:** <MIN_TEMP>°F (<MIN_TEMP_DATE>) to <MAX_TEMP>°F (<MAX_TEMP_DATE>)" — from period, as returned.
 
 ---
 
-## ⚠️ Weather Alerts (<WEATHER_ALERTS count>)
+## ⚠️ Weather Alerts
 
 If WEATHER_ALERTS is non-empty, emit one subsection per alert:
 
@@ -6708,7 +5830,7 @@ If WEATHER_ALERTS is empty, emit instead: "✅ **No significant weather events d
 
 ## 📊 Commodity Data (Alpha Vantage)
 
-Produce a markdown table with columns Commodity / Current / Prior Month / MoM Change / Trend. One row per item in COMMODITY_DATA: commodity name, \${current_price}, \${previous_month_price}, month_over_month_change%, trend_emoji (🔺 / 🔻 / ➡️).
+Produce a markdown table with columns Commodity / Latest (date) / Previous (date) / Year earlier (date). One row per item in COMMODITY_DATA: commodity name, \${current_price} (current_date), \${previous_month_price} (previous_month_date), \${year_ago_price} (year_ago_date) — as returned, no change column.
 
 ---
 
@@ -6723,7 +5845,7 @@ If TRADING_SIGNALS is non-empty, emit one subsection per signal (1-indexed):
   - **Weather Driver** | <weather_driver> (<severity>)
   - **Reasoning** | <reasoning>
   - **Timeframe** | <timeframe>
-  - **Momentum** | <trend> (<month_over_month_change>% MoM)
+  - **Recent prices** | <current_price> (<current_date>) · <previous_month_price> (<previous_month_date>) — as returned
 - Separator "---" after each subsection
 
 If TRADING_SIGNALS is empty, emit instead:
@@ -6736,7 +5858,7 @@ Weather conditions do not indicate significant commodity supply/demand disruptio
 
 ---
 
-## 📈 Historical Reference
+## 📈 Historical Reference (background written into this prompt — not data from a service, not computed by this run)
 
 | Event | Year | Weather | Commodity | Price Impact |
 |-------|------|---------|-----------|--------------|
@@ -6765,7 +5887,7 @@ Weather conditions do not indicate significant commodity supply/demand disruptio
 
 **Disclaimer:** Educational/informational analysis only. Not financial advice. Weather correlation is one factor among many. Always consult financial professionals.
 
-**Prompt Version:** weather_commodity_trading_signals v2.1
+**Prompt Version:** weather_commodity_trading_signals v2.2
 **Services Used:** 2 (weather-service, alpha-vantage-market-data)
 \`\`\`
 
@@ -6826,6 +5948,7 @@ Weather conditions do not indicate significant commodity supply/demand disruptio
 
 ## Version History
 
+- **v2.2** (2026-12-10): weather values from the service's period block; no hand-computed price changes or trend; numbers rule; history table labelled as background
 - **v2.0** (2026-01-26): Major rewrite
   - Added service preflight check (Step 0)
   - Replaced pseudo-code with decision tree rules

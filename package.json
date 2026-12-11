@@ -279,6 +279,7 @@
     "test:derivation-containment": "ts-node -r tsconfig-paths/register scripts/test-derivation-containment.ts",
     "test:protocol-public-parity": "ts-node scripts/render-public-protocols.ts --check",
     "test:protocol-dependence-anchors": "ts-node --transpile-only -r tsconfig-paths/register scripts/test-protocol-dependence-anchors.ts",
+    "report:number-invitations": "ts-node -r tsconfig-paths/register scripts/report-number-invitations.ts",
     "test:no-rig-identifiers": "ts-node -r tsconfig-paths/register scripts/test-no-rig-identifiers.ts",
     "test:consumed-values-family": "ts-node -r tsconfig-paths/register scripts/test-consumed-values-family.ts",
     "render:public-protocols": "ts-node scripts/render-public-protocols.ts",

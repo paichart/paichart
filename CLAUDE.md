@@ -22,6 +22,11 @@
   access checks, the audit record and the events that keep a run moving. Read the database only when a guide gives that exact
   command, when the person asks for it, or when the hub is down and you are finding out why. If the tools are not available,
   say so and reconnect (`/mcp`) before reaching for the database.
+- **Numbers from pAIchart are facts to quote, not to work out.** Repeat the values the tools return; do not count rows,
+  add up or rank them yourself. A list's header states its total — "Found 3 of 32 total tasks" means 32, and "More results
+  available" means the list is one page of more (raise `limit`, at most 200, or filter); "Found 0 of 0 total" means none matched;
+  "the source did not report a total" means the count is unknown. Why pAIchart's output can be trusted, and what it cannot
+  promise: `docs/HOW-CHANGE-LEGS-STAY-ACCURATE.md`, `docs/HOW-REPORTS-STAY-ACCURATE.md`, `docs/KNOWN-LIMITATIONS.md`.
 - **Changing the code.** The maintainers' method is in `.claude/knowledge/protocols/` (when a change needs review, how to sweep
   its blast radius, how to test it) and `.claude/knowledge/patterns/` (start at `PATTERN-REGISTRY.md`). Those documents name
   specialist agents, discovery prompts and records (`cline_docs/…`, other `.claude/knowledge/…` paths) that live in the

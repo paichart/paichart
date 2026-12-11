@@ -128,6 +128,11 @@ was listed as blocking by the reviewer; at least 9 in 10 runs correct after at m
 and cost recorded, not gated. Until 10 runs exist, report it as "n of n, provisional". *Why not "2 consecutive approvals":* at the
 observed first-draft rate (about 1 in 3) two in a row happen about 1 time in 9 by chance — it measures luck. A refused draft shown to
 anyone is corrected by a person against the raw results (and said to be), never presented as the pipeline's own output.
+**Read the measures beside the hand audit (2026-12-11):** for each run, the Writer's `report-measures.json` — `reportNumbers` (cited
+numbers that mismatch their field; the list of uncited numbers) and `derivedClaims` v2. A mismatch or an uncited number in a sentence the
+hand audit marks wrong is the agreement to record; neither measure decides acceptance until it has been re-measured on ≥ 5 new stored
+runs (REPORT-NUMBER-CHECK). Pending lab: every number written with its field (LAB-EVERY-NUMBER-CITES-ITS-FIELD) — do not put that rule in
+a brief before the lab says it holds up.
 
 ## Changing the platform instead
 

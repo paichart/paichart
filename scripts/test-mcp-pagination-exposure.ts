@@ -321,7 +321,12 @@ test('Pattern: audit_all_tasks educates about pagination', () => {
   const content = fs.readFileSync(promptPath, 'utf-8');
   expect(content).toContain('Returned ${tasks.length} of ${totalTasksForPOV} tasks');
   expect(content).toContain('More results available');
-  expect(content).toContain('to see additional tasks');
+  // 2026-12-10: the hint named `page: 2`, which no tool accepts (filter-narrow by design); it now names limit + filters.
+  expect(content).toContain('with a status or priority filter to see more');
+  expect(content.includes('page: 2)')).toBe(false);
+  // 2026-12-10: per-POV counts are computed by the platform, and the POV cap is stated, never silent.
+  expect(content).toContain('Counts (computed by the platform over ALL tasks of this POV)');
+  expect(content).toContain('of ${povTotal} matching POV(s)');
   layer1Passed++;
 });
 
@@ -387,8 +392,37 @@ test('Behavior: extractPagination extracts page numbers', () => {
 test('Behavior: extractPagination handles response without pagination', () => {
   const simpleResponse = { data: [1, 2, 3] };
   const pagination = MetadataEnhancer.extractPagination(simpleResponse) as any;
-  expect(pagination.total).toBe(3);
-  expect(pagination.hasMore).toBe(false);
+  // TASK-LIST-FALSE-COMPLETE-TOTAL (2026-12-10): no total from the source ⇒ unknown, never "3 of 3, complete".
+  expect(pagination.total).toBe(null);
+  expect(pagination.hasMore).toBe(null);
+  expect(pagination.returned).toBe(3);
+  expect(pagination.totalReported).toBe(false);
+  layer2Passed++;
+});
+
+// Test 5b: an unknown total is said, never rendered as complete
+test('Behavior: unknown total renders as not reported, never complete', () => {
+  const pagination = MetadataEnhancer.extractPagination({ data: [1, 2, 3] }) as any;
+  const summary = MetadataEnhancer.getCompletenessSummary(pagination) as any;
+  expect(summary).toContain('total not reported');
+  expect(summary.includes('Complete')).toBe(false);
+  const fmtSrc = fs.readFileSync(path.join(__dirname, '../lib/mcp/server/utils/formatters.js'), 'utf8');
+  expect((fmtSrc.match(/the source did not report a total/g) || []).length).toBe(4); // three list headers + the empty-list helper
+  layer2Passed++;
+});
+
+// Test 5d: an empty list states the zero when the source reported total 0 (EMPTY-LIST-ZERO, 2026-12-10)
+test('Pattern: empty lists state "0 of 0" when the total is 0', () => {
+  const fmtSrc = fs.readFileSync(path.join(__dirname, '../lib/mcp/server/utils/formatters.js'), 'utf8');
+  expect(fmtSrc).toContain('function emptyListHeader');
+  expect((fmtSrc.match(/emptyListHeader\('/g) || []).length).toBe(3);
+  layer2Passed++;
+});
+
+// Test 5c: the task list API returns its pagination envelope (the total was dropped by the route wrapper)
+test('Pattern: /api/tasks returns pagination beside data', () => {
+  const route = fs.readFileSync(path.join(__dirname, '../app/api/tasks/route.ts'), 'utf8');
+  expect(route).toContain('pagination: result.pagination');
   layer2Passed++;
 });
 

@@ -214,7 +214,15 @@ same switch are not supported yet. Use one block that serves both. More: [PIPELI
 The hub's counting step (`aggregate` on a service call) works only on a service whose registry row carries
 `configuration.aggregate: true`, which only an admin or the platform seed can set, and the seed opts in only platform-owned
 services. A service you register yourself is refused (`AGGREGATE_NOT_SUPPORTED`, `not-opted-in`), so a report over it relies on
-agents naming items rather than counting them. The step is also off for every service until the hub switch is turned on.
+agents naming items rather than counting them. The step is on at paichart.app; on a self-hosted install it is off until the
+hub switch (`HUB_AGGREGATE_ENABLED=true`) is set.
+
+### A number in a report that names no field is not checked automatically
+
+After a report run, the platform checks each number that names the returned field it came from, and lists the numbers that name none
+(for the operator; [HOW-REPORTS-STAY-ACCURATE.md](HOW-REPORTS-STAY-ACCURATE.md)). A number that names no field can only be listed, not
+confirmed or refused, and a comparison or trend with no single number is not checked at all. Report instructions forbid agents to form
+such numbers, so the list shows where a slip would be.
 
 ## Running pipelines and programs
 

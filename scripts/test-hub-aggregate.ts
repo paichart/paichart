@@ -418,5 +418,31 @@ section('9. Printed envelope measure + row budget');
   ok(typeof ref === 'string' && /wrapper \d+, body \d+/.test(ref) && /About \d+ of 50 rows would fit/.test(ref), 'cap refusal states the size, the wrapper/body split and the rows that fit');
 }
 
+section('AGGREGATE-DATE-MINMAX (2026-12-10): min / max over ISO dates');
+{
+  const items = { r: [
+    { k: 'a', t: '2026-12-09T23:43:04.773Z' },
+    { k: 'a', t: '2026-12-09T22:27:43+00:00' },
+    { k: 'b', t: '2026-12-10T03:01:26Z' },
+    { k: 'b', t: '2026-12-08' },
+    { k: 'c', t: '2026-12-09T10:00:00' },          // zoneless: never compared
+    { k: 'c', t: 'yesterday' },                     // not a date
+    { k: 'd', t: 5 },                               // a number after nothing: kind number
+  ] };
+  const r = run(text(items), { from: 'r', groupBy: ['k'], metrics: { first: 'min:t', last: 'max:t' }, sort: { by: 'last', dir: 'desc' } }).body.aggregate;
+  const row = (k: string) => r.rows.find((x: any) => x.k === k);
+  ok(row('a').first === '2026-12-09T22:27:43+00:00' && row('a').last === '2026-12-09T23:43:04.773Z', 'min / max compare instants across zone spellings and return the string the source sent');
+  ok(row('b').first === '2026-12-08' && row('b').last === '2026-12-10T03:01:26Z', 'a date-only value counts (UTC midnight) beside a date-time');
+  ok(row('c').first === null && row('c').last === null, 'a zoneless date-time and a non-date string are never compared');
+  ok(r.rows[0].k === 'b', 'sorting by a date max orders by instant (newest first)');
+  ok(r.totals.first === '2026-12-08' && r.totals.skipped.first && r.totals.skipped.first.nonNumeric === 2 && r.totals.skipped.first.mixedKind === 1, 'totals: oldest over all dates; 2 non-dates skipped; the number after dates counted as mixedKind');
+  const mixed = run(text({ r: [{ t: 3 }, { t: '2026-01-01Z' }, { t: '2026-01-01T00:00:00Z' }, { t: 1 }] }), { from: 'r', metrics: { lo: 'min:t' } }).body.aggregate.totals;
+  ok(mixed.lo === 1 && mixed.skipped.lo.mixedKind === 1, 'a metric keeps the kind of its first value; a date after numbers is mixedKind, never compared');
+  const sumDates = run(text({ r: [{ t: '2026-12-09T23:43:04Z' }] }), { from: 'r', metrics: { s: 'sum:t' } }).body.aggregate.totals;
+  ok(sumDates.s === null && sumDates.skipped.s.nonNumeric === 1 && !('mixedKind' in sumDates.skipped.s), 'sum never adds dates (nonNumeric, no mixedKind counter)');
+  const limited = run(text({ r: [{ k: 'x', t: '2026-12-01Z' }, { k: 'y', t: '2026-12-05T00:00:00Z' }, { k: 'z', t: '2026-12-03T00:00:00Z' }] }), { from: 'r', groupBy: ['k'], metrics: { m: 'max:t' }, sort: { by: 'm', dir: 'desc' }, limit: 1 }).body.aggregate;
+  ok(limited.rows[0].k === 'y' && limited.rest.m === '2026-12-03T00:00:00Z', 'rest recomputes a date max over the groups past the limit');
+}
+
 console.log(`\n${failed === 0 ? '✅' : '❌'} hub aggregate module: ${passed} passed, ${failed} failed\n`);
 process.exit(failed === 0 ? 0 : 1);

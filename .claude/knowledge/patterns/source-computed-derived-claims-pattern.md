@@ -7,7 +7,7 @@
 pattern removes NUMBERS the agent would form) · `facts-only-tighten-pattern.md` · Protocol 10 (facts vs verdicts) · Protocol 17
 (source-backed report pipelines — the procedure that uses this pattern) · records `cline_docs/reviews/source-backed-roadmap-2026-12-09/`
 (HAND-AUDIT.md is the evidence) and `cline_docs/reviews/hub-compute-service-2026-12-08/` (the hub `aggregate` build) · case study
-`cline_docs/tutorials/CASE-STUDY-source-computed-claims.md`
+`cline_docs/tutorials/CASE-STUDY-source-computed-claims.md` · user page `docs/HOW-REPORTS-STAY-ACCURATE.md`
 
 ---
 
@@ -68,6 +68,7 @@ Hand audits (blind, every derived claim recomputed from the Acquirer's raw resul
 | v4.2 canary (10 Dec) | code + 4 hub aggregates | **0** of 33; all 4 aggregates correct by hand recount |
 | chat prompt v1.3.0 (10 Dec) | code + 5 hub aggregates | **1** — a summary's "daily" for an every-second-day schedule: a cadence no field stated; every quoted value and aggregate correct |
 | chat prompt v1.3.1 (10 Dec) | code (+ cadence fields) + 5 hub aggregates | **0**; one banned-but-true count of the agent's own suggestions in the email summary |
+| `pov_health_check` 3.0 (10 Dec) | platform counts (`pov.details` analytics, `task.list` totals) | **0**; the agent refused to turn "No tasks found" into a number — the platform now prints "0 of 0" |
 
 The remaining defects were copy errors (one wrong hostname), which a reviewer CAN catch — the value is in the package.
 
@@ -86,7 +87,21 @@ event times, wrong for every IP with more than 10 events) — `threat_intel_edge
   group by exactly what the sentence states.
 - **Aggregating an array field per item** (open ports per IP): refused `AGGREGATE_FIELD_NOT_SCALAR` — list, don't count.
 
-## Measuring it
+## Prevention and detection — two different jobs
 
-`report-measures.json` (operator artifact on artifact-synthesis runs, hidden from agents) carries `derivedClaims` — the
-regression signal. The standing check is a blind hand audit row in HAND-AUDIT.md for each new brief version.
+**Prevention is this pattern** (compute at the source, quote the field): it is what makes a report right. **Detection is the net** for
+when prevention fails, and it is measure-only today — never a gate:
+
+- `report-measures.json` (operator artifact on artifact-synthesis runs, hidden from agents):
+  - `derivedClaims` **v2** (2026-12-11) reads agent prose wherever it sits — v1 skipped the "Source totals" appendix, where run 3's
+    false release was typed (DERIVED-CLAIMS-APPENDIX-BLIND). It now LISTS such claims; it does not yet check "N of M" with no aggregate.
+  - `reportNumbers` **v1** (2026-12-11, REPORT-NUMBER-CHECK narrow): every number that cites its field (`key: value`, a field-named
+    column, an aggregate label) is looked up in the run's stored results (`match` / `mismatch`); every number that cites nothing is listed.
+    Corpus (13 stored runs): precise on cited numbers; all 12 known-wrong numbers were UNCITED, so it can list them, not find them.
+    In-sample: re-measure on ≥ 5 new stored runs before anything reads it.
+- **The two jobs meet:** the checker's blind spot (uncited numbers) is exactly the habit prevention forbids. The next lever is to have
+  every number written with its field, so every number is checkable and an uncited one is a violation in itself (register
+  LAB-EVERY-NUMBER-CITES-ITS-FIELD, Protocol 16 lab).
+- The standing check stays a blind hand audit row in HAND-AUDIT.md for each new brief or prompt version.
+- What neither can catch: a wrong source (report freshness instead), and comparisons or trends with no single number (compute them as
+  fields, e.g. `everyNDays`). User page: `docs/HOW-REPORTS-STAY-ACCURATE.md`.

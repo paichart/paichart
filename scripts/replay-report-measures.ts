@@ -75,7 +75,8 @@ async function main() {
     if (m.runIdentity) return `${m.taskId} root brief=${String(m.runIdentity.briefSha256).slice(0, 12)} first=${m.runIdentity.firstOutcome} final=${m.runIdentity.finalOutcome}`;
     if (m.publicationReviewerVerdict) return `${m.taskId} publication_reviewer ${JSON.stringify({ t: m.publicationReviewerVerdict.transcribed, a: m.publicationReviewerVerdict.approved, b: m.publicationReviewerVerdict.blockingCount, r: m.publicationReviewerVerdict.reason })}`;
     const qf = m.quoteFidelityAcquirer ? ` qfAcq=${m.quoteFidelityAcquirer.fact?.reason ?? m.quoteFidelityAcquirer.reason} (registry ${m.quoteFidelityAcquirer.registryStampReason})` : '';
-    return `${m.taskId} ${m.role} dc=${JSON.stringify(m.derivedClaims?.counts ?? m.derivedClaims?.reason)}${qf}`;
+    const rn = m.reportNumbers ? ` rn=${JSON.stringify(m.reportNumbers.counts ? { n: m.reportNumbers.counts.numbers, cited: m.reportNumbers.counts.cited, match: m.reportNumbers.counts.citedMatch, mismatch: m.reportNumbers.counts.citedMismatch, unknown: m.reportNumbers.counts.citedUnknownField, uncited: m.reportNumbers.counts.uncited } : m.reportNumbers.reason)}` : '';
+    return `${m.taskId} ${m.role} dc=${JSON.stringify(m.derivedClaims?.counts ?? m.derivedClaims?.reason)}${rn}${qf}`;
   });
   for (const s of summary) console.log(`  ${s}`);
   if (detailFile) fs.writeFileSync(detailFile, JSON.stringify(detail, null, 2), { mode: 0o600 });

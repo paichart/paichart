@@ -171,7 +171,10 @@ services(action: 'call', targetService: 'internetdb-service', tool: 'lookup_ips'
   `lte`, `contains`), optional `groupBy`, `metrics` (`count`, `countDistinct:<field>`, `sum`, `min`, `max`, `first`, `last`,
   `values`), optional `sort` and `limit` (default 25, at most 50). The result carries `totals` over the whole response and a
   `rest` row for groups past the limit; quote `totals`, never add rows up. A source's own `total` / `hasMore` come back under
-  `siblings`.
+  `siblings`. `min` and `max` take numbers or dates: a date (`2026-12-09`) or a date-time with a time zone
+  (`2026-12-09T23:43:04Z`, `…+00:00`) is compared as a moment in time and returned exactly as the service sent it; a date-time
+  without a time zone is skipped (it would be read in the hub's own zone), and a metric never mixes numbers with dates — the
+  odd ones out are counted in `totals.skipped`.
 - **Which services may aggregate is a per-service setting:** `configuration.aggregate: true` on the service's registry row.
   **Only an admin or the platform seed can set it** (`scripts/seed-aggregate-opt-in.ts`; `--revoke --apply` removes it). No hub
   tool can set it, and the seed opts in only platform-owned rows — a service registered by a user (a row with an owner) is

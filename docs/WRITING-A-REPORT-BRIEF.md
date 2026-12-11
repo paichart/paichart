@@ -24,6 +24,9 @@ it. When the brief only describes the report, the same things go wrong again and
 The reviewer catches most of these and refuses the report, which is the right outcome but not a useful one. The method below
 removes them before the run.
 
+
+Why this works, and what the platform checks after a run: [HOW-REPORTS-STAY-ACCURATE.md](HOW-REPORTS-STAY-ACCURATE.md).
+
 ## The method
 
 1. **Know each source.** For every service the report reads, write down: the tool and its exact arguments; what it returns; its

@@ -29,6 +29,9 @@
  *                                                   stays out of REVIEWER_ROLES (that move changes the card, reviewerWarnings
  *                                                   and the mismatch guard — a later, lab-gated change).
  *   derivedClaims           (editorial_writer, artifact_harvester) — derived-claims.ts against the Acquirer's stored results.
+ *   reportNumbers           (editorial_writer)    — report-numbers.ts (REPORT-NUMBER-CHECK v1, 2026-12-11): every number in the
+ *                                                   delivered report, cited to a returned field or not; a cited number whose
+ *                                                   field does not hold it is listed. Facts about citations, never "correct".
  *   quoteFidelityAcquirer   (artifact_harvester)  — quoteFidelity's harvest check paired against the ACQUIRER's raw results
  *                                                   (QUOTEFIDELITY-VACUOUS-ON-REPORTS). The registry `quoteFidelity` stamp is
  *                                                   UNCHANGED (owner/coordinator decision 2026-12-09: the swap joins the

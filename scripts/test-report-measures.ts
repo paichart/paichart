@@ -12,7 +12,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
-import { computeDerivedClaims, proseSentences, type DerivedClaim } from '../lib/agents/harness/derived-claims';
+import { computeDerivedClaims, proseSentences, DERIVED_CLAIMS_VERSION, type DerivedClaim } from '../lib/agents/harness/derived-claims';
+import { reportBodyLines } from '../lib/agents/harness/report-body';
+import { computeReportNumbers, REPORT_NUMBERS_VERSION } from '../lib/agents/harness/report-numbers';
 import { extractServiceCallRecords, parseToolValue } from '../lib/agents/harness/raw-tool-witness';
 import {
   REPORT_MEASURES_ARTIFACT_NAME, reportMeasuresPoint, briefSha256, buildRunIdentity, buildPublicationReviewerVerdict,
@@ -164,9 +166,23 @@ test('XD-d timestamps (+00:00, Z) make no claims', () => {
 });
 
 // ── never the SOURCE BLOCK, never a fence; truncation ───────────────────────────────────────────────────────────────
-test('SB-1 sentences under a "Source block" / "Source totals" heading and inside fences are never read', () => {
+test('SB-1 (v2) prose under a "Source block" / "Source totals" heading and inside a NON-data fence IS read; a heading is not', () => {
   const md = `## Findings\n192.0.2.1 is a 3-port host.\n## SOURCE BLOCK\n192.0.2.1 is a 9-port host.\n## Next\n\`\`\`\n192.0.2.1 is a 9-port host.\n\`\`\`\n`;
-  eq(proseSentences(md).map((s) => s.line), [2]);
+  eq(proseSentences(md).map((s) => s.line), [2, 4, 7]);
+});
+test('SB-2 (v2) a DATA fence is skipped: ```json, and a bare fence whose first line opens a JSON value', () => {
+  const md = `\`\`\`json\n{"note": "192.0.2.1 is a 9-port host."}\n\`\`\`\n\`\`\`\n[1, 2]\n192.0.2.1 is a 9-port host.\n\`\`\`\nAfter.\n`;
+  eq(proseSentences(md).map((s) => s.line), [8]);
+});
+test('SB-3 (v2) run 3\'s shape: agent prose in a 4-backtick fence under "Source totals (as returned)" is read; the ```json inside it is not', () => {
+  const md = ['## Source totals (as returned)', '', '\`\`\`\`', '- InternetDB: 4 of 9 IPs have `recorded:true`.', '', '\`\`\`json',
+    '{"results": [{"ip": "192.0.2.1", "recorded": true}]}', '\`\`\`', 'Trailing prose 2 IPs.', '\`\`\`\`', 'Outside.'].join('\n');
+  eq(proseSentences(md).map((s) => s.line), [4, 9, 11]);
+  const fence = reportBodyLines(md);
+  eq(fence.filter((l) => l.inData && !l.fenceLine).map((l) => l.line), [7]);
+});
+test('SB-V derivedClaims carries version 2 (the appendix rule changed what is read: a series cut keyed on `version`)', () => {
+  eq([DERIVED_CLAIMS_VERSION, computeDerivedClaims('192.0.2.1 is a 3-port host.', ev()).version], [2, 2]);
 });
 test('TR-1 with a truncated source a would-be CONTRADICTED reads unbound (source-truncated), computed kept', () => {
   const c = only(`Rule \`${RULE}\` fired across \`4\` ASN entries.`, { sourceTruncated: true });
@@ -423,6 +439,87 @@ test('RM-EXCL-3 agent.status selects no artifacts; the chainer reads artifacts b
     eq(sup('The address 192.0.2.12 has the lowest `reports` (20) of the sources.', rep).status, 'CONTRADICTED');
   });
 }
+
+
+// ── reportNumbers (REPORT-NUMBER-CHECK v1, 2026-12-11) ──────────────────────────────────────────────────────────────
+const AGG_BODY = {
+  aggregate: { rows: [{ observed: false, missing: false, ips: 7 }, { observed: true, missing: false, ips: 2 }], totals: { inputItems: 9, matchedItems: 9, ips: 9 }, rest: { restGroups: 0 }, siblings: {} },
+  _aggregate: { specVersion: 1, spec: { from: 'results', groupBy: ['observed'], metrics: { ips: 'countDistinct:ip' }, limit: 25 } },
+};
+const rnEv = () => extractServiceCallRecords([...ACQ_TOOLCALLS, serviceCall('gn-service', 'check_ips', AGG_BODY)]).sources.map((s) => ({ source: s.source, value: s.value }));
+const rn = (text: string, opts = {}) => computeReportNumbers(text, rnEv(), opts);
+
+test('RN-1 a planted copy error in a cited field is listed: `totals.events: 41` (the field holds 40)', () => {
+  const f = rn('The edge recorded `totals.events: 41` this week.');
+  eq([f.counts.citedMismatch, f.mismatches.length, f.mismatches[0].field, f.mismatches[0].claimed, f.mismatches[0].citedBy], [1, 1, 'totals.events', 41, 'field']);
+  assert(f.mismatches[0].fieldValues.sample.includes(40), 'the field\'s value is not carried');
+});
+test('RN-2 cited numbers that equal their field are never flagged (field, quoted value, JSON form, list)', () => {
+  const f = rn('`totals.events: 40` from `distinctIps: 6`; `asn:"64501"`; `{"totalReports":90}`; `ports: [22,80,443]`.');
+  eq([f.counts.cited.field, f.counts.citedMatch, f.counts.citedMismatch, f.counts.citedUnknownField, f.mismatches.length], [7, 7, 0, 0, 0]);
+});
+test('RN-3 uncited numbers are listed with their form (pair, word, percent, digit), never flagged as wrong', () => {
+  const f = rn('Edge: 4 of 9 IPs recorded, two clusters, 85% of events, 12 requests.');
+  eq(f.counts.uncited, { pair: 1, word: 1, percent: 1, digit: 1 });
+  eq(f.uncited.map((u) => [u.form, u.raw]), [['pair', '4 of 9'], ['word', 'two'], ['percent', '85%'], ['digit', '12']]);
+  eq([f.counts.citedMismatch, f.mismatches.length], [0, 0]);
+});
+test('RN-4 data blocks are skipped; run 3\'s prose in the 4-backtick "Source totals" fence is checked (the false-release shape)', () => {
+  const md = ['## Source totals (as returned)', '\`\`\`\`', '- InternetDB: 4 of 9 IPs have `recorded:true`.', '\`\`\`json',
+    '{"totals": {"events": 999}, "distinctIps": 77}', '\`\`\`', '\`\`\`\`'].join('\n');
+  const f = rn(md);
+  eq([f.counts.numbers, f.counts.uncited.pair, f.uncited[0].line, f.uncited[0].raw], [1, 1, 3, '4 of 9']);
+});
+test('RN-5 a cited field the evidence does not hold is listed as unknown-field', () => {
+  const f = rn('We saw `madeUpField: 3` here.');
+  eq([f.counts.citedUnknownField, f.unknownFields[0].field, f.unknownFields[0].claimed], [1, 'madeUpField', 3]);
+});
+test('RN-6 a table column whose header is a returned field cites its cells; a plain-English header does not', () => {
+  const f = rn('| IP | `totalReports` |\n|---|---|\n| 192.0.2.1 | 90 |\n| 192.0.2.2 | 51 |\n\n| IP | Reports |\n|---|---|\n| 192.0.2.1 | 90 |');
+  eq([f.counts.cited.column, f.counts.citedMatch, f.counts.citedMismatch, f.counts.uncited.digit], [2, 1, 1, 1]);
+  eq([f.mismatches[0].citedBy, f.mismatches[0].field, f.mismatches[0].claimed], ['column', 'totalReports', 51]);
+});
+test('RN-7 an aggregate label binds the line\'s numbers to the run\'s aggregate rows: 7 matches, 8 is listed', () => {
+  const ok = rn('GreyNoise (`A-GN-OBSERVED`): observed false covers 7 IPs.');
+  eq([ok.counts.cited.label, ok.counts.citedMatch], [1, 1]);
+  const bad = rn('GreyNoise (`A-GN-OBSERVED`): observed false covers 8 IPs.');
+  eq([bad.counts.citedMismatch, bad.mismatches[0].field], [1, 'aggregate-rows']);
+});
+test('RN-8 LIMIT, PINNED: a wrong value that another record holds under the same field reads `match` (key-only binding, never "verified")', () => {
+  // 192.0.2.1 has totalReports 90; 50 belongs to 192.0.2.2 — the fact cannot tell, by design (corpus: 20% of seeded errors pass).
+  eq(rn('192.0.2.1: `totalReports: 50`.').counts.citedMatch, 1);
+});
+test('RN-9 with a truncated source a would-be mismatch reads unbound (source-truncated), the field values kept', () => {
+  const f = rn('`totals.events: 41`', { sourceTruncated: true });
+  eq([f.counts.citedMismatch, f.counts.citedUnbound, f.mismatches[0].reason, f.sourceTruncated], [0, 1, 'source-truncated', true]);
+});
+test('RN-10 tokens and structure are never numbers: IPs, dates, rule ids, AS numbers, "(2a)", the Confidence line, the banner', () => {
+  const f = rn(`> NOT RELEASED 2 of 3\n(2a) 192.0.2.1 at 2026-12-04T03:01:24Z under \`${RULE}\` from AS64500, /16 prefix.\nConfidence: 90`);
+  eq(f.counts.numbers, 0);
+});
+test('RN-11 the hub\'s `_aggregate` spec echo is never evidence: `spec.limit: 25` is an unknown field, `limit: 25` never a match', () => {
+  eq(rn('Capped at `spec.limit: 25` rows.').counts.citedUnknownField, 1);
+  const plain = rn('Capped at `limit: 25` rows.');
+  eq([plain.counts.citedMatch, plain.counts.uncited.digit], [0, 1]);
+});
+test('RN-12 named reasons: no text, no evidence; version key', () => {
+  eq([rn('').reason, computeReportNumbers('x 3', []).reason, rn('nothing numeric here').reason, rn('a `totals.events: 40`').version], ['no-deliverable', 'no-evidence-records', 'no-numbers', REPORT_NUMBERS_VERSION]);
+});
+test('RN-W the WRITER record carries reportNumbers; the Harvester and the reviewer records do not', async () => {
+  const s = stubPrisma({ 'task-w': { stageId: STAGE }, 'task-h': { stageId: STAGE } });
+  const w = await computeReportMeasures(s.prisma as never, { task: { id: 'task-w', type: 'ACTION', metadata: {} }, agentRole: 'editorial_writer', finalResponse: 'Saw `totals.events: 41`.', executionId: 'exec-w', resultJson: {} }) as Record<string, any>;
+  eq([w.reportNumbers.version, w.reportNumbers.counts.citedMismatch], [REPORT_NUMBERS_VERSION, 1]);
+  const h = await computeReportMeasures(s.prisma as never, { task: { id: 'task-h', type: 'ACTION', metadata: {} }, agentRole: 'artifact_harvester', finalResponse: 'Saw `totals.events: 41`.', executionId: 'exec-h', resultJson: {} }) as Record<string, any>;
+  assert(!('reportNumbers' in h), 'the Harvester got reportNumbers');
+  const na = await computeReportMeasures(stubPrisma({ 'task-w': { stageId: 'other' } }).prisma as never, { task: { id: 'task-w', type: 'ACTION', metadata: {} }, agentRole: 'editorial_writer', finalResponse: 'x', executionId: 'e', resultJson: {} }) as Record<string, any>;
+  eq(na.reportNumbers, { checked: false, reason: 'no-acquirer-child' });
+});
+test('RN-PIN reportNumbers is not a registry net and is read by no card, gate or render', () => {
+  assert(!MECHANICAL_NETS.some((n: { name: string }) => /reportNumbers|report-numbers/.test(n.name)), 'reportNumbers became a registry net');
+  for (const f of ['lib/mcp/server/tools/advanced/lean-card-facts.js', 'lib/services/execution-artifacts.ts', 'lib/services/execution-nets.ts']) {
+    assert(!fs.readFileSync(path.join(__dirname, '..', f), 'utf8').includes('reportNumbers'), `${f} reads reportNumbers`);
+  }
+});
 
 Promise.all(pending).then(() => {
   console.log(`\n${passed} passed, ${failed} failed`);

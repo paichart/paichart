@@ -993,8 +993,10 @@ lib/agents/harness/re-execution-exit.ts
 lib/agents/harness/redact-artifact-secrets.ts
 lib/agents/harness/render-pipeline-context.ts
 lib/agents/harness/render-rollback-containment.ts
+lib/agents/harness/report-body.ts
 lib/agents/harness/report-measures-enrichment.ts
 lib/agents/harness/report-measures.ts
+lib/agents/harness/report-numbers.ts
 lib/agents/harness/requirements-artifact-names.ts
 lib/agents/harness/reviewer-warnings-enrichment.ts
 lib/agents/harness/reviewer-warnings.ts
@@ -1828,6 +1830,7 @@ scripts/replay-service-descriptors.ts
 scripts/replay-snapshot-gc.sh
 scripts/report-form-correction-kill-criteria.sh
 scripts/report-mechanism-inventory.sh
+scripts/report-number-invitations.ts
 scripts/report-run-cost.ts
 scripts/report-run-liveness.ts
 scripts/report-template-freshness.ts

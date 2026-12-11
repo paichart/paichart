@@ -15,6 +15,7 @@ import type { Prisma } from '@prisma/client';
 import { readAuthoritativeResultField } from './authoritative-result-read';
 import { extractServiceCallRecords } from './raw-tool-witness';
 import { computeDerivedClaims } from './derived-claims';
+import { computeReportNumbers } from './report-numbers';
 import { computeQuoteFidelity } from './quote-fidelity';
 import {
   REPORT_MEASURES_VERSION, reportMeasuresPoint, buildRunIdentity, buildPublicationReviewerVerdict,
@@ -76,8 +77,15 @@ export async function computeReportMeasures(prisma: ReportMeasuresPrisma, input:
       out.evidence = { ...evidence, calls: recs.calls, records: recs.sources.length, persistTruncatedCalls: recs.persistTruncatedCalls };
       out.derivedClaims = computeDerivedClaims(input.finalResponse, recs.sources.map((s) => ({ source: s.source, value: s.value })),
         { sourceTruncated: recs.persistTruncatedCalls > 0 });
+      // REPORT-NUMBER-CHECK v1: the Writer only (its finalResponse is the delivered report). Same evidence, never written to
+      // result.json, never rendered; read by the operator.
+      if (input.agentRole === WRITER_ROLE) {
+        out.reportNumbers = computeReportNumbers(input.finalResponse, recs.sources.map((s) => ({ source: s.source, value: s.value })),
+          { sourceTruncated: recs.persistTruncatedCalls > 0 });
+      }
     } else {
       out.derivedClaims = { checked: false, reason: acq.reason };
+      if (input.agentRole === WRITER_ROLE) out.reportNumbers = { checked: false, reason: acq.reason };
     }
     if (input.agentRole === HARVESTER_ROLE) {
       const stamped = input.resultJson.quoteFidelity as Record<string, unknown> | undefined;

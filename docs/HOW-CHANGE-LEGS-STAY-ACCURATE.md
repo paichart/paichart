@@ -80,9 +80,9 @@ business, that a check the package lists has been run (it lists them; you run th
 read when no live source was declared, and anything the package marks as an untested premise. The full list is in
 [READING-A-RUN.md](READING-A-RUN.md), "What nothing checks".
 
-## Report pipelines are different (today)
+## Report pipelines
 
 A **report pipeline** (`artifact-synthesis`) — a threat triage, a posture review, a digest — gathers facts and writes a report rather
-than a change. It does not yet have most of the layers above: there is no sealed copy, no receipt and no platform check of the numbers in
-the report. Its accuracy rests on the brief and on its Reviewer. [WRITING-A-REPORT-BRIEF.md](WRITING-A-REPORT-BRIEF.md) explains how to
-write a brief that keeps the numbers right; bringing more of the change-leg layers to report pipelines is planned work.
+than a change. It has no sealed copy or receipt, because it changes nothing. Its numbers are kept right a different way: the source or
+the hub computes them and the agents only quote them, and the platform checks the quoted numbers after the run. How that works, and what
+it cannot promise: [HOW-REPORTS-STAY-ACCURATE.md](HOW-REPORTS-STAY-ACCURATE.md).

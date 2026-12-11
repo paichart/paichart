@@ -159,7 +159,7 @@
 ### **source-computed-derived-claims-pattern.md** - 85% Confidence ⚠️ EMERGING (NEW - Dec 2026)
 **When to use**: an agent report states counts, rankings, N-of-M, spans or superlatives about data it read from a service — and a hand audit finds numbers no single source value contains
 **Results**: triage report pipeline, blind hand audits 8–10 Dec: agents counting ⇒ wrong derived claims in every run, one RELEASED (reviewer can't see the raw data); code-returned values ⇒ 0 of ~20; code + 4 hub aggregates (canary) ⇒ 0 of 33, every aggregate correct by hand recount; exposed a first-seen bug in a shipped prompt
-**Key features**: compute where the data is — `execute` code, or the hub's opt-in call-time `aggregate` for services without code · one text rule: every number is a returned field · name items instead of counting the agent's own judgements · reading rules for aggregates · cold second reader + blind hand audit
+**Key features**: compute where the data is — `execute` code, or the hub's opt-in call-time `aggregate` for services without code · one text rule: every number is a returned field · name items instead of counting the agent's own judgements · reading rules for aggregates · cold second reader + blind hand audit · detection net (measure-only): `reportNumbers` checks cited numbers, lists uncited ones
 **Anti-patterns**: a stronger numbers rule with no field to quote · trusting the reviewer to catch it · hand-counting after a refused aggregate · grouping by two keys when the claim needs one · wrapper labels as facts
 
 ### **platform-derived-contract-field-pattern.md** - 90% Confidence ✅ (NEW - Nov 2026)
