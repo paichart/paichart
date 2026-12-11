@@ -4,6 +4,35 @@
 health check — and wants to know why its numbers can be trusted, and what still needs a person. The sibling page for change packages
 is [HOW-CHANGE-LEGS-STAY-ACCURATE.md](HOW-CHANGE-LEGS-STAY-ACCURATE.md).
 
+## How a report pipeline works
+
+A **report pipeline** reads your services and writes a report; it changes nothing on your systems. You give it a **brief** — the task
+description, written with [WRITING-A-REPORT-BRIEF.md](WRITING-A-REPORT-BRIEF.md) — and a `PIPELINE` task whose title ends with
+`(protocol: artifact-synthesis)`, its protocol name ([PROJECTS-AND-SERVICES.md](PROJECTS-AND-SERVICES.md), section 4). A coordinating
+agent then creates four agents, each starting when the one before it finishes:
+
+1. **The Acquirer** makes the calls the brief names — for a security report, one call whose code returns every total, then the
+   enrichment lookups — and passes on what the services returned. It runs only when the data lives in services; otherwise the pipeline
+   starts at the Harvester.
+2. **The Harvester** turns that data into findings: one per IP, per cluster, per control.
+3. **The Writer** writes the report.
+4. **The Reviewer** checks the report and ends with a fixed verdict: approved, or needs revision with its blocking items.
+
+Two things hold the chain together:
+
+- **A verbatim source block.** A brief written with the report-brief method tells each agent to end its output with the data it was
+  given, copied unchanged, so the Writer quotes from what the services actually returned and the Reviewer checks against the same
+  text. In the finished report it is the last section, "Source totals (as returned)". This is an instruction in the brief, not a
+  platform rule: a brief without it gets no source block. Today the coordinating agent passes the brief's rules on to each agent in its
+  own words, so a rule can arrive shortened or not at all — read each agent's own task brief if a run surprises you.
+- **One deliverable.** The Writer's report becomes the pipeline's `report.md`.
+
+**A report pipeline has no approval gate.** The Reviewer's verdict is recorded on the pipeline task as its outcome (`approved` or
+`needs-revision`), but the report is written either way. **Check the outcome before you use a report**: a report whose outcome is
+`needs-revision` was refused, and its blocking items say why. A refusal can itself be wrong (see "The report reviewer, and when it is
+wrong" below); either way, nothing is released or acted on automatically. Any action a report suggests — containing an address,
+changing a setting — is a person's decision.
+
 ## The problem this solves
 
 AI agents copy a value they are given very reliably. They are much less reliable when they **work a number out**: counting a list,

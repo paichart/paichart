@@ -3,7 +3,7 @@
 **Status: provisional (2026-12-08).** This method comes from a series of security report runs. It will be confirmed or corrected
 by the next ones; the steps are the best current practice, not a guarantee.
 
-**Who this is for:** anyone writing the brief for a report pipeline (`artifact-synthesis`) that reads live data from MCP services
+**Who this is for:** anyone writing the brief for a report pipeline (protocol name `artifact-synthesis`) that reads live data from MCP services
 and hands a person facts to act on: a threat triage, an incident summary, a posture review, a weekly digest. How to create and run
 the pipeline itself is in [PROJECTS-AND-SERVICES.md](PROJECTS-AND-SERVICES.md), section 4.
 

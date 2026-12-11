@@ -102,7 +102,7 @@ read when no live source was declared, and anything the package marks as an unte
 
 ## Report pipelines
 
-A **report pipeline** (`artifact-synthesis`) — a threat triage, a posture review, a digest — gathers facts and writes a report rather
+A **report pipeline** (protocol name `artifact-synthesis`) — a threat triage, a posture review, a digest — gathers facts and writes a report rather
 than a change. It has no sealed copy or receipt, because it changes nothing. Its numbers are kept right a different way: the source or
 the hub computes them and the agents only quote them, and the platform checks the quoted numbers after the run. How that works, and what
 it cannot promise: [HOW-REPORTS-STAY-ACCURATE.md](HOW-REPORTS-STAY-ACCURATE.md).

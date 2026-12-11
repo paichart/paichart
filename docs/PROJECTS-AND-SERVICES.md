@@ -101,10 +101,10 @@ Follow-up  (ACTION)    agent attached with agent.assign; it starts when the appr
   arguments its listing shows (`registry(action: 'tools', service_name: …)`).
 - **Never complete an approval task the person has not approved.**
 
-## 4. A report from a pipeline (artifact synthesis)
+## 4. A report pipeline
 
-To have a pipeline gather facts from your services and write a reviewed report, create a `PIPELINE` task whose title ends
-with `(protocol: artifact-synthesis)`, then run it:
+To have a report pipeline gather facts from your services and write a reviewed report, create a `PIPELINE` task whose title ends
+with `(protocol: artifact-synthesis)` — the report pipeline's protocol name, which the platform reads from the title — then run it:
 
 ```
 perform(action: "task.create", parameters: { povId, stageId, type: "PIPELINE", priority: "HIGH",
