@@ -39,6 +39,8 @@ Why this works, and what the platform checks after a run: [HOW-REPORTS-STAY-ACCU
    - Return what happened, not only what is configured. "25 requests blocked this week by the managed rules" cannot be misread;
      a setting called `waf: off` can.
    - Leave sensitive values out in the code itself (verification tokens, keys). An agent cannot quote what it never received.
+   - A code-running tool lets an agent run code of its own too. Give the service a read-only credential and read
+     [CODE-RUNNING-SERVICES.md](CODE-RUNNING-SERVICES.md) first.
    - Keep the result small: group by stable keys, and cap long lists with a count of the rest.
    - **If a source cannot run code,** ask the hub to count instead: add an `aggregate` spec to that call (see
      [PROJECTS-AND-SERVICES.md § Counting in the hub](PROJECTS-AND-SERVICES.md)). This works only for services an admin has opted

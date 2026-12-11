@@ -35,6 +35,7 @@ want a change package they can trust, and to understand what the run did. You ar
   | `WRITING-A-REPORT-BRIEF.md` | (provisional) writing the brief for a report pipeline that reads live data: a code block does every count, a verbatim source block passes between agents, a coverage table, domain notes; each attempt in a new project |
   | `HOW-CHANGE-LEGS-STAY-ACCURATE.md` | the person asks why a change package can be trusted; which layer checked what |
   | `HOW-REPORTS-STAY-ACCURATE.md` | the person asks why a report's numbers can be trusted, or what the platform checks after a report run |
+  | `CODE-RUNNING-SERVICES.md` | the person connects a service that runs code or query text (code-mode, SQL, SPL/KQL, PromQL), or asks whether an agent can run its own code |
   | `KNOWN-LIMITATIONS.md` | before saying something is a fault: it may be a documented limit (for example the hub's counting step being off on a self-hosted install) |
   | `GLOSSARY.md` | any term the person does not know |
   | `SELF-HOST-KEPT-FILES.md` | questions about kept files, redaction, `held.get` |

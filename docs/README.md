@@ -52,6 +52,7 @@ repository, and needs nothing but the files in that repository.
 | [Connecting your own services](CONNECTING-YOUR-SERVICES.md) | Register your team's device, Git and cloud services, share them, and name them in a task or a spec. |
 | [How a pipeline works](HOW-IT-WORKS.md) | A short account of how one pipeline runs, what cannot go wrong by construction, and what you can change without code. |
 | [Security](SECURITY.md) | What protects a run, the two output guards you control, and the security properties of agents handing work to each other. |
+| [Services that run code or free-form queries](CODE-RUNNING-SERVICES.md) | Why a service that runs code or query text (SQL, SPL/KQL, PromQL, code-mode tools) needs more care, what pAIchart does today, what it does not do yet, and what you can do. |
 | [Program shapes](PROGRAM-SHAPES.md) | Which shape of program suits which change: one leg, parallel legs, sequenced legs, grouped legs. |
 | [Designing a program](design/DESIGNING-A-PROGRAM.md) | The procedure for turning a multi-system objective into a program, from the domains that exist. |
 | [Firewall policy use case](design/FIREWALL-POLICY-USE-CASE.md) | A worked decision: one pipeline, parallel legs or sequenced legs for a change across several devices. |

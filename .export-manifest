@@ -849,6 +849,7 @@ data/geographical-default.json
 dev-server.js
 docker-compose.self-host.yml
 docs/CHANGELOG.md
+docs/CODE-RUNNING-SERVICES.md
 docs/CONNECTING-YOUR-SERVICES.md
 docs/FIRST-RUN.md
 docs/GATES.md
@@ -1105,6 +1106,7 @@ lib/mcp/server/config/aggregate-route-policy.js
 lib/mcp/server/config/cache-config.js
 lib/mcp/server/config/content-filter-policy.js
 lib/mcp/server/config/descriptor-fetch.js
+lib/mcp/server/config/echo-code-summary.js
 lib/mcp/server/config/feature-flags.js
 lib/mcp/server/config/git-file-source-pin.js
 lib/mcp/server/config/held-eligibility.js
@@ -1950,6 +1952,7 @@ scripts/test-discover-payload-budget.ts
 scripts/test-domain-carry-pins.ts
 scripts/test-dual-path-timeout-parity.ts
 scripts/test-dual-representation.ts
+scripts/test-echo-code-summary.ts
 scripts/test-embedded-envelope.ts
 scripts/test-ensure-object.ts
 scripts/test-enum-parity.ts

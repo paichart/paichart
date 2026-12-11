@@ -224,6 +224,16 @@ After a report run, the platform checks each number that names the returned fiel
 confirmed or refused, and a comparison or trend with no single number is not checked at all. Report instructions forbid agents to form
 such numbers, so the list shows where a slip would be.
 
+## Services that run code or free-form queries
+
+### An agent's own code is not refused
+
+When a service runs code or query text (a code-mode tool, SQL, SPL/KQL, PromQL), pAIchart does not stop an agent sending code of its
+own instead of, or as well as, the reviewed code in its brief. The brief's "one call" instruction is followed in practice, but it is
+an instruction, not a rule. Nor is there a stored record of which approved query produced a report's numbers: check the code in the
+run's `result.json` by hand. Use a read-only, scoped credential — it is the control that limits what any query can do. See
+[CODE-RUNNING-SERVICES.md](CODE-RUNNING-SERVICES.md).
+
 ## Running pipelines and programs
 
 <!-- Source: maintainer canary verification 2026-12-06 (the program report misstated validation, live state and a gate; re-applying the

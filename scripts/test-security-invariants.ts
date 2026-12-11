@@ -2984,7 +2984,12 @@ async function platformDriftSection(): Promise<void> {
     /const recordedArguments = platformDrift\.withManifestSummarised\(context, validatedArgs\.tool, validatedArgs\.arguments\);/.test(hs)
     // 2 on the raw path (result + echo) and, since hub compute S3 (2026-12-10), 2 on the aggregated path (its result and its
     // interaction record) — every echo and store reads recordedArguments, never the manifest text.
-    && (hs.match(/arguments: recordedArguments/g) || []).length === 4
+    // ECHO-CODE-SUMMARY (2026-12-11): the aggregated RESULT reads it through withLongCodeSummarisedForEcho (a long `code` shown as
+    // its sha256 + length), and the raw-path echo is summarised only AFTER trackServiceInteraction wrote the full row — so 3 direct
+    // reads + 1 summarised read, and the forensic interaction row still holds what ran.
+    && (hs.match(/arguments: recordedArguments/g) || []).length === 3
+    && (hs.match(/arguments: withLongCodeSummarisedForEcho\(recordedArguments\)/g) || []).length === 1
+    && /trackServiceInteraction\(targetService\.id, validatedArgs\.tool, result, context\);\s*result\.arguments = withLongCodeSummarisedForEcho\(result\.arguments\);/.test(hs)
     && /const callArguments = ensureObject\(validatedArgs\.arguments, \{\}, 'Service Call'\);/.test(hs));
 }
 

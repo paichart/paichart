@@ -218,6 +218,7 @@
 + docs/WRITING-A-REPORT-BRIEF.md
 + docs/HOW-CHANGE-LEGS-STAY-ACCURATE.md
 + docs/HOW-REPORTS-STAY-ACCURATE.md
++ docs/CODE-RUNNING-SERVICES.md
 + data/geographical-default.json
 + docs/OAUTH-SETUP.md
 + docs/VERIFYING-SELF-HOST.md
