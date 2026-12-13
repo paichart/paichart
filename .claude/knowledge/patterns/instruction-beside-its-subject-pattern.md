@@ -56,6 +56,17 @@ blocking finding; a claim in an apply-note list was approved 4 of 6 times (the s
 - **Fixing only the writer** of the narrowing instruction: any orchestrator, any domain, can write it again; the fix belongs
   where it lands.
 
+## Counterpart: text placed after a brief displaces the brief's own ending (BRIEF-RULES, 2026-12-12/13)
+
+"Beside its subject" has a limit. When the subject is an agent's whole task brief, and that brief ENDS with an instruction about how
+to finish ("end your final response with this verdict block"), adding text AFTER the brief moves that instruction off the end of
+the message. Lab L-BRR measured it on the report reviewer: the copied brief-rules block placed after the brief in the user message
+→ 1 of 6 reviewers copied the verdict template literally (unparseable); a closing line handing the ending back → still 3 of 10 on the
+cell with the fullest template; the SAME block in the system prompt only, the user message byte-identical → 0 of 35 (base rate
+without the block 0 of 10). **Rule:** platform-added rules that must not change how an agent ends its answer go in the system
+prompt; keep the user message's ending intact. Record: `cline_docs/reviews/report-reviewer-bench-2026-12-12/LAB-PREREG-L-BRR.md`
+(ADDENDA 2–3), `cline_docs/reviews/brief-rules-2026-12-12/DESIGN.md` build log.
+
 ## Limits (why 85%)
 
 One model (Sonnet 5), one kind of conflicting instruction. The position CONTRAST was measured in one domain (observability). The

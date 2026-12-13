@@ -93,6 +93,11 @@ evidence appendix IS that block) · enrichment with budget rules (budget first, 
 subtraction, sum, ranking or count of the agents' own judgements unless the code returns it — name the items instead; quote timestamps,
 never characterise the gap between them; quote every field an enrichment service returns) · DOMAIN NOTES · the deliverable
 shape, ending with the evidence appendix the reviewer checks against · read-only statement. Template: the user guide.
+**Label every rule that every agent must follow** `NAME (applies to every role): …` — since 2026-12-13 (BRIEF-RULES) the platform
+copies those paragraphs word for word into each agent's system prompt (≤ 12,000 chars in total; injection-checked; frozen at each
+agent's first run). Everything else reaches an agent only as the coordinator rewrites it. Put a decision table in its own
+`DISPOSITION RULES (applies to every role): …` paragraph so the Reviewer receives its thresholds (lab L-BRR: with the table, 0 false
+releases and 0 false refusals on the four cases it applied to).
 Four rules learned 2026-12-10, each from an audited error:
 - **A summary only restates.** An email, abstract or summary section repeats facts already given, with the same values and words —
   no new count, cadence, ranking or comparison (v1.3.0's one error was in its summary).
@@ -139,3 +144,6 @@ a brief before the lab says it holds up.
 When the same brief rules have held across several pipelines, the HANDOFF FORMAT, ENRICHMENT COVERAGE and NUMBERS RULE belong in
 the artifact-synthesis protocol text and role guidance, so every run gets them without the brief saying so. That is a text change
 to what agents read: Protocol 16 (pre-registered lab), a series cut, golden cells for artifact-synthesis first.
+**First step taken (2026-12-13):** BRIEF-RULES delivers the brief's own labelled rules verbatim to every agent (platform mechanism,
+brief-owned text) — the rules no longer depend on the coordinator's paraphrase. Moving the rule TEXT into the protocol remains this
+section's open step.

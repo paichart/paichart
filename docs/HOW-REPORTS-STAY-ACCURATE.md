@@ -32,6 +32,12 @@ Two things hold the chain together:
   each agent first runs: editing the brief afterwards does not change it, and an agent can never edit a pipeline's brief. Nothing is
   copied if the rule paragraphs add up to more than 12,000 characters or fail the platform's injection check; the run then works as
   before, and its record says why.
+- **How your brief reaches each agent.** No agent reads your brief directly. The coordinating agent reads it and writes each of
+  the four agents its own task, in its own words. Each agent's prompt is then built from its role's instructions, that task, the
+  previous agent's finished output (marked as reference data, not instructions) and, since 13 December, your labelled every-role
+  paragraphs copied word for word into its system prompt. So a rule you label reaches every agent exactly as you wrote it; anything
+  else in the brief, such as the steps, the code and the deliverable, reaches an agent only as the coordinator retold it. If a run
+  surprises you, open the agent's own task to see what it was actually told.
 - **One deliverable.** The Writer's report becomes the pipeline's `report.md`.
 
 **A report pipeline has no approval gate.** The Reviewer's verdict is recorded on the pipeline task as its outcome (`approved` or

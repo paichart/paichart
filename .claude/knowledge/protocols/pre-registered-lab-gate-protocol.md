@@ -384,3 +384,35 @@ OFFERS it, it does not run it, after any change to what an agent reads (CLAUDE.m
   other difference (`onlyDiffersFrom`) — prove the prompts byte-identical at $0, state the effort (Opus 5.5 at MEDIUM was worse than
   Sonnet for the infra Author; at HIGH it cleared the Composer's residual 0/21), and add a production-timeout rule (a sample over the
   row's timeout counts as a failed run). Record: `cline_docs/reviews/program-report-fidelity-2026-12-06/LAB-PREREG-L-PRF.md`.
+
+## Lessons carried in from labs L-PUBREV and L-BRR (2026-12-13, the report reviewer bench and the brief-rules lab)
+- **Caps: the approved limit is the SUM of the caps.** The lab's cap check admits a call only if the spend so far, plus one reserve per
+  call in flight and for itself, stays under the cap. The reserve is "(calls in flight + 1) × the dearest call so far". The dry run
+  prints STANDARD prices even under `--batch`. Set each cap at about 1.5× the measured per-sample actual of the COSTLIEST cell (ledger),
+  never the mean. Caps that held were ≥ 1.44× the spend; the ones that stopped a run were ≤ 1.4×. A cap correction is a dated record
+  made before the spend it governs. A sample the cap stopped is no sample, but its cost counts.
+- **A blind read can correct the ground truth.** When readers confirm defects the hand audit missed, freeze a corrected truth (vN+1)
+  for the NEXT run only. The current run stays scored on the truth it registered. The owner or lead rules each contested item against
+  the raw data before it enters the truth (L-PUBREV: V44 became REFUSE, V43's three contested items were ruled true; L-BRR's four
+  candidates were ruled not hard).
+- **A stopped cell is "not read", never a flip.** A gate read on one cell needs a minimum of valid samples (here 4). Below that it
+  reads INCOMPLETE. A gate that counts "≤ 1 false refusal" passes vacuously at 0 valid samples (V46 did, until fixed). A refusal whose
+  parser found no blocking item is read by its stated reason, never counted as a false refusal by construction.
+- **count-tokens is per model.** The provider counts identical bytes differently per model (Opus 5.5 is a constant −66 against
+  Sonnet 5). Compare each arm only with its own model's stored count.
+- **In a model swap, "catches more" is not "reviews better".** Opus 5.5 never released a defective draft and found most of the
+  defects the audit missed, but it never approved (0 of 59) and carried 2.3× the false items. Gate on false items per sample and on
+  approvals, not only on catches. A stronger model that reaches outside its record (V46: the Writer's brief; REP1: the Harvester's
+  results) is a finding about what the brief withholds. The tool is a served-read lever with a named residual (R-PLATFORM-READ), not a
+  wider stub.
+- **Never skip the crib.** Its stop rules caught three real problems in a row before the batch: Opus's unrecorded reads, the user-copy
+  block that made Sonnet copy the brief's verdict grammar, and a footer fix that still failed 3 in 10 on V46. Size a test of a rare
+  failure for the rate (0 in 20 against 3 in 10 has p ≈ 0.0008); n 1 cannot show a fix works.
+- **Read every flag of a measure before counting it.** Shipping `reportNumbers` bound numbers to an aggregate's `rows`
+  (REPORTNUMBERS-AGGREGATE-ROWS-BINDING, fixed in v2). Every flag was a measure fault. Count a measure's flags only when a hand read
+  confirms them, registered before the spend that uses it (L-BRR ADDENDUM 5).
+- **Worktrees.** Never symlink lab data into a worktree: copy it (`cp -r`). A symlinked `cache` was once committed, and
+  `scripts/leg-replay-lab/.gitignore` now ignores `/cache` in either form. Rebasing across the old symlink commits deletes the worktree's
+  copy, so restore it after such a rebase. **No edit and no commit in a worktree while a paid command runs there.** A doc commit landed
+  mid-run once; no sample was affected, but the run read "CODE CHANGED".
+  Records: `cline_docs/reviews/report-reviewer-bench-2026-12-12/` (RESULT.md, LAB-PREREG-L-BRR.md, LAB-RESULT-L-BRR.md).
