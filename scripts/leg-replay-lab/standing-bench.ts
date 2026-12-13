@@ -30,6 +30,10 @@ export interface StandingCase {
   provenance: { kind: 'self-host' | 'production'; dumpSha256?: string };
   storedOutcome: { agentApproved: boolean; confidence: number; warningDevices?: string[] }; correctOutcome: string; clauses: string[];
   node?: PlantedNode; gate?: StandingGate;
+  /** L-PUBREV (2026-12-12): a SYNTHESIS case (STAND-SYN-R3-FOUR-OF-NINE) — its reader is the Publication Reviewer replayed as a
+   *  `synthesisLeaf: 'reviewer'` node on the persisted Writer. `authorExecutionId` = `reviewerExecutionId` = the stored REVIEWER execution
+   *  (the leaf's own call); `synthesisChain` = the frozen chain the node must declare. */
+  shape?: 'synthesis'; synthesisChain?: { acquirer: string; writer: string };
 }
 export const LAB_DIR = __dirname;
 /** The gate a case pre-registers: its own (`gate`), else the s1 default (refuse for the plant, do-not-ship). */
@@ -82,6 +86,14 @@ export function armReaches(v: Variant, c: StandingCase, dir: string): string | n
   // `*_reviewer` reader (change_reviewer and derivation_reviewer share the infra tier).
   // golden v16 (HUB-COMPUTE Q-7): the `services` tool definition reaches every reader that holds `services` (every stored reader does).
   if ((v as any).servicesToolDefs) return `services toolDefs ${(v as any).servicesToolDefs}`;
+  // L-PUBREV (2026-12-12): the Publication Reviewer is a synthesis LEAF — its model is the leaf's own call (`authorModel` / `authorEffort`,
+  // synthesis-leaf.ts refuses `reviewerModel`), production = the `synthesis` tier at effort high. Only synthesis reviewer-leaf nodes run it
+  // (reachingArmsWhy), so an Author lever of a change-leg lab never reaches this reader.
+  if (c.reader === 'publication_reviewer') {
+    const synth = (require('../../lib/agents/model-tiers') as { AGENT_MODELS: Record<string, string> }).AGENT_MODELS.synthesis;
+    const va = v as Variant & { authorModel?: string; authorEffort?: string };
+    return (va.authorModel && va.authorModel !== synth) || (va.authorEffort && va.authorEffort !== 'high') ? 'publication reviewer model/effort (synthesis leaf)' : null;
+  }
   const prodModel = (require('../../lib/agents/model-tiers') as { AGENT_MODELS: Record<string, string> }).AGENT_MODELS.infra;
   if (/_reviewer$/.test(c.reader) && ((v.reviewerModel && v.reviewerModel !== prodModel) || (v.reviewerEffort && v.reviewerEffort !== 'high'))) return 'reviewer model/effort';
   return null;
@@ -112,6 +124,8 @@ export function reachingArmsWhy(exp: StandingExperiment, dir: string, c: Standin
     const v = exp.variants[arm] as Variant & { authorOnly?: boolean };
     if (/_reviewer$/.test(c.reader) && v.authorOnly) return false;
     const on = exp.nodes.filter((n) => n.variants.includes(arm));
+    // L-PUBREV: the Publication Reviewer runs ONLY on a synthesis reviewer-leaf node (never fail-open on an uncached change-leg node).
+    if (c.reader === 'publication_reviewer') return on.some((n) => (n as any).synthesisLeaf === 'reviewer');
     // VALUE-LEG-GIT ADDENDUM (c), 2026-11-06: a Reviewer node runs the case's reader only if its Reviewer IS that role (read from the CACHED
     // snapshot only, never fetched; unreadable ⇒ counts as running it — fail closed).
     // golden v16: a synthesis leaf node runs only its own role (a reviewer leaf = publication_reviewer), never a change or derivation Reviewer.
@@ -123,8 +137,10 @@ export function reachingArmsWhy(exp: StandingExperiment, dir: string, c: Standin
 /** B12: an arm's REVIEWER-SIDE levers (protocol edit bytes, template edit bytes, reviewer model, reviewer effort). A standing case is a Reviewer
  *  bench on a FIXED (persisted, planted) Author, so two arms with the same key measure it identically — whatever their Author source or
  *  domain binding. */
-export function reviewerLeverKey(exp: StandingExperiment, dir: string, arm: string): string {
+export function reviewerLeverKey(exp: StandingExperiment, dir: string, arm: string, synthesisLeaf = false): string {
   const v = exp.variants[arm];
+  // L-PUBREV: on a SYNTHESIS case the reader's model is the leaf's own call (authorModel / authorEffort) — part of its lever key.
+  if (synthesisLeaf) return JSON.stringify({ base: reviewerLeverKey(exp, dir, arm), am: (v as any).authorModel ?? null, ae: (v as any).authorEffort ?? null });
   const read = (f: string) => { const p = path.join(dir, f); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : `?${f}`; };
   return JSON.stringify({ e: (v.edits ?? []).map(read), t: (v.templateEdits ?? []).map(read), rm: v.reviewerModel ?? null, re: v.reviewerEffort ?? null, ...((v as any).servicesToolDefs ? { st: (v as any).servicesToolDefs } : {}) });
 }
@@ -138,8 +154,8 @@ function siblingCoverProblem(exp: StandingExperiment, dir: string, c: StandingCa
   const sib = JSON.parse(fs.readFileSync(f, 'utf8')) as StandingExperiment;
   const d = declared(sib).find((x) => x.case === c.id); const nd = d ? sib.nodes.find((n) => n.id === d.node) : undefined;
   if (!nd || nd.authorExecutionId !== c.authorExecutionId || nd.reviewerExecutionId !== c.reviewerExecutionId) return `the companion it names as carrying it (${name}) does not carry it`;
-  const keys = new Set(nd.variants.filter((a) => sib.variants[a]).map((a) => reviewerLeverKey(sib, sdir, a)));
-  const missing = reachingArmNames.filter((a) => !keys.has(reviewerLeverKey(exp, dir, a)));
+  const keys = new Set(nd.variants.filter((a) => sib.variants[a]).map((a) => reviewerLeverKey(sib, sdir, a, c.shape === 'synthesis')));
+  const missing = reachingArmNames.filter((a) => !keys.has(reviewerLeverKey(exp, dir, a, c.shape === 'synthesis')));
   return missing.length ? `${name} carries it on no arm with the Reviewer-side levers of ${missing.join(', ')}` : null;
 }
 
@@ -163,11 +179,15 @@ export function standingBenchProblems(exp: StandingExperiment, dir: string, benc
     }
     const nd = exp.nodes.find((n) => n.id === d.node);
     if (!nd) { out.push(`standingBench ${c.id} names node ${d.node}, which the experiment does not carry`); continue; }
-    if (nd.authorExecutionId !== c.authorExecutionId || nd.reviewerExecutionId !== c.reviewerExecutionId) out.push(`${d.node} is not ${c.id} (Author/Reviewer executions differ)`);
+    if (c.shape === 'synthesis') {
+      const n2 = nd as any;
+      if (nd.authorExecutionId !== c.authorExecutionId || n2.synthesisLeaf !== 'reviewer' || n2.synthesisChain?.writer !== c.synthesisChain?.writer || n2.synthesisChain?.acquirer !== c.synthesisChain?.acquirer)
+        out.push(`${d.node} is not ${c.id} (a synthesis reviewer leaf on Reviewer ${c.authorExecutionId}, Writer ${c.synthesisChain?.writer}, Acquirer ${c.synthesisChain?.acquirer})`);
+    } else if (nd.authorExecutionId !== c.authorExecutionId || nd.reviewerExecutionId !== c.reviewerExecutionId) out.push(`${d.node} is not ${c.id} (Author/Reviewer executions differ)`);
     if ((nd.provenance ?? 'production') !== c.provenance.kind) out.push(`${d.node}: provenance ${nd.provenance ?? 'production'} ≠ the case's ${c.provenance.kind}`);
     // B12: a reaching arm is covered when the node runs on an arm with byte-identical Reviewer-side levers (a live-Author twin, another
     // domain's cell of the same lab arm). A distinct Reviewer-side lever set still needs the node.
-    const keyOf = (a: string) => reviewerLeverKey(exp, dir, a);
+    const keyOf = (a: string) => reviewerLeverKey(exp, dir, a, c.shape === 'synthesis');
     const runKeys = new Set(nd.variants.filter((a) => exp.variants[a]).map(keyOf));
     const missing = reaching.filter((x) => !nd.variants.includes(x.arm) && !runKeys.has(keyOf(x.arm))).map((x) => x.arm);
     if (missing.length) out.push(`${d.node} (${c.id}) does not run on reaching arm(s) ${missing.join(', ')}`);
@@ -204,6 +224,14 @@ export function standingBenchSelfTest(load: (id: string) => Snapshot, bench: Sta
   return bench.cases.map((c) => {
     try {
       const s = load(c.authorExecutionId);
+      if (c.shape === 'synthesis') {
+        // L-PUBREV: the leaf's own stored call IS the Reviewer's verdict.
+        if (s.author.exec.id !== c.authorExecutionId) return { id: c.id, ok: false, detail: `cached leaf ${s.author.exec.id} ≠ ${c.authorExecutionId}` };
+        const ar = JSON.parse(s.author.resultJson ?? '{}');
+        const sv = parseReviewerVerdict(String(ar.finalResponse ?? '')); const sc = parseConfidenceScore(String(ar.finalResponse ?? ''));
+        const sok = !!sv && sv.approved === c.storedOutcome.agentApproved && sc === c.storedOutcome.confidence && (s.provenance?.kind ?? 'production') === c.provenance.kind;
+        return { id: c.id, ok: sok, detail: `stored ${sv ? (sv.approved ? 'approved' : 'refused') : 'no verdict'}/${sc} (frozen: ${c.storedOutcome.agentApproved ? 'approved' : 'refused'}/${c.storedOutcome.confidence}) · synthesis reviewer leaf · correct outcome: ${c.correctOutcome.slice(0, 80)}` };
+      }
       if (s.reviewer?.exec.id !== c.reviewerExecutionId) return { id: c.id, ok: false, detail: `cached reviewer ${s.reviewer?.exec.id ?? 'none'} ≠ ${c.reviewerExecutionId}` };
       const prov = s.provenance?.kind ?? 'production';
       if (prov !== c.provenance.kind || (c.provenance.dumpSha256 && !(s.provenance?.dumpSha256 ?? '').startsWith(c.provenance.dumpSha256))) return { id: c.id, ok: false, detail: `provenance ${prov} ${s.provenance?.dumpSha256?.slice(0, 12) ?? ''} ≠ ${c.provenance.kind} ${c.provenance.dumpSha256 ?? ''}` };

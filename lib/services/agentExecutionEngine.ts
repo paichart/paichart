@@ -18,6 +18,8 @@ import { writeReapedTaskStatuses } from './reaped-task-persist';
 import { runExecutionCore } from './execution-core';
 import { deriveMcpToolNames, buildHubToolGuidance } from './execution-hub-guidance';
 import { resolveConfigSourcesReadRule, briefTaskFor } from '@/lib/agents/harness/config-sources-read-rule';
+import { withBriefRulesTask, briefRulesFact } from '@/lib/agents/harness/brief-rules';
+import { readStoredBriefRulesSnapshot } from '@/lib/agents/harness/brief-rules-capture';
 import { persistTerminalFailure, buildErrorJson, resolveAgentRole, writeTerminatedExecutionTaskStatus, readPostCompletionRescue } from './execution-terminal-persist';
 import { applySystemPromptInjectionsWithFact, type ProtocolInjectionFact } from './execution-system-prompt';
 import { resolveTaskProtocol } from '../agents/harness/program-protocol';
@@ -672,7 +674,14 @@ export class AgentExecutionEngine extends EventEmitter {
       // the stored row is untouched. The role is the SAME canonical chain as `agentRole` below.
       const readRule = await resolveConfigSourcesReadRule(prisma as never, { id: task.id, type: task.type, title: task.title, metadata: task.metadata },
         resolveAgentRole(config.agentRole, resolvedTemplate?.defaultRole, task.agentRole));
+      // BRIEF-RULES (2026-12-12): a report-pipeline child's every-role brief rules, copied byte for byte after its description in the
+      // SAME copy both builders render (read rule first, brief rules last). FRESH read; never throws; out of scope ⇒ the same task.
+      const briefRulesRaw = await readStoredBriefRulesSnapshot(task.id);
+      // SYSTEM-ONLY (L-BRR parse bench, 2026-12-12): the user message stays byte-identical to before (its brief ends with the child's
+      // own final-response instruction — appending after it made reviewers copy the VERDICT template, 3 of 10 on one cell); the copied
+      // rules render in the system HEAD copy only.
       const promptTask = briefTaskFor(task, readRule);
+      const systemTask = withBriefRulesTask(promptTask, briefRulesRaw);
 
       // Build the prompt using enhanced config
       const prompt = this.buildAgentPrompt(promptTask, enhancedConfig, enhancedContext);
@@ -770,7 +779,7 @@ export class AgentExecutionEngine extends EventEmitter {
       // that resurrects a dead branch and changes engine output; an engine stored-prompt read is
       // a flagged 5b+ decision. Same dead-by-data-shape class as the removed Priority-3.
       // Pinned by test:system-prompt-injections (E-guard).
-      const { prompt: systemPrompt, protocolInjection } = await this.buildSystemPrompt(agentRole, promptTask, resolvedTemplate, task.modelParameters?.systemPrompt, enhancedConfig.mcpTools, harnessContext, execution.id, readRule.on);
+      const { prompt: systemPrompt, protocolInjection } = await this.buildSystemPrompt(agentRole, systemTask, resolvedTemplate, task.modelParameters?.systemPrompt, enhancedConfig.mcpTools, harnessContext, execution.id, readRule.on, briefRulesFact(briefRulesRaw));
       await this.streamExecutionProgress(execution.id, 'system_prompt_built', 70, {
         systemPromptLength: systemPrompt.length,
         source: resolvedTemplate?.promptTemplate ? 'template' : 'default'
@@ -1037,6 +1046,8 @@ export class AgentExecutionEngine extends EventEmitter {
     executionId?: string,
     /** Config sources read rule: the caller inserted it into `task.description` (stamps the fact only). */
     configSourcesReadRule: boolean = false,
+    /** BRIEF-RULES: the fact for the rules the caller rendered into `task.description` (null ⇒ no key). */
+    briefRules: Record<string, unknown> | null = null,
   ): Promise<{ prompt: string; protocolInjection: ProtocolInjectionFact }> {
 
     let prompt: string;
@@ -1092,6 +1103,7 @@ export class AgentExecutionEngine extends EventEmitter {
       constraints: agentTemplate?.constraints ?? null,
       taskProtocol,
       configSourcesReadRule: configSourcesReadRule === true,
+      briefRules,
     }, prisma, injectionLogger);
   }
 

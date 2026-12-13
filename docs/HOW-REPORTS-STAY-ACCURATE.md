@@ -23,8 +23,15 @@ Two things hold the chain together:
 - **A verbatim source block.** A brief written with the report-brief method tells each agent to end its output with the data it was
   given, copied unchanged, so the Writer quotes from what the services actually returned and the Reviewer checks against the same
   text. In the finished report it is the last section, "Source totals (as returned)". This is an instruction in the brief, not a
-  platform rule: a brief without it gets no source block. Today the coordinating agent passes the brief's rules on to each agent in its
-  own words, so a rule can arrive shortened or not at all — read each agent's own task brief if a run surprises you.
+  platform rule: a brief without it gets no source block.
+- **Every-role rules, copied word for word.** A paragraph of the brief whose label says it applies to every role — for example
+  `NUMBERS RULE (applies to every role): …` — is copied by the platform, unchanged, into each agent's system prompt, after the agent's
+  own task brief there and under the line "Report Brief Rules (Platform-Copied)". The agent's message itself is left exactly as the
+  coordinating agent wrote it, so its own instructions for how to end its answer still come last. The rest of the brief reaches an agent only as the coordinating
+  agent rewrites it into that agent's task, so anything written another way can arrive shortened or not at all. The copy is taken when
+  each agent first runs: editing the brief afterwards does not change it, and an agent can never edit a pipeline's brief. Nothing is
+  copied if the rule paragraphs add up to more than 12,000 characters or fail the platform's injection check; the run then works as
+  before, and its record says why.
 - **One deliverable.** The Writer's report becomes the pipeline's `report.md`.
 
 **A report pipeline has no approval gate.** The Reviewer's verdict is recorded on the pipeline task as its outcome (`approved` or

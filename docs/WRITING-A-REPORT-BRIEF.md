@@ -62,6 +62,8 @@ Why this works, and what the platform checks after a run: [HOW-REPORTS-STAY-ACCU
        example the days between hits, or "every N days" when the gap is constant) or have them list the dates.
      - **Decision tables.** If the brief gives rules for a suggested action, end the table with a catch-all row ("no rule matched:
        investigate") and say which rule wins when two match ("first match wins, in this order"). Otherwise agents decide alone.
+       Put the table in its own `DISPOSITION RULES (applies to every role): …` paragraph, so the Writer and the Reviewer both
+       receive its thresholds word for word (see the skeleton).
 3. **Have someone else read your domain notes before the first run.** The notes are the one part of the brief nothing checks: the
    rules below compare the report with its sources, not with the truth, so a wrong note goes straight into the report.
 4. **Write the brief from the skeleton below.** Its rules exist for one reason each: the numbers rule stops counting, the source
@@ -88,6 +90,13 @@ Why this works, and what the platform checks after a run: [HOW-REPORTS-STAY-ACCU
 
 Replace everything in angle brackets. Keep the capitalised rule names: the agents and the reviewer refer to them.
 
+**Rules every agent must follow go in labelled paragraphs.** A paragraph that starts with a capitalised label followed by a bracket
+naming every role — `NUMBERS RULE (applies to every role): …` — is copied by the platform word for word into each agent's prompt.
+Everything else in the brief (the steps, the code, the deliverable) reaches each agent only as the coordinating agent rewrites it.
+So: put each rule that every agent must follow in its own labelled paragraph; keep it one paragraph (bullet lines straight after it
+belong to it); keep all of them together under 12,000 characters; and do not put a label inside a code block or in bold, where it is
+not copied. A rule written anywhere else may arrive shortened or not at all.
+
 ````text
 <One sentence: what the report is, over what period, and what a person will decide from it.>
 
@@ -96,6 +105,12 @@ enrichment service in step 2), quoted, never recomputed or counted by hand. If a
 write "not computed" rather than working it out. Summary sentences restate returned totals; they never add rows up. No
 subtraction, sum or ranking ("the other N", "the highest"): those are returned fields, or the items are named. Quote timestamps; never
 describe the gap between them.
+
+PLAIN WORDS (applies to every role; the reviewer treats any breach as a blocking error): describe things only by their returned
+fields and values. No proportion or size words (majority, most, few) — quote the numbers. No intent or behaviour words of your own
+(probing, scanning, targeting, campaign) — quote what the source returned, and a service's own words only as its returned text. No
+rhythm words (regular, recurring, burst) — quote the dates. No comparison adjectives (unusual, notable, highest) unless a returned
+field states that comparison. Interpretation belongs only in the suggested actions, which cite their rule and the values they rest on.
 
 1. <DATA> — ONE call: services(action:'call', targetService:'<service>', tool:'<code tool>', arguments:{ code: <the code block
 below, sent exactly as written> }). Do not edit, shorten or reformat the code. It returns: <every field, one line each>.
@@ -121,16 +136,22 @@ row per item, one column per service, each cell exactly "checked" or "not checke
 Every statement about which items a source checked names the items or points to the table. Never write "all", "every" or a
 number of items checked.
 
-DOMAIN NOTES (read before interpreting):
+DOMAIN NOTES (applies to every role; read before interpreting):
 - <each misleading field and how to read it>
 - <what each status or source value means; "say its meaning was not looked up" for anything else>
 - <what the data cannot show, so no one claims it>
+
+DISPOSITION RULES (applies to every role; the first rule that matches wins, in the order listed): a SUGGESTED action per item,
+labelled as a suggestion for a person to decide; state the rule id and quote the values it rests on.
+  - R1 — <condition on returned values> → <action>
+  - R2 — <condition> → <action>
+  - R9 — none of the above → investigate; write "no rule matched".
 
 DELIVERABLE (markdown):
 - Summary: restating returned totals only.
 - <one finding per item: the source's facts quoted, then each enrichment source on its own labelled line>
 - <correlations, stated as facts from the returned groups>
-- SUGGESTED actions per item, labelled as suggestions for a person to decide, with the facts each rests on.
+- SUGGESTED actions per item, following the DISPOSITION RULES paragraph above: the rule id and the quoted values it rests on.
 - A 3–5 line summary ready for email, restating facts given above only.
 - LAST SECTION, "Source totals (as returned)": the SOURCE BLOCK. The reviewer checks every number and every claim against it.
 Never invent items or values; say plainly what could not be read. <Read-only statement: any change is a person's action after

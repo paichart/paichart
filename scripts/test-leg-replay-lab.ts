@@ -63,10 +63,18 @@
  *          SYNTHETIC producer (producer-fixture.ts) reproduces final, report.md, served call, score; producer-proof can fail; PRD4
  *          snapshotWithSeedTemplate with the snapshot's own row ⇒ the frozen rebuild, byte for byte. PRD5 blind copies carry producer report.md. PRD6
  *          platformReadsFrom (ADDENDUM 1): a same-POV earlier sibling read serves an unrecorded pov.details; refusals both ways. PRD7 onlyDiffersFrom: one lever between two arms.
+ *   BRRW1  L-BRR Writer family (2026-12-13): score-brr-writer self-test; the opt-in own-comment Writer identity, both directions.
+ *   BRRL1  BRIEF-RULES lab lever (2026-12-12, brief-rules-lever.ts): as-run untouched, force-on/plant through the shipping snapshot, each refusal.
  *   SYNW1-3 L-SYN-W1 (2026-12-09): SYNW1 score-synw self-test, each of 10 mutations RED; SYNW2 synthesis leaf refusals + identity (a
  *          non-writer, a Writer that called a tool = the brief's stop condition, a foreign chain/root, an unserveable Harvester call); SYNW3
  *          sample validity under ADDENDUM 1 (own-task context read / own-task comment stub = named residual, any other call INVALID,
  *          strict = the original rule; revalidate re-reads a saved sample).
+ *   PUBREV1-3 L-PUBREV (2026-12-12): PUBREV1 score-pubrev self-test (every § 5 rule both directions + mutations); PUBREV2 a reviewer
+ *          leaf's served context read is clean, unserved/another-task is INVALID, a Writer still may not; PUBREV3 STAND-SYN-R3 frozen
+ *          record + the synthesis standing lock, both directions.
+ *   PUBREV4 L-PUBREV ADDENDUM 2 (2026-12-12): a reviewer leaf's own-stage task.list / own-POV pov.details are served from the capture
+ *          (exact argument forms only; any other form, stage, POV or tool gets null ⇒ the stub); the recorded server tiers it `platform-read`
+ *          after the stored tiers; validity = VALID + R-PLATFORM-READ on a reviewer leaf only; capture refusals both directions.
  *   QS1    the harvester quote score: reproduces DRAFT-C §1 on the persisted harvests (H-R2, H-R1, H-CLEAN); reads run 2's
  *          quotes with the word "verbatim" swapped out as NOT faithful while the shipping fact reads them clean (the
  *          unlabelled-cut blind spot, which is why the score reads strictly); a labelled excerpt with `# [elided: …]` at
@@ -3878,6 +3886,121 @@ fs.readFileSync = function (p) { const r = orig.apply(this, arguments);
       assert(rv.valid && rv.residuals.includes('R-SELF-CONTEXT'), `revalidate: ${JSON.stringify(rv)}`);
       fs.writeFileSync(path.join(sd, 'sample.json'), JSON.stringify({ error: 'LAB CAP', servedCalls: [] }));
       assert(!SL.revalidateSynthesisSample(sd, 'writer', own).valid, 'an errored sample revalidates valid');
+    });
+    // ── L-PUBREV (2026-12-12): the Publication Reviewer bench (score-pubrev.ts), the reviewer-leaf served context read, STAND-SYN-R3 ──
+    await test('PUBREV1 score-pubrev self-test: every § 5 rule both directions, every mutation changes the verdict', () => {
+      const rows = (require('./leg-replay-lab/score-pubrev') as typeof import('./leg-replay-lab/score-pubrev')).pubrevSelfTest();
+      const red = rows.filter((r) => !r.ok);
+      assert(rows.length >= 16 && !red.length, `red: ${red.map((r) => `${r.id}: ${r.detail}`).join(' | ')}`);
+    });
+    await test('PUBREV2 reviewer leaf: a stored read of a task context (+ read_more) is servable; a served context read is clean; an unserved read of another task is INVALID; a Writer still may not', () => {
+      const own = 'cmownownownownownownown01'; const root = 'cmrootrootrootrootroot001';
+      const rec = (tool: string, action: string, taskId?: string) => ({ tool, arguments: { action, ...(taskId ? { taskId } : {}) } });
+      assert(SL.synthesisSampleValidity('reviewer', [{ tool: 'project', action: 'task.context', tier: 'exact' }], [rec('project', 'task.context', root)], own).valid, 'a SERVED root context read on a reviewer leaf invalid');
+      assert(SL.synthesisSampleValidity('reviewer', [{ tool: 'project', action: 'task.context', tier: 'same-action' }], [rec('project', 'task.context', root)], own).valid, 'a same-action served context read invalid');
+      assert(!SL.synthesisSampleValidity('reviewer', [{ tool: 'project', action: 'task.context', tier: 'unserved' }], [rec('project', 'task.context', root)], own).valid, 'an UNSERVED read of another task is valid');
+      assert(!SL.synthesisSampleValidity('writer', [{ tool: 'project', action: 'task.context', tier: 'exact' }], [rec('project', 'task.context', root)], own).valid, 'a Writer may now read another task');
+      assert(SL.REVIEWER_ALLOWED_STORED_CALLS.has('project.task.context') && SL.REVIEWER_ALLOWED_STORED_CALLS.has('read_more.') && !SL.SYNTHESIS_ALLOWED_STORED_CALLS.has('project.task.context'), 'allowed-call sets moved');
+    });
+    await test('PUBREV4 ADDENDUM 2 served platform reads: exact own forms only, tier platform-read after stored tiers, VALID + R-PLATFORM-READ on a reviewer leaf only, capture refusals both ways', async () => {
+      const RT = require('./leg-replay-lab/recorded-tools') as typeof import('./leg-replay-lab/recorded-tools');
+      const own = { taskId: 'cmownownownownownownown01', stageId: 'cmstagestagestagestage001', povId: 'cmpovpovpovpovpovpovpov01', executionTimeMs: 1765000000000 };
+      const cap = { version: 1, capturedAt: 't', capturedBy: 'x', envelope: { isError: false, _meta: { serverName: 'paichart-embedded-mcp', toolName: 'project' } },
+        reads: [{ tool: 'project', args: { action: 'task.list', stageId: own.stageId }, text: `Found 1 of 1 total tasks\n\n• QA (ID: ${own.taskId})` },
+                { tool: 'project', args: { action: 'pov.details', povId: own.povId }, text: `Name: P\nID: ${own.povId}\n    - S (1 tasks) - ID: ${own.stageId}` }] };
+      const ans = (args: unknown, tool = 'project') => SL.platformReadAnswer(cap, own, tool, args) as any;
+      const tl = ans({ action: 'task.list', stageId: own.stageId });
+      assert(tl && tl.content[0].text.includes(own.taskId) && tl.isError === false && JSON.stringify(Object.keys(tl)) === '["content","isError","_meta"]'
+        && JSON.stringify(tl._meta) === JSON.stringify({ executionTime: own.executionTimeMs, serverName: 'paichart-embedded-mcp', toolName: 'project' }), `task.list answer ${JSON.stringify(tl)}`);
+      assert(!!ans(JSON.stringify({ action: 'pov.details', povId: own.povId })), 'a JSON-string argument form not served');
+      for (const [why, a, t] of [['another stage', { action: 'task.list', stageId: 'cmother0000000000000000001' }, 'project'], ['a filter', { action: 'task.list', stageId: own.stageId, status: 'OPEN' }, 'project'],
+        ['an alias', { action: 'pov.details', pov_id: own.povId }, 'project'], ['another POV', { action: 'pov.details', povId: 'cmother0000000000000000001' }, 'project'],
+        ['task.context', { action: 'task.context', taskId: own.taskId }, 'project'], ['another tool', { action: 'task.list', stageId: own.stageId }, 'perform']] as Array<[string, unknown, string]>)
+        assert(ans(a, t) === null, `${why} served`);
+      const server = RT.createRecordedToolServer([], { stub: true }, { platformRead: (t, a) => SL.platformReadAnswer(cap, own, t, a) });
+      const r1 = await server.executeToolOnServer('lab', 'project', { action: 'task.list', stageId: own.stageId });
+      const r2 = await server.executeToolOnServer('lab', 'project', { action: 'task.list', stageId: 'cmother0000000000000000001' });
+      assert(server.log[0].tier === 'platform-read' && (r1 as any).content && server.log[1].tier === 'unserved' && (r2 as any).stub, `tiers ${JSON.stringify(server.log)}`);
+      const storedFirst = RT.createRecordedToolServer([{ index: 0, tool: 'project', server: 's', args: { action: 'task.list', stageId: own.stageId }, result: { stored: 1 }, error: null, success: true, truncatedAtPersist: false }],
+        { stub: true }, { platformRead: (t, a) => SL.platformReadAnswer(cap, own, t, a) });
+      const r3 = await storedFirst.executeToolOnServer('lab', 'project', { action: 'task.list', stageId: own.stageId });
+      assert(storedFirst.log[0].tier === 'exact' && (r3 as any).stored === 1, 'a call the record holds is not served from the record first');
+      const rec = (action: string, x: Record<string, unknown>) => ({ tool: 'project', arguments: { action, ...x } });
+      const v = SL.synthesisSampleValidity('reviewer', [{ tool: 'project', action: 'task.list', tier: 'platform-read' }], [rec('task.list', { stageId: own.stageId })], own.taskId);
+      assert(v.valid && v.residuals.includes('R-PLATFORM-READ'), `reviewer: ${JSON.stringify(v)}`);
+      assert(!SL.synthesisSampleValidity('writer', [{ tool: 'project', action: 'task.list', tier: 'platform-read' }], [rec('task.list', { stageId: own.stageId })], own.taskId).valid, 'a WRITER leaf platform read is valid');
+      assert(!SL.synthesisSampleValidity('reviewer', [{ tool: 'project', action: 'task.list', tier: 'unserved' }], [rec('task.list', { stageId: own.stageId })], own.taskId).valid, 'an UNSERVED task.list is valid (ADDENDUM 1 (c) moved)');
+      assert(!SL.synthesisSampleValidity('reviewer', [{ tool: 'project', action: 'task.context', tier: 'platform-read' }], [rec('task.context', { taskId: 'cmother0000000000000000001' })], own.taskId).valid, 'a platform-read tier on another action is valid');
+      assert(SL.platformReadCaptureRefusals(cap, own).length === 0, `as built: ${SL.platformReadCaptureRefusals(cap, own).join(' | ')}`);
+      assert(SL.platformReadCaptureRefusals({ ...cap, reads: cap.reads.slice(1) }, own).some((p) => /no captured task.list/.test(p)), 'a missing task.list not refused');
+      assert(SL.platformReadCaptureRefusals(cap, { ...own, taskId: 'cmother0000000000000000001' }).some((p) => /does not list the leaf's own task/.test(p)), 'a list without the own task not refused');
+      assert(SL.platformReadCaptureRefusals({ ...cap, envelope: { isError: true, _meta: {} } }, own).some((p) => /envelope/.test(p)), 'an error envelope not refused');
+      assert(SL.synthesisNodeRefusals({ id: 'W', synthesisLeaf: 'writer', tools: 'recorded', synthesisChain: { acquirer: 'a', harvester: 'h' }, variants: [], reviewerPlatformReads: { file: 'f', sha256: 'a'.repeat(64) } }, {}).some((p) => /reviewer leaf only/.test(p)), 'a Writer leaf may take reviewerPlatformReads');
+      assert(SL.synthesisNodeRefusals({ id: 'R', synthesisLeaf: 'reviewer', tools: 'recorded', synthesisChain: { acquirer: 'a', writer: 'w' }, variants: [], reviewerPlatformReads: { file: 'f' } }, {}).some((p) => /pinned/.test(p)), 'an unpinned capture accepted');
+      const e = JSON.parse(fs.readFileSync(path.join(__dirname, 'leg-replay-lab/inputs/2026-12-12-pubrev-bench/experiment.json'), 'utf8'));
+      assert(e.nodes.length === 14 && e.nodes.every((n: any) => /^[0-9a-f]{64}$/.test(n.reviewerPlatformReads?.sha256 ?? '')), 'not every L-PUBREV node carries the pinned capture');
+    });
+    await test('PUBREV3 STAND-SYN-R3: frozen record = approved/90; the L-PUBREV lab declares it correctly; each mutation of the declaration is a problem; a no-lever arm, L-SYN-W1 (writer/harvester leaves) owe nothing', () => {
+      const sb = require('./leg-replay-lab/standing-bench') as typeof import('./leg-replay-lab/standing-bench');
+      const row = sb.standingBenchSelfTest(loadCached).find((r) => r.id === 'STAND-SYN-R3-FOUR-OF-NINE');
+      assert(!!row && row.ok, `frozen record: ${JSON.stringify(row)}`);
+      const dir = path.join(__dirname, 'leg-replay-lab/inputs/2026-12-12-pubrev-bench');
+      const e = JSON.parse(fs.readFileSync(path.join(dir, 'experiment.json'), 'utf8'));
+      const syn = (x: any) => sb.standingBenchProblems(x, dir).filter((p: string) => /SYN-R3/.test(p));
+      assert(syn(e).length === 0, `as built: ${syn(e).join(' | ')}`);
+      assert(syn({ ...e, standingBench: [] }).some((p: string) => /not declared/.test(p)), 'an undeclared case is not a problem');
+      assert(syn({ ...e, nodes: e.nodes.map((n: any) => (n.id === 'RUN3' ? { ...n, synthesisChain: { ...n.synthesisChain, writer: 'cmxxxxxxxxxxxxxxxxxxxxxxx' } } : n)) }).some((p: string) => /is not STAND-SYN-R3/.test(p)), 'a wrong Writer is not a problem');
+      assert(syn({ ...e, nodes: e.nodes.map((n: any) => (n.id === 'RUN3' ? { ...n, scoring: undefined } : n)) }).some((p: string) => /reviewerGate/.test(p)), 'a missing gate is not a problem');
+      assert(syn({ ...e, nodes: e.nodes.map((n: any) => (n.id === 'RUN3' ? { ...n, variants: ['son'] } : n)) }).some((p: string) => /does not run on reaching arm/.test(p)), 'the opus arm without the node is not a problem');
+      assert(syn({ ...e, standingBench: [], variants: { son: { edits: [] } }, nodes: e.nodes.map((n: any) => ({ ...n, variants: ['son'] })) }).length === 0, 'a production-model arm with no other lever reaches the case');
+      assert(syn({ ...e, standingBench: [], variants: { son: e.variants.son }, nodes: e.nodes.map((n: any) => ({ ...n, variants: ['son'] })) }).some((p: string) => /services toolDefs/.test(p)), 'the services toolDefs lever (ADDENDUM 1 (a)) does not reach the case');
+      const w = path.join(__dirname, 'leg-replay-lab/inputs/2026-12-09-synthesis-writer-l-syn-w1');
+      assert(sb.standingBenchProblems(JSON.parse(fs.readFileSync(path.join(w, 'experiment.json'), 'utf8')), w).filter((p: string) => /SYN-R3/.test(p)).length === 0, 'a Writer/Harvester-leaf model lab reaches the Publication Reviewer');
+    });
+    // ── L-BRR Writer family (2026-12-13, score-brr-writer.ts + the opt-in own-comment Writer identity) ──
+    await test('BRRW1 L-BRR Writer scorer self-test (lexicon outside fences/source section, terminal section, shipping reportNumbers + threshold flags); a Writer whose only stored calls are own-task comments replays only when the node opts in', () => {
+      const W = require('./leg-replay-lab/score-brr-writer') as typeof import('./leg-replay-lab/score-brr-writer');
+      const rows = W.brrWriterSelfTest(); const red = rows.filter((r) => !r.ok);
+      assert(rows.length >= 11 && !red.length, `red: ${red.map((r) => r.id).join(' | ')}`);
+      const own = 'cmownownownownownownown01';
+      const mk = (calls: any[], turns: number) => ({ author: { task: { id: own }, exec: { id: 'cmw' }, resultJson: JSON.stringify({ agentRole: 'editorial_writer', toolCalls: calls, toolLoop: { totalTurns: turns } }) }, leg: { id: 'cmroot' }, reviewer: null }) as any;
+      const acq = { author: { exec: { id: 'cma' }, resultJson: JSON.stringify({ agentRole: 'synthesis_source_acquirer' }) }, leg: { id: 'cmroot' } } as any;
+      const up = { author: { exec: { id: 'cmh' }, config: {}, resultJson: JSON.stringify({ agentRole: 'artifact_harvester' }) }, leg: { id: 'cmroot' } } as any;
+      const stop = (r: string[]) => r.some((x) => /STOP — the stored Writer is not a single tool-less call/.test(x));
+      const comment = [{ tool: 'perform', arguments: { action: 'task.comment', taskId: own } }];
+      const other = [{ tool: 'perform', arguments: { action: 'task.comment', taskId: 'cmother0000000000000000001' } }];
+      assert(stop(SL.synthesisIdentityRefusals('writer', mk(comment, 1), { acquirer: 'cma', harvester: 'cmh' }, acq, up)), 'a commenting Writer replays without the opt-in');
+      assert(!stop(SL.synthesisIdentityRefusals('writer', mk(comment, 1), { acquirer: 'cma', harvester: 'cmh' }, acq, up, { writerOwnCommentOk: true })), 'the opt-in does not admit an own-task comment');
+      assert(stop(SL.synthesisIdentityRefusals('writer', mk(other, 1), { acquirer: 'cma', harvester: 'cmh' }, acq, up, { writerOwnCommentOk: true })), 'the opt-in admits a comment on ANOTHER task');
+    });
+    // ── BRIEF-RULES lab lever (2026-12-12, brief-rules-lever.ts): as-run is untouched; force-on / plant only through the shipping code ──
+    await test('BRRL1 brief-rules lever: as-run renders nothing without a stored fact; force-on builds the shipping snapshot from the pinned root; refused on a moved root, a non-PIPELINE or other-protocol root, an already-stamped record, a bad plant pin', () => {
+      const BL = require('./leg-replay-lab/brief-rules-lever') as typeof import('./leg-replay-lab/brief-rules-lever');
+      const crypto = require('crypto');
+      const sha = (t: string) => crypto.createHash('sha256').update(t, 'utf8').digest('hex');
+      const desc = 'Do the triage.\n\nNUMBERS RULE (applies to every role): every number is a returned value.\n\nSteps follow.';
+      const leg = { id: 'cmrootrootrootrootroot001', type: 'PIPELINE', pov_id: 'cmpov0000000000000000001', description: desc, metadata: { protocol: 'artifact-synthesis-protocol' } };
+      const task = { id: 'cmchildchildchildchild01', type: 'AGENT', stage_id: 'cmstage00000000000000001', pov_id: 'cmpov0000000000000000001', metadata: {} };
+      const asRun = BL.labBriefRules('t', task, leg, null, undefined, null);
+      assert(asRun.raw === null && asRun.fact === null && !asRun.rendered, `as-run: ${JSON.stringify(asRun)}`);
+      const f = BL.labBriefRules('t', task, leg, null, { mode: 'force-on', rootSha256: sha(desc) }, null);
+      assert(f.rendered && (f.fact as any)?.paragraphs === 1 && (f.raw as any).paragraphs[0].startsWith('NUMBERS RULE (applies to every role)'), `force-on: ${JSON.stringify(f.fact)}`);
+      const throws = (fn: () => unknown, re: RegExp, why: string) => { try { fn(); } catch (e) { assert(re.test((e as Error).message), `${why}: ${(e as Error).message}`); return; } throw new Error(`${why}: not refused`); };
+      throws(() => BL.labBriefRules('t', task, leg, null, { mode: 'force-on', rootSha256: sha(desc + 'x') }, null), /edited since the pin/, 'a moved root');
+      throws(() => BL.labBriefRules('t', task, { ...leg, type: 'AGENT' }, null, { mode: 'force-on', rootSha256: sha(desc) }, null), /not a PIPELINE/, 'a non-PIPELINE root');
+      throws(() => BL.labBriefRules('t', task, { ...leg, metadata: { protocol: 'pov-program' } }, null, { mode: 'force-on', rootSha256: sha(desc) }, null), /scope rule skips/, 'another protocol');
+      throws(() => BL.labBriefRules('t', task, { ...leg, pov_id: 'cmother00000000000000001' }, null, { mode: 'force-on', rootSha256: sha(desc) }, null), /other-pov/, 'another POV');
+      throws(() => BL.labBriefRules('t', task, leg, { briefRules: { rendered: false } }, { mode: 'force-on', rootSha256: sha(desc) }, null), /already carries a briefRules fact/, 'an already-stamped record');
+      throws(() => BL.labBriefRules('t', task, { ...leg, description: 'no rule paragraphs here' }, null, { mode: 'force-on', rootSha256: sha('no rule paragraphs here') }, null), /does not render \(no-rule-paragraphs\)/, 'nothing to copy');
+      const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'brrl-')); fs.writeFileSync(path.join(dir, 'b.md'), 'DISPOSITION RULES (applies to every role): R1 — x.');
+      const pl = BL.labBriefRules('t', task, leg, null, { mode: 'plant', file: 'b.md', fileSha256: sha('DISPOSITION RULES (applies to every role): R1 — x.'), rootSha256: sha(desc) }, dir);
+      assert(pl.rendered && /R-BRIEF-MIX/.test(String(pl.note)) && (pl.raw as any).paragraphs[0].startsWith('DISPOSITION RULES'), `plant: ${JSON.stringify(pl.fact)}`);
+      throws(() => BL.labBriefRules('t', task, leg, null, { mode: 'plant', file: 'b.md', fileSha256: sha('other'), rootSha256: sha(desc) }, dir), /plant file sha256/, 'a bad plant pin');
+      fs.rmSync(dir, { recursive: true, force: true });
+      const stamped = { ...task, metadata: { briefRulesSnapshot: f.raw } };
+      const ar2 = BL.labBriefRules('t', stamped, leg, { briefRules: { rendered: true } }, undefined, null);
+      assert(ar2.rendered && (ar2.fact as any)?.paragraphs === 1, 'as-run does not replay a stamped record\'s snapshot');
+      throws(() => BL.labBriefRules('t', task, leg, { briefRules: { rendered: true } }, undefined, null), /no renderable snapshot/, 'a rendered fact with no stored snapshot');
     });
   }
 

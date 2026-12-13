@@ -11,7 +11,8 @@
  *   RR5  the resolver over a stub database: ON for a declared observability Harvester; no read at all for a non-harvest role or a
  *        PIPELINE task; no leg-row read for a Kubernetes / Terraform leg; a throwing database answers OFF and never throws;
  *   RR6  the same answer before and after a run (the resolver is a function of rows the Harvester's run does not write);
- *   RR7  the three callers use the ONE gate and the ONE switch (source pins: engine, stream route, lab rebuild);
+ *   RR7  the three callers use the ONE gate and the ONE switch (source pins: engine, stream route, lab rebuild); since BRIEF-RULES
+ *        (2026-12-13, system-only) the SYSTEM builder takes withBriefRulesTask(<the read-rule task>, …) — the read rule still reaches both;
  *   RR8  the insertion: exact position after the block's last line (the stored ingress brief's neighbourhood), the brief's bytes
  *        otherwise identical, no heading block ⇒ after the description, every gated-OFF decision ⇒ the SAME task object;
  *   RR9  both builders render it (user §3 and the system HEAD's "Your Context"), each exactly once, right after the block.
@@ -251,11 +252,11 @@ const OBS_LEG = () => legFixture({ protocol: 'observability-config-protocol', de
     const arm = read('scripts/leg-replay-lab/config-sources-arm.ts');
     const tail = read('lib/services/execution-system-prompt.ts');
     assert(/resolveConfigSourcesReadRule\(prisma/.test(engine) && /briefTaskFor\(task, readRule\)/.test(engine)
-      && /this\.buildAgentPrompt\(promptTask,/.test(engine) && /this\.buildSystemPrompt\(agentRole, promptTask,/.test(engine), 'engine: gate → briefTaskFor → BOTH builders');
+      && /this\.buildAgentPrompt\(promptTask,/.test(engine) && /const systemTask = withBriefRulesTask\(promptTask, briefRulesRaw\)/.test(engine) && /this\.buildSystemPrompt\(agentRole, systemTask,/.test(engine), 'engine: gate → briefTaskFor → BOTH builders');
     assert(/resolveConfigSourcesReadRule\(prisma/.test(route) && /briefTaskFor\(task, \{ on: readRuleOn \}\)/.test(route)
-      && /buildContextSummary\(briefTask\)/.test(route) && /const promptTask = \{ \.\.\.briefTask,/.test(route) && /configSourcesReadRule: readRuleOn,/.test(route), 'stream route: gate → briefTaskFor → BOTH builders + the fact');
+      && /const systemBriefTask = withBriefRulesTask\(briefTask, briefRulesRaw\)/.test(route) && /buildContextSummary\(systemBriefTask\)/.test(route) && /const promptTask = \{ \.\.\.briefTask,/.test(route) && /configSourcesReadRule: readRuleOn,/.test(route), 'stream route: gate → briefTaskFor → BOTH builders + the fact');
     assert(/labLeafConfigSourcesReadRule\(/.test(rebuild) && /briefTaskFor\(task, \{ on: ruleOn \}\)/.test(rebuild)
-      && /buildAgentPromptBody\(briefTask,/.test(rebuild) && /buildContextSummary\(briefTask as any\)/.test(rebuild) && /configSourcesReadRule: ruleOn/.test(rebuild), 'lab rebuild');
+      && /buildAgentPromptBody\(briefTask,/.test(rebuild) && /const systemBriefTask = withBriefRulesTask\(briefTask, br\.raw\)/.test(rebuild) && /buildContextSummary\(systemBriefTask as any\)/.test(rebuild) && /configSourcesReadRule: ruleOn/.test(rebuild), 'lab rebuild');
     assert(/configSourcesReadRuleDecision\(\{/.test(arm), 'the lab answers with the shipping pure decision');
     assert(!/CONFIG_SOURCES_READ_RULE_BLOCK|configSourcesRule'/.test(tail), 'the system-tail block must be gone (one placement)');
     for (const [n, s] of [['engine', engine], ['route', route], ['rebuild', rebuild]] as const) {

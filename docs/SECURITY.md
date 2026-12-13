@@ -211,6 +211,28 @@ Only a genuine throw degrades. Therefore:
 > not engine calibration.** Pinned by test, because it is the kind of property a well-meaning refactor
 > quietly inverts.
 
+## 10. Platform-copied brief rules
+
+A report pipeline's brief can carry paragraphs labelled for every role (`NUMBERS RULE (applies to every role): …`). The platform
+copies those paragraphs, byte for byte, into each agent's system prompt, after the agent's own task brief there
+([HOW-REPORTS-STAY-ACCURATE.md](HOW-REPORTS-STAY-ACCURATE.md), "How a report pipeline works"). Before this, the coordinating agent
+rewrote them into each child's brief in its own words — losing thresholds and whole rules, and, as in section 3, blurring any injected
+text along with them. **That accidental protection is removed on purpose**, and these controls replace it:
+
+- **The copy is platform-only.** It is stored where no client and no agent can write it (`metadata.briefRulesSnapshot`, stripped on
+  every client surface), taken once at each agent's first run, and rendered only if its hash still matches. A copy found on a task
+  before the platform took one is removed and logged as a security event.
+- **An agent cannot edit the brief.** From inside an agent run, changing a pipeline task's title or description is refused
+  (`AGENT_PIPELINE_BRIEF_LOCKED`). Before this rule, 0 of 2,320 stored agent `task.update` calls had changed one. The Tier-2 HTTP
+  fallback drops the agent-run marker, so the rule does not run there (a known residual).
+- **The copy is checked, not rewritten.** The platform's injection detector runs on the copied text; on a hit nothing is copied. The
+  output sanitiser does not run on it: these are the owner's exact words, and rewriting them would change the rules (section 2).
+- **It names its author.** The copied text is introduced as written by the run's owner and not checked by the platform, and the
+  protocol governs where a copied rule conflicts with it. It confers no platform authority (section 1).
+- **Narrow scope, fail-safe.** Only agents under exactly one report pipeline in the same project receive a copy; more than 12,000
+  characters, no labelled paragraphs, or any error ⇒ nothing is copied and the run works as before. Logs carry counts and hashes,
+  never the text.
+
 ---
 
 ## What generalises beyond this platform

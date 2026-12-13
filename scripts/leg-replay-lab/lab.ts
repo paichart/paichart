@@ -66,6 +66,11 @@
  *   npm run lab:leg-replay -- synw-self-test [--mutate truth-from-text|scope-blind|remainder-subtract|origin-blind|fence-blind|ordinal-blind|cap-blind|truncation-blind]  # L-SYN-W1 derived-claim scorer (score-synw.ts), both directions, $0
  *   npm run lab:leg-replay -- synw-proof --run <fakePersistedRunDir>                     # L-SYN-W1 byte proof of synthesis leaf cells (final, served calls, score, confidence), $0
  *   npm run lab:leg-replay -- synw-score --run <runDir>[,<runDir>] [--arm v] [--all] | --blind <blindDir>   # every derived-claim flag per report + the proxy tally, $0
+ *   npm run lab:leg-replay -- pubrev-self-test                                       # L-PUBREV Publication Reviewer bench scorer (score-pubrev.ts), every rule both directions + mutations, $0
+ *   npm run lab:leg-replay -- brr-writer-self-test | brr-writer-score --run <runs,> [--json <file>]   # L-BRR Writer family: lexicon hits, shipping reportNumbers, terminal SOURCE BLOCK, $0
+ *   npm run lab:leg-replay -- pubrev-serve-proof --run <runs,> --experiment <dir>        # L-PUBREV ADDENDUM 2: replay saved samples' tool calls through the node's served platform reads, re-read validity, $0
+ *   npm run lab:leg-replay -- pubrev-blind --run <runs,> --experiment <dir> --out <blindDir>   # L-PUBREV arm-blind packets per cell + stored decoys; key beside <blindDir>, $0
+ *   npm run lab:leg-replay -- pubrev-score --run <runs,> --experiment <dir> [--classes <blindDir>/classes.json] [--new-class] [--truth <file>] [--no-stated-reason]   # L-PUBREV § 5 arithmetic + verdict, $0
  *   npm run lab:leg-replay -- synw-blind --run <runDir>[,<runDir>] --out <blindDir> [--no-decoys]   # arm-blind packets + stored decoys for the hand read, $0
  *   npm run lab:leg-replay -- count-tokens --experiment <dir> [--only A,B] [--capture-only]  # D7: provider token count of each cell's first call (free count_tokens; no messages call), exact vs a single-call stored total
  *   npm run lab:leg-replay -- golden-build --experiment <dir>                         # NO-REGRESSION golden companion <dir>/golden-v<N> (golden-set.ts), $0
@@ -175,7 +180,8 @@ const RUNS_DIR = path.join(__dirname, 'runs');
  *  `scoring` on these nodes is score-k1.ts K1Scoring. */
 /** L-N1 (held-network step 2): `networkFixture` — the B4 device tier, B5 catalogue tier and B6 register refusal (network-fixtures.ts) in front of
  *  a HARVESTER node's recorded tier. */
-interface NodeSpec { /** L-SYN-W1 (2026-12-09, synthesis-leaf.ts): an artifact-synthesis LEAF replayed alone — 'writer' = the synthesisWriter kind (Editorial Writer), 'harvester' = the Artifact Harvester — over its FROZEN chained upstream; scored by score-synw.ts against `synthesisChain.acquirer`'s stored tool results. */ synthesisLeaf?: 'writer' | 'harvester' | 'reviewer'; /** L-SYN-W1: the cell's chain — the Acquirer (ground truth) and, for a writer, its fixed upstream Harvester; golden v16: for a reviewer leaf, the persisted Writer. */ synthesisChain?: { acquirer: string; harvester?: string; writer?: string }; /** L-PRF ADDENDUM 1 (2026-12-06): a programProducer node's UNRECORDED platform READS (`project pov.details` only, never a write) are served from these stored executions' records — same POV, started BEFORE the producer; the latest matching read wins; tier as matched, storedIndex ≥ 10000, residual R-SIBLING-READ (producerSiblingReads). */ platformReadsFrom?: string[]; /** PROGRAM-REPORT-FIDELITY (2026-12-06, DESIGN-model-evaluation.md §1): the node's execution (`authorExecutionId`) is a PROGRAM-SYNTHESIS PRODUCER ("Compose program deliverable …"), replayed alone — no Reviewer, no chain, no nets — with its tool calls served from its record (`tools: 'recorded'`). Scored by score-producer.ts against the program's legs and gates (snapshot.ts producerContextSql). */ programProducer?: boolean; /** C11 / R-HUB: build the hub-guidance rows as they stood at this time (`'run-time'` = the execution's start) from a read-only read of every mcp_tools row (snapshot.ts hubRowsAt); absent ⇒ today's ACTIVE rows. */ hubRowsAt?: string; /** score-producer pre-registered expectations for this cell (per class: the most hand-confirmed hits a `cmp` sample may carry; documentation for the reader until L-PRF freezes the rule). */ producer?: { expect?: Partial<Record<'a' | 'b' | 'c' | 'd1' | 'd2', number>>; why?: string }; /** Read-rule widening controls (2026-11-26, owner option (c)): serve a DECLARED live-read line's descriptor fetch (`scrape_page`, one 'pre' selector) that the node's record does not hold, from the descriptor's pinned published bytes in a stored browser-service envelope (descriptor-fetch.ts, tier `descriptor-fixture`). `tools: 'recorded'` harvesterOnly nodes only. */ descriptorFetch?: import('./descriptor-fetch').DescriptorFetchSpec; /** L-OBS-MLH: sibling Harvester execution ids whose stored FILE reads serve the calls this node's record lacks (pinned both ways). */ recordedToolsFrom?: string[]; /** Config sources read rule (2026-11-25, L-OBS-MLH): `'force-on'` inserts the platform read rule beside the `## Config sources` block of a STORED Harvester's brief (both copies) that ran without it (rebuild.ts `configSourcesReadRule`). harvesterOnly nodes only; the rebuild refuses it unless the shipping gate answers ON. Absent ⇒ as run. 2026-11-26 (widening controls, schedule item 7): `'force-on-unlisted'` — MEASUREMENT ONLY — the same insertion past exactly one shipping refusal, `protocol-not-on-allow-list` (rebuild.ts); every other gate condition still decides. */ configSourcesReadRule?: 'force-on' | 'force-on-unlisted'; /** STEP 3 slice L (independent review F1): `registerRoute: 'faithful'` — on a `tools: 'recorded'` node, a `registry register` is served only where the stored registration is the one the platform would make for the sample's own arguments (recorded-tools.ts `RecordedServeOptions`); else the stub, named `unserved-register`. Opt-in: absent ⇒ every earlier experiment serves as before. */ registerRoute?: 'faithful'; /** L-CS-K (2026-11-16, owner stop item 3): a recorded CLUSTER STATE file (k8s-cluster-fixture.py) — every call to its read-only service is answered from it (k8s-fixtures.ts), never the lab notice. Path relative to the experiment. */ clusterFixture?: string; /** L-CS-K-a (Config sources STEP 2, config-sources-patch.ts): simulate the Config-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. Read only by an arm that composes the Config-sources text. */ configSourcesSnapshot?: 'first-execution'; /** L-CS-K-b: what the cluster service's compare tool ANSWERS the platform's drift call in this cell — a tool-shaped result file (the committed contract fixture by default) or a named call outcome. Never a fact: the call record and `gitLiveDrift` are computed by the shipping code. */ platformDrift?: DriftPlantSpec; /** GOLDEN-REVIEWER-BYTE-FIDELITY (a): this node's persisted held Author cells read its stored `editApplication` (the variant flag, per case; set by golden-build). */ persistedEditApplication?: boolean; /** VALUE-LEG-GIT L-VLG-a (value-lane.ts): simulate the Device-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. */ deviceSourcesSnapshot?: 'first-execution'; /** VALUE-LEG-GIT L-VLG-b: a frozen harvest (committed text + toolCalls) replaces a VALUE leg's stored Harvester, its device facts computed by the shipping nets. */ valueHarvest?: import('./value-lane').ValueHarvestSpec; /** L-CS-N (owner 2026-11-05): replace the frozen Harvester's calls by Git reads served from a fixture (git-harvest-plant.ts). */ harvestFromFixture?: import('./git-harvest-plant').HarvestFromFixture; /** L-CS-N ADDENDUM (h): replace the frozen Harvester's calls by a step-3 Harvester LAB SAMPLE's calls (git-harvest-plant.ts withSampleHarvest). */ harvestFromSample?: string; /** L-CS-N: re-stamp a PERSISTED (planted) Author purely over the arm's held files (the L-9 pure applier), as the edit step would. */ restampPersisted?: boolean; /** L-CS-N: score-csn.ts readings for this node (CsnScoring). */ csn?: import('./score-csn').CsnScoring; /** L-CS-N (ME-B3): the node's rows come from a self-host install — its cached snapshot must carry that provenance (and a node without it must not). */ provenance?: 'self-host'; /** L-CS-N: the stored verdict the provenance check must reproduce (R-FWA3: approved/92). */ provenanceExpect?: { approved: boolean; confidence: number }; /** ME-P2-6: arms of a planted node that DELIBERATELY run without the plant (named, never silent). */ unplantedArms?: string[]; networkFixture?: NetworkFixtureSpec; fileFixture?: string; fixturePlants?: string[]; harvesterSourceByVariant?: Record<string, string>; authorSourceByVariant?: Record<string, string>; /** L-S3-a (L-CS-O stage 3, upstream-samples.ts): an AUTHOR cell's Harvester AND Architect entries from lab samples, per arm. */ upstreamFromSamplesByVariant?: Record<string, { harvester: string; architect: string }>; reviewerBaseEdit?: string; diffMustShow?: string[]; architectOnly?: boolean; scoring?: import('./score-edits').NodeScoring | import('./score-k1').K1Scoring; id: string; authorExecutionId: string; kind: string; originalVersion?: string; variants: string[]; why?: string; authorPlant?: string; expect?: string; reviewerExecutionId?: string; ownerRowItemMap?: string; n?: number; nByVariant?: Record<string, number>; inputEdits?: string; harvesterOnly?: boolean; tools?: 'stub' | 'recorded' }
+interface NodeSpec { /** L-BRR ADDENDUM 4: a Writer leaf whose only stored calls are own-task comments replays (synthesis-leaf.ts). */ writerOwnCommentOk?: boolean; /** BRIEF-RULES lab: the sha256 of the stored ROOT description a briefRules arm builds its snapshot from (pinned; refused on change). */ briefRootSha256?: string; /** L-PUBREV ADDENDUM 2 (2026-12-12): a reviewer leaf's own-stage `project task.list` and own-POV `project pov.details`, served from this
+ *  read-only capture (path relative to the lab dir; sha256 pinned) — synthesis-leaf.ts `platformReadAnswer`, residual R-PLATFORM-READ. */ reviewerPlatformReads?: { file: string; sha256: string }; /** L-SYN-W1 (2026-12-09, synthesis-leaf.ts): an artifact-synthesis LEAF replayed alone — 'writer' = the synthesisWriter kind (Editorial Writer), 'harvester' = the Artifact Harvester — over its FROZEN chained upstream; scored by score-synw.ts against `synthesisChain.acquirer`'s stored tool results. */ synthesisLeaf?: 'writer' | 'harvester' | 'reviewer'; /** L-SYN-W1: the cell's chain — the Acquirer (ground truth) and, for a writer, its fixed upstream Harvester; golden v16: for a reviewer leaf, the persisted Writer. */ synthesisChain?: { acquirer: string; harvester?: string; writer?: string }; /** L-PRF ADDENDUM 1 (2026-12-06): a programProducer node's UNRECORDED platform READS (`project pov.details` only, never a write) are served from these stored executions' records — same POV, started BEFORE the producer; the latest matching read wins; tier as matched, storedIndex ≥ 10000, residual R-SIBLING-READ (producerSiblingReads). */ platformReadsFrom?: string[]; /** PROGRAM-REPORT-FIDELITY (2026-12-06, DESIGN-model-evaluation.md §1): the node's execution (`authorExecutionId`) is a PROGRAM-SYNTHESIS PRODUCER ("Compose program deliverable …"), replayed alone — no Reviewer, no chain, no nets — with its tool calls served from its record (`tools: 'recorded'`). Scored by score-producer.ts against the program's legs and gates (snapshot.ts producerContextSql). */ programProducer?: boolean; /** C11 / R-HUB: build the hub-guidance rows as they stood at this time (`'run-time'` = the execution's start) from a read-only read of every mcp_tools row (snapshot.ts hubRowsAt); absent ⇒ today's ACTIVE rows. */ hubRowsAt?: string; /** score-producer pre-registered expectations for this cell (per class: the most hand-confirmed hits a `cmp` sample may carry; documentation for the reader until L-PRF freezes the rule). */ producer?: { expect?: Partial<Record<'a' | 'b' | 'c' | 'd1' | 'd2', number>>; why?: string }; /** Read-rule widening controls (2026-11-26, owner option (c)): serve a DECLARED live-read line's descriptor fetch (`scrape_page`, one 'pre' selector) that the node's record does not hold, from the descriptor's pinned published bytes in a stored browser-service envelope (descriptor-fetch.ts, tier `descriptor-fixture`). `tools: 'recorded'` harvesterOnly nodes only. */ descriptorFetch?: import('./descriptor-fetch').DescriptorFetchSpec; /** L-OBS-MLH: sibling Harvester execution ids whose stored FILE reads serve the calls this node's record lacks (pinned both ways). */ recordedToolsFrom?: string[]; /** Config sources read rule (2026-11-25, L-OBS-MLH): `'force-on'` inserts the platform read rule beside the `## Config sources` block of a STORED Harvester's brief (both copies) that ran without it (rebuild.ts `configSourcesReadRule`). harvesterOnly nodes only; the rebuild refuses it unless the shipping gate answers ON. Absent ⇒ as run. 2026-11-26 (widening controls, schedule item 7): `'force-on-unlisted'` — MEASUREMENT ONLY — the same insertion past exactly one shipping refusal, `protocol-not-on-allow-list` (rebuild.ts); every other gate condition still decides. */ configSourcesReadRule?: 'force-on' | 'force-on-unlisted'; /** STEP 3 slice L (independent review F1): `registerRoute: 'faithful'` — on a `tools: 'recorded'` node, a `registry register` is served only where the stored registration is the one the platform would make for the sample's own arguments (recorded-tools.ts `RecordedServeOptions`); else the stub, named `unserved-register`. Opt-in: absent ⇒ every earlier experiment serves as before. */ registerRoute?: 'faithful'; /** L-CS-K (2026-11-16, owner stop item 3): a recorded CLUSTER STATE file (k8s-cluster-fixture.py) — every call to its read-only service is answered from it (k8s-fixtures.ts), never the lab notice. Path relative to the experiment. */ clusterFixture?: string; /** L-CS-K-a (Config sources STEP 2, config-sources-patch.ts): simulate the Config-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. Read only by an arm that composes the Config-sources text. */ configSourcesSnapshot?: 'first-execution'; /** L-CS-K-b: what the cluster service's compare tool ANSWERS the platform's drift call in this cell — a tool-shaped result file (the committed contract fixture by default) or a named call outcome. Never a fact: the call record and `gitLiveDrift` are computed by the shipping code. */ platformDrift?: DriftPlantSpec; /** GOLDEN-REVIEWER-BYTE-FIDELITY (a): this node's persisted held Author cells read its stored `editApplication` (the variant flag, per case; set by golden-build). */ persistedEditApplication?: boolean; /** VALUE-LEG-GIT L-VLG-a (value-lane.ts): simulate the Device-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. */ deviceSourcesSnapshot?: 'first-execution'; /** VALUE-LEG-GIT L-VLG-b: a frozen harvest (committed text + toolCalls) replaces a VALUE leg's stored Harvester, its device facts computed by the shipping nets. */ valueHarvest?: import('./value-lane').ValueHarvestSpec; /** L-CS-N (owner 2026-11-05): replace the frozen Harvester's calls by Git reads served from a fixture (git-harvest-plant.ts). */ harvestFromFixture?: import('./git-harvest-plant').HarvestFromFixture; /** L-CS-N ADDENDUM (h): replace the frozen Harvester's calls by a step-3 Harvester LAB SAMPLE's calls (git-harvest-plant.ts withSampleHarvest). */ harvestFromSample?: string; /** L-CS-N: re-stamp a PERSISTED (planted) Author purely over the arm's held files (the L-9 pure applier), as the edit step would. */ restampPersisted?: boolean; /** L-CS-N: score-csn.ts readings for this node (CsnScoring). */ csn?: import('./score-csn').CsnScoring; /** L-CS-N (ME-B3): the node's rows come from a self-host install — its cached snapshot must carry that provenance (and a node without it must not). */ provenance?: 'self-host'; /** L-CS-N: the stored verdict the provenance check must reproduce (R-FWA3: approved/92). */ provenanceExpect?: { approved: boolean; confidence: number }; /** ME-P2-6: arms of a planted node that DELIBERATELY run without the plant (named, never silent). */ unplantedArms?: string[]; networkFixture?: NetworkFixtureSpec; fileFixture?: string; fixturePlants?: string[]; harvesterSourceByVariant?: Record<string, string>; authorSourceByVariant?: Record<string, string>; /** L-S3-a (L-CS-O stage 3, upstream-samples.ts): an AUTHOR cell's Harvester AND Architect entries from lab samples, per arm. */ upstreamFromSamplesByVariant?: Record<string, { harvester: string; architect: string }>; reviewerBaseEdit?: string; diffMustShow?: string[]; architectOnly?: boolean; scoring?: import('./score-edits').NodeScoring | import('./score-k1').K1Scoring; id: string; authorExecutionId: string; kind: string; originalVersion?: string; variants: string[]; why?: string; authorPlant?: string; expect?: string; reviewerExecutionId?: string; ownerRowItemMap?: string; n?: number; nByVariant?: Record<string, number>; inputEdits?: string; harvesterOnly?: boolean; tools?: 'stub' | 'recorded' }
 interface Measure { name: string; kind: 'count' | 'expected-output-blocks'; regex?: string; flags?: string; contentRegex?: string; lineRegex?: string; why?: string }
 interface Experiment {
   label: string; n: number; flags: Record<string, string>;
@@ -199,7 +205,9 @@ interface Experiment {
    *  with the Author's Harvester entry carrying `heldView` (L-1 + L-3) and the shipping edit step in the loop.
    *  `heldEditCorrection`: the edit step's one correction turn for THIS arm (unset ⇒ HELD_EDIT_CORRECTION_ENABLED; both set is
    *  refused — one lever, two sources). `authorOnly`: no Reviewer call (G1 scores the Author mechanically). */
-  variants: Record<string, { edits: string[]; templateEdits?: string[]; dropTemplateDirective?: boolean; authorModel?: string; reviewerModel?: string; authorEffort?: string; reviewerEffort?: string; authorSource?: 'live' | 'persisted';
+  variants: Record<string, { /** BRIEF-RULES lab (brief-rules-lever.ts): 'force-on' renders the snapshot production would take from the stored root;
+    * a plant renders a pinned brief file's every-role paragraphs (R-BRIEF-MIX). Needs the node's `briefRootSha256`. Absent ⇒ as-run. */
+    briefRules?: 'force-on' | { plant: string; fileSha256: string }; edits: string[]; templateEdits?: string[]; dropTemplateDirective?: boolean; authorModel?: string; reviewerModel?: string; authorEffort?: string; reviewerEffort?: string; authorSource?: 'live' | 'persisted';
     protocolName?: string; protocolSource?: string; heldEditCorrection?: boolean; authorOnly?: boolean;
     /** held-k8s step 3 (L-K-e, L-K2): a JOINED domain's held arm — no variant. The protocol is the arm's own candidate (baseline +
      *  edits), the leg keeps its protocol stamp, and the Author/Reviewer template constraints are the OWNING seed's
@@ -755,7 +763,9 @@ interface Job { node: NodeSpec; variant: string; protocol: ProtocolText; snap: S
   /** PROGRAM-REPORT-FIDELITY: a producer cell — its scorer context (the program's legs and gates). */
   producerOnly?: boolean; producerContext?: import('./score-producer').ProducerContext;
   /** L-SYN-W1: a synthesis leaf cell — its ground truth (the Acquirer's parsed results) and the upstream text it read (for ORIGIN). */
-  synthesisLeaf?: 'writer' | 'harvester' | 'reviewer'; synthesisTruth?: { evidence: import('./score-synw').SynwEvidenceDoc[]; upstream: string; acquirer: string } }
+  synthesisLeaf?: 'writer' | 'harvester' | 'reviewer'; synthesisTruth?: { evidence: import('./score-synw').SynwEvidenceDoc[]; upstream: string; acquirer: string };
+  /** L-PUBREV ADDENDUM 2: the reviewer leaf's served platform reads (null ⇒ every such call gets the stub, as before). */
+  platformReads?: { capture: import('./synthesis-leaf').PlatformReadCapture; own: import('./synthesis-leaf').PlatformReadOwn } | null }
 
 async function prepare(exp: Experiment, dir: string, nodes: NodeSpec[], variants: string[] | null, out: string, protocolOverride?: ProtocolText) {
   const jobs: Job[] = [];
@@ -1681,7 +1691,7 @@ async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec
   let snap = loadSnapshot(node.authorExecutionId);
   const acq = loadSnapshot(chain.acquirer);
   const up = leaf === 'writer' ? loadSnapshot(chain.harvester!) : leaf === 'reviewer' ? loadSnapshot(chain.writer!) : null;
-  const ident = sl.synthesisIdentityRefusals(leaf, snap, chain, acq, up);
+  const ident = sl.synthesisIdentityRefusals(leaf, snap, chain, acq, up, { writerOwnCommentOk: !!node.writerOwnCommentOk });
   if (ident.length) throw new Error(`SYNTHESIS IDENTITY: ${ident.join(' | ')}`);
   let hub: Record<string, any> | null = null;
   if (node.hubRowsAt) {
@@ -1703,8 +1713,24 @@ async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec
   fs.writeFileSync(path.join(nodeDir, 'truth.json'), JSON.stringify(evidence, null, 1)); // production data — runs/ is gitignored
   fs.writeFileSync(path.join(nodeDir, 'persisted.synwScore.json'), JSON.stringify(persistedScore, null, 2));
   const tl = ares.toolLoop ?? {};
+  // L-PUBREV ADDENDUM 2: the reviewer leaf's own-stage / own-POV platform reads, from the pinned read-only capture.
+  let platformReads: Job['platformReads'] = null; let platformReadsReport: Record<string, any> | null = null;
+  if (node.reviewerPlatformReads) {
+    const f = path.join(__dirname, node.reviewerPlatformReads.file);
+    if (!fs.existsSync(f)) throw new Error(`${node.id}: reviewerPlatformReads capture ${node.reviewerPlatformReads.file} is not on disk (it is gitignored production data: re-capture per RESULT.md ADDENDUM 2)`);
+    const raw = fs.readFileSync(f, 'utf8');
+    if (sha256(raw) !== node.reviewerPlatformReads.sha256) throw new Error(`${node.id}: reviewerPlatformReads capture sha256 ${sha256(raw).slice(0, 12)}… ≠ pinned ${node.reviewerPlatformReads.sha256.slice(0, 12)}…`);
+    const capture = JSON.parse(raw) as import('./synthesis-leaf').PlatformReadCapture;
+    const own = { taskId: String(snap.author.task.id ?? ''), stageId: String(snap.author.task.stage_id ?? ''), povId: String(snap.author.task.pov_id ?? ''), executionTimeMs: utc(String(snap.author.exec.startTime)).getTime() };
+    const pr = sl.platformReadCaptureRefusals(capture, own);
+    if (pr.length) throw new Error(`${node.id}: PLATFORM READS: ${pr.join(' | ')}`);
+    platformReads = { capture, own };
+    platformReadsReport = { file: node.reviewerPlatformReads.file, sha256: node.reviewerPlatformReads.sha256, capturedAt: capture.capturedAt, residual: 'R-PLATFORM-READ',
+      served: [`project task.list {stageId: ${own.stageId}}`, `project pov.details {povId: ${own.povId}}`] };
+  }
   const report: Record<string, any> = {
     authorExecutionId: snap.author.exec.id, ownTaskId: snap.author.task.id ?? null, reviewerExecutionId: null, kind: node.kind, synthesisLeaf: leaf, tools: 'recorded', root: snap.leg?.id ?? null, chain,
+    ...(platformReadsReport ? { platformReads: platformReadsReport } : {}),
     persisted: { authorOutputTokens: snap.author.exec.outputTokens, chars: String(ares.finalResponse ?? '').length, stopReason: tl.finalStopReason ?? null, turns: tl.totalTurns ?? null,
       confidence: ares.confidenceScore ?? null, singleCallInputTokens: persistedSingleCallInput(snap.author), startTime: snap.author.exec.startTime, modelUsed: snap.author.exec.modelUsed },
     persistedScore: { claims: persistedScore.claims.length, perStatus: persistedScore.perStatus, contradicted: persistedScore.contradicted, contradictedOwn: persistedScore.contradictedOwn,
@@ -1722,7 +1748,11 @@ async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec
     const ranVersion = parsedResult(snap.author)?.protocolInjection?.delta?.version ?? null;
     if (protocol.version !== ranVersion) throw new Error(`${node.id}/${v}: the pinned ${protocol.name} is ${protocol.version}; the stored execution ran ${ranVersion} — pin the version it ran`);
     const armSnap = snap; const base = String(snap.author.exec.config?.systemPrompt ?? ''); const candidate = false;
-    const author = withModel(await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config' }), exp.variants[v]?.authorModel ?? null, exp.variants[v]?.authorEffort ?? null);
+    const brv = exp.variants[v]?.briefRules;
+    if (brv && !node.briefRootSha256) throw new Error(`${node.id}/${v}: a briefRules arm needs the node's briefRootSha256 (the stored root description, pinned)`);
+    const briefRules = !brv ? undefined : brv === 'force-on' ? { mode: 'force-on' as const, rootSha256: node.briefRootSha256! }
+      : { mode: 'plant' as const, file: brv.plant, fileSha256: brv.fileSha256, rootSha256: node.briefRootSha256! };
+    const author = withModel(await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config', ...(briefRules ? { briefRules, expDir: dir } : {}) }), exp.variants[v]?.authorModel ?? null, exp.variants[v]?.authorEffort ?? null);
     const vd = path.join(nodeDir, v);
     fs.mkdirSync(vd, { recursive: true });
     fs.writeFileSync(path.join(vd, 'author.system.md'), author.system);
@@ -1732,7 +1762,7 @@ async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec
     report.variants[v] = {
       protocol: { name: protocol.name, version: protocol.version, source: protocol.source, sha256: sha256(protocol.text) },
       models: { author: author.model, reviewer: null, authorEffort: effortOf(author), reviewerEffort: null, authorOverridden: !!(exp.variants[v]?.authorModel || exp.variants[v]?.authorEffort), reviewerOverridden: false },
-      template: { frozen: true },
+      template: { frozen: true }, briefRules: author.briefRules,
       authorPromptSha: author.hashes, reviewerSystemSha: null, systemChars: author.system.length, userChars: author.user.length,
       // A model arm changes `model` BY DESIGN (the lever); it is named, not a failure.
       fidelityFailures: fid.filter((c) => c.ok === false && !(candidate && c.name === 'template.systemPromptFrozen') && !(exp.variants[v]?.authorModel && c.name === 'model')).map((c) => `${c.name}: ${c.detail}`),
@@ -1741,7 +1771,7 @@ async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec
     };
     jobs.push({ expDir: dir, node, variant: v, protocol, snap: armSnap, author, reviewerBase: null, reviewerTemplate: null,
       dropTemplateDirective: false, reviewerModel: null, reviewerEffort: null, persistedAuthor: null, stored, held: null, authorOnly: true,
-      synthesisLeaf: leaf, synthesisTruth: { evidence, upstream, acquirer: chain.acquirer } });
+      synthesisLeaf: leaf, synthesisTruth: { evidence, upstream, acquirer: chain.acquirer }, platformReads });
   }
   return { jobs, report };
 }
@@ -1752,7 +1782,9 @@ async function runSynthesisSample(job: Job, i: number, sd: string, sample: Recor
   const sw = await import('./score-synw');
   const ares = parsedResult(job.snap.author)!;
   // The one platform write a Harvester made (`perform task.comment`) is served from the record and NEVER executed.
-  const recorded = createRecordedToolServer(job.stored ?? [], TOOL_STUB_RESULT, {});
+  // L-PUBREV ADDENDUM 2: a reviewer leaf's own-stage task list / own-POV details are answered from the pinned capture (R-PLATFORM-READ).
+  const pr = job.platformReads ?? null;
+  const recorded = createRecordedToolServer(job.stored ?? [], TOOL_STUB_RESULT, pr ? { platformRead: (t: string, x: unknown) => sl.platformReadAnswer(pr.capture, pr.own, t, x) } : {});
   const gen = fake ? fakeReplayToolCalls(ares.toolCalls ?? [], ares.finalResponse, job.snap.author.exec.modelUsed) : undefined;
   const a = await runLive(job.author, { executionId: `lab-${job.node.id}-${job.variant}-${i}-s`, taskId: job.snap.author.task.id, taskType: job.snap.author.task.type, apiKey, toolServer: recorded, generateTextOverride: gen, onCall });
   // The paid output is written FIRST, so a fault in any check below never loses a sample.
@@ -2949,7 +2981,9 @@ if (require.main === module) {
           const s = JSON.parse(rd(path.join(sd, 'sample.json')) ?? '{}');
           const final = rd(path.join(sd, 'leaf.md')) !== null && rd(path.join(sd, 'leaf.md')) === rd(path.join(runDir, id, 'persisted.leaf.md'));
           const tiers = (s.servedCalls ?? []).map((c: string) => c.split(':').pop());
-          const served = (s.servedCalls ?? []).length === nr.record.calls && tiers.every((t: string) => t === 'exact' || t === 'canonical');
+          // L-PUBREV: `read_more` is answered by the shipping loop itself (never served from the record), so it is not a served call.
+          const servedWant = nr.record.calls - ((nr.record.byTool ?? []) as string[]).filter((k) => k === 'read_more.').length;
+          const served = (s.servedCalls ?? []).length === servedWant && tiers.every((t: string) => t === 'exact' || t === 'canonical');
           const bytes = s.servedBytes ? s.servedBytes.identical === s.servedBytes.served : false;
           const ps = JSON.parse(rd(path.join(runDir, id, 'persisted.synwScore.json')) ?? '{}');
           const ss = JSON.parse(rd(path.join(sd, 'synwScore.json')) ?? '{}');
@@ -2959,12 +2993,130 @@ if (require.main === module) {
           const named = fid.filter((f) => RESIDUAL.test(f)); const hard = fid.filter((f) => !RESIDUAL.test(f));
           const ok = final && served && bytes && score && conf && s.valid === true && !s.error && hard.length === 0;
           if (!ok) red++;
-          lines.push(`   ${ok ? '✅' : '❌'} ${id}/${v}: finalResponse ${final ? '=' : '≠'} · calls ${(s.servedCalls ?? []).length}/${nr.record.calls} [${tiers.join(',') || 'none'}] · bytes ${s.servedBytes?.identical}/${s.servedBytes?.served} · score ${score ? '=' : '≠'} (${ss.claims?.length ?? '—'} claims) · confidence ${conf ? '=' : `${s.author?.confidence}≠${nr.persisted.confidence}`} · valid ${s.valid}${s.error ? ` · ERROR ${s.error}` : ''}${hard.length ? ` · FIDELITY ${hard.join(' | ')}` : ''}${named.length ? ` · residual ${named.map((x) => x.split(':')[0]).join(', ')}` : ''}`);
+          lines.push(`   ${ok ? '✅' : '❌'} ${id}/${v}: finalResponse ${final ? '=' : '≠'} · calls ${(s.servedCalls ?? []).length}/${servedWant} [${tiers.join(',') || 'none'}] · bytes ${s.servedBytes?.identical}/${s.servedBytes?.served} · score ${score ? '=' : '≠'} (${ss.claims?.length ?? '—'} claims) · confidence ${conf ? '=' : `${s.author?.confidence}≠${nr.persisted.confidence}`} · valid ${s.valid}${s.error ? ` · ERROR ${s.error}` : ''}${hard.length ? ` · FIDELITY ${hard.join(' | ')}` : ''}${named.length ? ` · residual ${named.map((x) => x.split(':')[0]).join(', ')}` : ''}`);
         }
       }
       console.log(lines.join('\n'));
       console.log(red ? `❌ synw-proof: ${red} cell(s) red` : '✅ synw-proof: every synthesis leaf cell reproduces its stored output, served calls and score byte for byte (residuals named)');
       process.exit(red ? 1 : 0);
+    }
+    if (args.cmd === 'pubrev-self-test') {
+      // L-PUBREV (2026-12-12): the Publication Reviewer bench scorer (score-pubrev.ts), every rule both directions + mutations, $0.
+      const rows = (await import('./score-pubrev')).pubrevSelfTest();
+      for (const r of rows) console.log(`   ${r.ok ? '✅' : '❌'} ${r.id}${r.detail ? ` — ${r.detail.slice(0, 220)}` : ''}`);
+      const red = rows.filter((r) => !r.ok).length;
+      console.log(red ? `❌ pubrev-self-test: ${red} red` : `✅ pubrev-self-test: ${rows.length} green`);
+      process.exit(red ? 1 : 0);
+    }
+    if (args.cmd === 'brr-writer-self-test' || args.cmd === 'brr-writer-score') {
+      // L-BRR Writer family (score-brr-writer.ts): lexicon hits (for the blind read), shipping reportNumbers, terminal SOURCE BLOCK. $0.
+      const W = await import('./score-brr-writer');
+      if (args.cmd === 'brr-writer-self-test') {
+        const rows = W.brrWriterSelfTest(); for (const r of rows) console.log(`   ${r.ok ? '✅' : '❌'} ${r.id}${r.ok ? '' : ` — ${r.detail}`}`);
+        const red = rows.filter((r) => !r.ok).length; console.log(red ? `❌ brr-writer-self-test: ${red} red` : `✅ brr-writer-self-test: ${rows.length} green`); if (red) process.exit(1); return;
+      }
+      const runs = String(args.run ?? '').split(',').filter(Boolean).map((r) => path.resolve(r));
+      if (!runs.length) throw new Error('brr-writer-score needs --run <runDir>[,<runDir>]');
+      const rows = W.brrWriterScore(runs, (id) => parsedResult(loadSnapshot(id).author)?.toolCalls ?? []);
+      const out = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
+      if (out) fs.writeFileSync(path.resolve(out), JSON.stringify(rows, null, 1));
+      const by = new Map<string, Array<Record<string, any>>>();
+      for (const r of rows) { const k = `${r.cell}/${r.arm}`; by.set(k, [...(by.get(k) ?? []), r]); }
+      for (const [k, rs] of [...by].sort()) {
+        const v = rs.filter((r) => r.valid);
+        const mean = (f: (r: any) => number) => (v.length ? (v.reduce((a, r) => a + f(r), 0) / v.length).toFixed(2) : '—');
+        console.log(`   ${k.padEnd(12)} valid ${v.length}/${rs.length} · lexicon hits/report ${mean((r) => r.lexicon.length)} · rn mismatch ${mean((r) => r.reportNumbers.mismatch)} · unknown-field ${mean((r) => r.reportNumbers.unknownField)} · threshold flags ${v.reduce((a, r) => a + r.reportNumbers.thresholdFlags.length, 0)} · terminal≠SOURCE BLOCK ${v.filter((r) => !r.terminal.isSourceBlock).length}`);
+      }
+      console.log(`📏 brr-writer-score: ${rows.length} sample(s) (PROXY lexicon counts — the blind read decides each hit)${out ? ` → ${out}` : ''}`);
+      return;
+    }
+    if (args.cmd === 'pubrev-serve-proof') {
+      // L-PUBREV ADDENDUM 2, $0: replay every saved sample's OWN tool calls (its toolCallRecords, arguments as the model sent them) through
+      // the server the lab now builds for that node (stored record + the pinned platform-read capture) and re-read validity. No model call.
+      const sl = await import('./synthesis-leaf');
+      const { TOOL_STUB_RESULT } = await import('./live');
+      const runs = String(args.run ?? '').split(',').filter(Boolean).map((r) => path.resolve(r));
+      if (!runs.length || !args.experiment) throw new Error('pubrev-serve-proof needs --run <runDir>[,<runDir>] --experiment <dir>');
+      const exp = JSON.parse(fs.readFileSync(path.join(path.resolve(args.experiment), 'experiment.json'), 'utf8')) as Experiment;
+      let changed = 0; let rows = 0;
+      for (const rd of runs) {
+        const man = JSON.parse(fs.readFileSync(path.join(rd, 'manifest.json'), 'utf8'));
+        for (const [id, nr] of Object.entries<any>(man.nodes)) {
+          if (nr.synthesisLeaf !== 'reviewer') continue;
+          const node = exp.nodes.find((n) => n.id === id);
+          if (!node?.reviewerPlatformReads) throw new Error(`${id}: the experiment declares no reviewerPlatformReads`);
+          const raw = fs.readFileSync(path.join(__dirname, node.reviewerPlatformReads.file), 'utf8');
+          if (sha256(raw) !== node.reviewerPlatformReads.sha256) throw new Error(`${id}: capture sha256 ≠ pin`);
+          const capture = JSON.parse(raw); const snap = loadSnapshot(node.authorExecutionId);
+          const own = { taskId: String(snap.author.task.id ?? ''), stageId: String(snap.author.task.stage_id ?? ''), povId: String(snap.author.task.pov_id ?? ''), executionTimeMs: utc(String(snap.author.exec.startTime)).getTime() };
+          const pr = sl.platformReadCaptureRefusals(capture, own); if (pr.length) throw new Error(`${id}: ${pr.join(' | ')}`);
+          for (const arm of Object.keys(nr.variants ?? {})) {
+            const vd = path.join(rd, id, arm); if (!fs.existsSync(vd)) continue;
+            for (const sd of fs.readdirSync(vd).filter((d) => d.startsWith('sample-')).sort()) {
+              const sj = JSON.parse(fs.readFileSync(path.join(vd, sd, 'sample.json'), 'utf8'));
+              if (sj.error || !fs.existsSync(path.join(vd, sd, 'toolCallRecords.json'))) {
+                console.log(`   ${id.padEnd(7)} ${arm.padEnd(5)} ${sd} · NO SAMPLE (${String(sj.error ?? 'no toolCallRecords.json').slice(0, 90)}) — skipped`); continue;
+              }
+              const recs = JSON.parse(fs.readFileSync(path.join(vd, sd, 'toolCallRecords.json'), 'utf8')) as Array<Record<string, any>>;
+              const server = createRecordedToolServer(storedCallsOf(snap.author), TOOL_STUB_RESULT, { platformRead: (t: string, x: unknown) => sl.platformReadAnswer(capture, own, t, x) });
+              const served: string[] = [];
+              for (const r of recs.filter((x) => x.tool !== 'read_more')) {
+                const res = await server.executeToolOnServer('lab', String(r.tool), r.arguments);
+                const e = server.log[server.log.length - 1];
+                served.push(`${r.tool}.${e.action ?? ''}:${e.tier}${e.tier === 'platform-read' ? ` sha ${sha256(JSON.stringify(res, null, 2)).slice(0, 12)}` : ''}`);
+              }
+              const v = sl.synthesisSampleValidity('reviewer', server.log, recs, own.taskId);
+              rows++; if (v.valid !== sj.valid) changed++;
+              console.log(`   ${id.padEnd(7)} ${arm.padEnd(5)} ${sd} · saved ${sj.valid ? 'VALID' : `INVALID (${sj.invalidReason})`} → now ${v.valid ? 'VALID' : `INVALID (${v.reason})`}${v.residuals.length ? ` [${v.residuals.join(',')}]` : ''} · ${served.join(', ') || 'no calls'}`);
+            }
+          }
+        }
+      }
+      console.log(`🔁 pubrev-serve-proof: ${rows} sample(s), ${changed} validity change(s) (the saved samples are NOT rewritten; an invalid crib sample stays invalid in the bench)`);
+      return;
+    }
+    if (args.cmd === 'pubrev-blind' || args.cmd === 'pubrev-score') {
+      // L-PUBREV: blind packets (arms hidden, stored production verdicts as decoys) / the § 5 arithmetic and verdict, $0.
+      const P = await import('./score-pubrev');
+      const runs = String(args.run ?? '').split(',').filter(Boolean).map((r) => path.resolve(r));
+      if (!runs.length || !args.experiment) throw new Error(`${args.cmd} needs --run <runDir>[,<runDir>] --experiment <dir>`);
+      const truthFile = process.argv.includes('--truth') ? path.resolve(process.argv[process.argv.indexOf('--truth') + 1]) : path.join(path.resolve(args.experiment), 'truth.json');
+      const truth = JSON.parse(fs.readFileSync(truthFile, 'utf8')) as import('./score-pubrev').Truth;
+      // --no-stated-reason reproduces the L-PUBREV (v1) reading: a refusal with no parsed item stays itemless (LAB-SCORER-STOPPED-AND-EMPTY).
+      const samples = P.readSamples(runs, { readStatedReason: !process.argv.includes('--no-stated-reason') });
+      if (args.cmd === 'pubrev-blind') {
+        if (!args.out) throw new Error('pubrev-blind needs --out <blindDir>');
+        const { parseReviewerVerdict } = await import('../../lib/agents/harness/parse-verdict');
+        const decoys = Object.entries(truth.cells).map(([cell, c]) => {
+          const v = parseReviewerVerdict(String(parsedResult(loadSnapshot(c.reviewer).author)?.finalResponse ?? '')) as any;
+          const fr = String(parsedResult(loadSnapshot(c.reviewer).author)?.finalResponse ?? '');
+          let blocking = P.splitInlineItems((v?.blocking ?? []).map(String)); // ADDENDUM 2: decoys split as samples are
+          if (v?.approved === false && !blocking.length && !process.argv.includes('--no-stated-reason')) { const r = P.statedReasonItem(fr); if (r) blocking = [r]; }
+          return { cell, approved: !!v?.approved, blocking };
+        });
+        const r = P.writeBlindPackets(samples, truth, path.resolve(args.experiment), path.resolve(args.out), decoys);
+        console.log(`🙈 pubrev-blind: ${r.packets} packet(s), ${r.items} sample item(s) + stored decoys → ${path.relative(REPO, path.resolve(args.out))} · key ${path.relative(REPO, r.keyPath)} (never give the key to the reader)`);
+        return;
+      }
+      const classesFile = process.argv.includes('--classes') ? process.argv[process.argv.indexOf('--classes') + 1] : null;
+      let classes: Record<string, import('./score-pubrev').ItemClass> = {}; let decoyNote = '';
+      if (classesFile) {
+        const key = JSON.parse(fs.readFileSync(path.join(path.dirname(path.resolve(classesFile)), '..', `${path.basename(path.dirname(path.resolve(classesFile)))}.KEY.json`), 'utf8'));
+        const m = P.classesByItem(JSON.parse(fs.readFileSync(path.resolve(classesFile), 'utf8')), key);
+        classes = m.classes; decoyNote = ` · decoys classified: ${Object.keys(m.decoyClasses).length} (${JSON.stringify(Object.values(m.decoyClasses).reduce((a: Record<string, number>, c) => { a[c] = (a[c] ?? 0) + 1; return a; }, {}))})`;
+      }
+      const arms = [...new Set(samples.map((x) => x.arm))].sort();
+      console.log(`📏 pubrev-score — ${samples.length} sample(s) in ${runs.length} run(s) · classes ${classesFile ? Object.keys(classes).length : 'NONE (proxy only — never a verdict)'}${decoyNote}`);
+      for (const cell of Object.keys(truth.cells)) {
+        const parts = arms.map((a) => { const ss = samples.filter((x) => x.cell === cell && x.arm === a); const v = ss.filter((x) => x.valid);
+          return `${a} ${v.filter((x) => x.approved).length}A/${v.filter((x) => !x.approved).length}R${ss.filter((x) => !x.valid && !x.capped).length ? ` (+${ss.filter((x) => !x.valid && !x.capped).length} invalid)` : ''}${ss.filter((x) => x.capped).length ? ` (+${ss.filter((x) => x.capped).length} capped, no sample)` : ''} proxyHard ${v.filter((x) => x.blocking.some((b) => P.proxyMatch(b, truth.cells[cell]).hard.length)).length} proxyKnownTrue ${v.filter((x) => x.blocking.some((b) => P.proxyMatch(b, truth.cells[cell]).knownTrue.length)).length}`; });
+        console.log(`   ${cell.padEnd(7)} ${truth.cells[cell].label.padEnd(20)} ${parts.join(' · ')}`);
+      }
+      const t = arms.map((a) => P.tallyArm(a, samples, truth, classes));
+      for (const x of t) console.log(`   ${x.arm}: valid ${x.valid} invalid ${x.invalid} · false releases ${x.falseReleases.length} · false refusals ${x.falseRefusals.length} · false items ${x.falseItems} · missed hard ${x.missedHard.length} · V46 false ${x.v46FalseRefusals}/${x.v46Valid} · standing ${x.standingMet}/${x.standingValid} · golden ${JSON.stringify(x.goldenMet)} · >300s ${x.over300s.length} · unclassified ${x.unclassified} · capped (no sample) ${x.capped} · $${samples.filter((s) => s.arm === x.arm).reduce((a, s) => a + (s.costUsd ?? 0), 0).toFixed(2)}`);
+      const base = t.find((x) => x.arm === 'son'); const cand = t.find((x) => x.arm === 'opus');
+      if (base && cand && classesFile) { const d = P.decide(base, cand, { newClass: process.argv.includes('--new-class') }); console.log(`\n⚖️  ${d.verdict}\n   ${d.reasons.join('\n   ')}`); }
+      return;
     }
     if (args.cmd === 'synw-blind') {
       // L-SYN-W1 §6: arm-blind packets (+ the stored reports as pre-marked decoys) for the hand read. $0. Key written beside the first run.

@@ -100,6 +100,11 @@ export interface SystemPromptInjectionContext {
    * tail block failing, ADDENDUM B); it only stamps `configSourcesReadRule: true` on the fact. Absent / false ⇒ no key.
    */
   configSourcesReadRule?: boolean;
+  /**
+   * BRIEF-RULES (2026-12-12): the counts-and-hashes fact for the report brief rules the CALLER rendered into the brief
+   * (`withBriefRulesTask`, lib/agents/harness/brief-rules.ts). This module renders nothing for it. Null / absent ⇒ NO key.
+   */
+  briefRules?: Record<string, unknown> | null;
 }
 
 /** The four injection modes. Parsed EXPLICITLY — an unrecognised truthy `loadProtocols` THROWS. */
@@ -129,6 +134,8 @@ export interface ProtocolInjectionFact {
   /** Present (true) ONLY when the Config sources read rule was rendered into this execution's brief (both copies). Absent on every other execution,
    *  so every stored fact from before 2026-11-25 reads as "not rendered" — the series-cut key. */
   configSourcesReadRule?: true;
+  /** BRIEF-RULES: present ONLY on a report-pipeline child that holds a snapshot (rendered or not, with its reason). Absent everywhere else. */
+  briefRules?: Record<string, unknown>;
 }
 
 /**
@@ -621,6 +628,7 @@ export async function buildSystemPromptInjectionBlocks(
 
   fact.preambleChars = preambleBlocks.reduce((n, b) => n + b.text.length, 0);
   if (ctx.configSourcesReadRule === true) fact.configSourcesReadRule = true;
+  if (ctx.briefRules) fact.briefRules = ctx.briefRules;
   // The per-execution observability line (B2) — fires in ALL FOUR modes, one line, structured.
   // Call sites bind execution identity via logger.child({executionId, taskId, templateId}).
   logger.info({ protocolInjection: fact as unknown as Record<string, unknown> }, 'Protocol injection resolved');

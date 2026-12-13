@@ -14,6 +14,8 @@ import { agentExecutionLimiter } from '@/lib/middleware/rate-limit';
 import { mcpLogger } from '@/lib/logger';
 import { applySystemPromptInjectionsWithFact } from '@/lib/services/execution-system-prompt';
 import { resolveConfigSourcesReadRule, briefTaskFor } from '@/lib/agents/harness/config-sources-read-rule';
+import { withBriefRulesTask, briefRulesFact } from '@/lib/agents/harness/brief-rules';
+import { readStoredBriefRulesSnapshot } from '@/lib/agents/harness/brief-rules-capture';
 import { resolveTaskProtocol } from '@/lib/agents/harness/program-protocol';
 import { EXECUTION_TASK_CONTEXT_INCLUDE, EXECUTION_TEMPLATE_SELECT } from '@/lib/services/execution-hydration';
 import { persistTerminalFailure, resolveAgentRole } from '@/lib/services/execution-terminal-persist';
@@ -477,7 +479,12 @@ export const POST = createHandler(
         // HEAD's buildContextSummary and the user §3 via promptTask); the stored row is untouched.
         const readRuleOn = (await resolveConfigSourcesReadRule(prisma as never,
           { id: task.id, type: task.type, title: task.title, metadata: task.metadata }, resolvedAgentRole)).on === true;
+        // BRIEF-RULES (2026-12-12): the SAME composition as the engine — read rule first, brief rules last — from a FRESH read (this
+        // route's task row predates prepare, so on a first execution it holds no snapshot). Never throws.
+        const briefRulesRaw = await readStoredBriefRulesSnapshot(task.id);
+        // SYSTEM-ONLY (L-BRR parse bench): the user message keeps today's brief; the copied rules go in the system HEAD copy only.
         const briefTask = briefTaskFor(task, { on: readRuleOn });
+        const systemBriefTask = withBriefRulesTask(briefTask, briefRulesRaw);
 
         // 2026-04-18 (Concern B, stream-route parity): enforce template-ownership
         // invariant BEFORE the three-branch prompt resolution below. The ad-hoc
@@ -506,7 +513,7 @@ export const POST = createHandler(
           // @see agent-prompt-assembly-pattern.md
           const template = task.agentTemplate;
           const templateRole = resolvedAgentRole; // Axis 4: engine-canonical (was `template.defaultRole || 'AI Assistant'` — dropped config + task)
-          const contextualInfo = buildContextSummary(briefTask);
+          const contextualInfo = buildContextSummary(systemBriefTask);
           const resolvedTemplate = resolvePromptPlaceholders(
             template.promptTemplate || '',
             templateRole,
@@ -559,6 +566,7 @@ export const POST = createHandler(
           taskProtocol: resolveTaskProtocol({ title: task.title, metadata: task.metadata }),
           // Config sources read rule (2026-11-25): the SAME gate as the engine (config-sources-read-rule.ts); never throws.
           configSourcesReadRule: readRuleOn,
+          briefRules: briefRulesFact(briefRulesRaw),
         }, prisma, mcpLogger.child({ executionId: execution.id, taskId: task.id, templateId: task.agentTemplate?.id }));
         systemPrompt = injectionResult.prompt;
         const protocolInjection = injectionResult.protocolInjection;

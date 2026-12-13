@@ -479,11 +479,21 @@ test('RN-6 a table column whose header is a returned field cites its cells; a pl
   eq([f.counts.cited.column, f.counts.citedMatch, f.counts.citedMismatch, f.counts.uncited.digit], [2, 1, 1, 1]);
   eq([f.mismatches[0].citedBy, f.mismatches[0].field, f.mismatches[0].claimed], ['column', 'totalReports', 51]);
 });
-test('RN-7 an aggregate label binds the line\'s numbers to the run\'s aggregate rows: 7 matches, 8 is listed', () => {
+test('RN-7 an aggregate label binds the line\'s numbers to the run\'s aggregate rows: 7 matches; 8 is a label miss, never a mismatch (v2 mover)', () => {
   const ok = rn('GreyNoise (`A-GN-OBSERVED`): observed false covers 7 IPs.');
-  eq([ok.counts.cited.label, ok.counts.citedMatch], [1, 1]);
+  eq([ok.counts.cited.label, ok.counts.citedMatch, ok.counts.citedLabelMiss], [1, 1, 0]);
+  // NAMED MOVER v1 → v2 (REPORTNUMBERS-AGGREGATE-ROWS-BINDING): v1 read citedMismatch 1, field `aggregate-rows`. A label names no
+  // field, so a value outside the run's aggregate values contradicts nothing: it is counted, not flagged.
   const bad = rn('GreyNoise (`A-GN-OBSERVED`): observed false covers 8 IPs.');
-  eq([bad.counts.citedMismatch, bad.mismatches[0].field], [1, 'aggregate-rows']);
+  eq([bad.counts.cited.label, bad.counts.citedMismatch, bad.counts.citedLabelMiss, bad.mismatches.length], [1, 0, 1, 0]);
+});
+test('RN-13 a correct quote of ANOTHER field on an aggregate-naming line is never a mismatch (the L-BRR crib shape)', () => {
+  // totals.events is 40 in the edge source and 40 is no aggregate value: v1 bound it to the label and flagged it.
+  const f = rn('`A-GN-OBSERVED` covers 7 IPs; the edge recorded totals.events 40 in the window.');
+  eq([f.counts.cited.label, f.counts.citedMatch, f.counts.citedLabelMiss, f.counts.citedMismatch, f.mismatches.length], [2, 1, 1, 0, 0]);
+  // the field path is untouched: a wrong value CITED by its field on the same line still flags
+  const w = rn('`A-GN-OBSERVED` covers 7 IPs; the edge recorded `totals.events: 41`.');
+  eq([w.counts.citedMismatch, w.mismatches[0].field, w.mismatches[0].citedBy, w.counts.citedLabelMiss], [1, 'totals.events', 'field', 0]);
 });
 test('RN-8 LIMIT, PINNED: a wrong value that another record holds under the same field reads `match` (key-only binding, never "verified")', () => {
   // 192.0.2.1 has totalReports 90; 50 belongs to 192.0.2.2 — the fact cannot tell, by design (corpus: 20% of seeded errors pass).

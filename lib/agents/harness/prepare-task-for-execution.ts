@@ -42,6 +42,7 @@ import { DEVICE_SOURCE_PROTOCOLS, deviceSourceContractKeyOf, deviceSourceLaneOf 
 import { CONFIG_SOURCES_SNAPSHOT_KEY } from './config-sources';
 import { configSnapshotDecision } from './config-sources-read';
 import { buildDeviceSourcesSnapshot, contractDeviceSourcesValue, resolveLegDeviceSources, DEVICE_SOURCES_SNAPSHOT_KEY } from './device-sources';
+import { captureBriefRulesSnapshot, BRIEF_RULES_SNAPSHOT_KEY } from './brief-rules-capture';
 
 const log = logger.child({ module: 'PrepareTaskForExecution' });
 
@@ -314,7 +315,7 @@ export async function prepareTaskForExecutionWithRecord(
     // `agentRole` is read by the injection EXCLUSION policy below (INJECTION_EXCLUDED_ROLES). Without it
     // every child reads undefined, no role is ever excluded, and the harvest-poisoning case ships
     // silently — a predicate on an unselected column is fail-OPEN (caught 2026-09-16 before ship).
-    select: { title: true, metadata: true, inputContext: true, type: true, stageId: true, agentRole: true, description: true },
+    select: { title: true, metadata: true, inputContext: true, type: true, stageId: true, agentRole: true, description: true, povId: true },
   });
   // `description` (above) is read ONLY for the Device sources snapshot below (a PIPELINE leg of a Device-sources protocol, first
   // execution — held-network push 2, O-2).
@@ -369,11 +370,30 @@ export async function prepareTaskForExecutionWithRecord(
       interfaceContract: (contractCheck.inputContext as Record<string, unknown> | null)?.interfaceContract, takenAt: resolvedAt },
       opts.configSourceAwaiting);
     const configSnapshot = configDecision.action === 'write' ? configDecision.snapshot : null;
+    // BRIEF-RULES (2026-12-12, design D2): a report-pipeline CHILD gets its brief-rules snapshot here, at its first execution, in the
+    // SAME statement as the stamp. Its own try: captureBriefRulesSnapshot never throws, and this catch makes sure a failure can
+    // never skip the stamp. Out of scope ⇒ null ⇒ the statement is byte-identical to before.
+    let briefRulesSnapshot: Awaited<ReturnType<typeof captureBriefRulesSnapshot>> = null;
+    try {
+      briefRulesSnapshot = await captureBriefRulesSnapshot({ id: taskId, type: contractCheck.type, stageId: contractCheck.stageId,
+        povId: contractCheck.povId });
+    } catch {
+      briefRulesSnapshot = null;
+    }
+    // The platform takes this snapshot only here, at the first stamp — so one already on the row was planted (a create path that did
+    // not strip the audit keys). The SAME stamp statement overwrites it: with the platform's own copy, or with null (never rendered,
+    // no fact) when this child is out of scope. No extra statement: stamp and removal are one write (the SN3 rule).
+    const briefRulesPlanted = BRIEF_RULES_SNAPSHOT_KEY in taskMeta;
+    if (briefRulesPlanted) {
+      log.warn({ taskId, securityEvent: true, errorCode: 'BRIEF_RULES_SNAPSHOT_REMOVED' },
+        'a briefRulesSnapshot was present before the first stamp — overwritten by the stamp (the platform did not take it)');
+    }
     const stampJson = JSON.stringify({
       protocol: resolved.protocol,
       protocolResolvedAt: resolvedAt,
       ...(snapshot ? { [DEVICE_SOURCES_SNAPSHOT_KEY]: snapshot } : {}),
       ...(configSnapshot ? { [CONFIG_SOURCES_SNAPSHOT_KEY]: configSnapshot } : {}),
+      ...(briefRulesSnapshot ? { [BRIEF_RULES_SNAPSHOT_KEY]: briefRulesSnapshot } : briefRulesPlanted ? { [BRIEF_RULES_SNAPSHOT_KEY]: null } : {}),
     });
     if (configSnapshot) {
       log.info({ taskId, state: configSnapshot.resolution.state, entries: configSnapshot.resolution.state === 'parsed' ? configSnapshot.resolution.entries.length : 0,

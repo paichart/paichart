@@ -38,6 +38,8 @@ import { RUNTIME_LIMITS } from '../../lib/validation/runtime-limits';
 import type { ExecBlock, Snapshot } from './snapshot';
 import { labLeafConfigSourcesReadRule, labLeafConfigSourcesReadRulePastAllowList } from './config-sources-arm';
 import { briefTaskFor, insertConfigSourcesReadRule, type ConfigSourcesReadRuleDecision, type ReadRuleAnchor } from '../../lib/agents/harness/config-sources-read-rule';
+import { withBriefRulesTask } from '../../lib/agents/harness/brief-rules';
+import { labBriefRules, type LabBriefRules, type LabBriefRulesResult } from './brief-rules-lever';
 const { CONSOLIDATED_SCHEMAS, TOOL_SCHEMAS } = require('../../lib/mcp/server/config/tool-schemas');
 const { zodToJsonSchema } = require('zod-to-json-schema');
 
@@ -80,6 +82,12 @@ export interface RebuildOptions {
    *  reads TODAY's Technical Writer row: identical today (96/96 stored producers), silently different after the next reseed.
    *  Refused when the execution froze no copy. `templatePromptOverride` (a candidate) still wins over it. */
   systemTemplateFrom?: 'frozen-config';
+  /** BRIEF-RULES (2026-12-12, brief-rules-lever.ts): which brief-rules snapshot the child renders — 'as-run' (default; byte for byte as
+   *  run), force-on from the stored root, or a pinned brief plant. Rendered by the SHIPPING `withBriefRulesTask` into the description
+   *  both builders read, exactly as the engine does. */
+  briefRules?: LabBriefRules;
+  /** The experiment directory (a briefRules plant file is relative to it). */
+  expDir?: string;
 }
 
 export interface RebuiltPrompt {
@@ -100,6 +108,8 @@ export interface RebuiltPrompt {
   hashes: { system: string; user: string; tools: string; protocol: string | null };
   notes: string[];
   /** Config sources read rule: the shipping gate's answer for this node, whether the rule was inserted into the brief, where, and why. */
+  /** BRIEF-RULES: the snapshot source, whether it rendered, and the pinned root sha (force-on / plant). */
+  briefRules: Omit<LabBriefRulesResult, 'raw'>;
   configSourcesReadRule: { gate: ConfigSourcesReadRuleDecision; rendered: boolean; source: 'as-run' | 'force-on' | 'force-on-unlisted'; anchor: ReadRuleAnchor | null;
     /** 'force-on-unlisted' only: the shipping decision asked again with the allow-list set aside (ON — every other condition held). */
     pastAllowList?: ConfigSourcesReadRuleDecision & { unlistedProtocol: string } };
@@ -238,14 +248,19 @@ export async function rebuildPrompt(snap: Snapshot, which: 'author' | 'reviewer'
     ruleOn = ruleStored;
     if (ruleGate.on && !ruleStored) notes.push('configSourcesReadRule: the gate answers ON, the stored execution ran without the rule — replayed as run (off); force with configSourcesReadRule: \'force-on\'');
   }
+  // BRIEF-RULES (2026-12-12): the engine renders withBriefRulesTask(briefTaskFor(task, readRule), snapshot) into BOTH builders.
+  const br = labBriefRules(`${which} ${b.exec.id}`, b.task as Record<string, any>, (snap.leg ?? null) as Record<string, any> | null, parsedResult(b)?.protocolInjection ?? null, opts.briefRules, opts.expDir ?? null);
+  if (br.note) notes.push(br.note);
+  // SYSTEM-ONLY (L-BRR parse bench): the user copy keeps today's brief; the block renders in the system HEAD copy only — as the engine.
   const briefTask = briefTaskFor(task, { on: ruleOn });
+  const systemBriefTask = withBriefRulesTask(briefTask, br.raw);
   const ruleAnchor = ruleOn ? insertConfigSourcesReadRule(task.description).anchor : null;
   if (ruleAnchor) notes.push(`configSourcesReadRule inserted ${ruleAnchor === 'after-block' ? 'after the brief\'s ## Config sources block' : 'after the description (the brief carries no ## Config sources heading line)'}`);
   const user = buildAgentPromptBody(briefTask, enhancedConfig, enhancedContext);
 
   // ── buildSystemPrompt (engine :1046-1085) ──
   const role = resolveAgentRole(config.agentRole, template.defaultRole, task.agentRole);
-  let base = resolvePromptPlaceholders(promptTemplate, role, buildContextSummary(briefTask as any));
+  let base = resolvePromptPlaceholders(promptTemplate, role, buildContextSummary(systemBriefTask as any));
   if (mcpToolNames.includes('services')) {
     base += await buildHubToolGuidance(mcpToolNames, { mCPTool: { findMany: async () => snap.mcpTools } }, { warn: () => {} });
     notes.push(`hub guidance built from the CURRENT ACTIVE mcp_tools rows (${snap.mcpTools.length}), not the rows at run time`);
@@ -271,6 +286,7 @@ export async function rebuildPrompt(snap: Snapshot, which: 'author' | 'reviewer'
     constraints: template.constraints ?? null,
     taskProtocol: resolveTaskProtocol({ title: task.title, metadata: task.metadata }),
     configSourcesReadRule: ruleOn,
+    ...(br.fact ? { briefRules: br.fact } : {}),
   }, db, { info: () => {}, warn: (o, m) => warns.push(`${m} ${JSON.stringify(o)}`) });
   for (const w of warns) notes.push(`injection warn: ${w}`);
   const system = blocks.map((x) => x.text).join('');
@@ -286,6 +302,7 @@ export async function rebuildPrompt(snap: Snapshot, which: 'author' | 'reviewer'
     maxTokens: config.maxTokens, temperature: config.temperature, llmConfigSource: { ...(b.exec.config ?? {}) }, maxToolTurns, inputContextSource,
     hashes: { system: sha256(system), user: sha256(user), tools: sha256(JSON.stringify(tools)), protocol: protocol ? sha256(protocol.text) : null },
     notes,
+    briefRules: { fact: br.fact, source: br.source, rendered: br.rendered, rootSha256: br.rootSha256, note: br.note },
     configSourcesReadRule: { gate: ruleGate, rendered: ruleOn, source: ruleSource, anchor: ruleAnchor, ...(pastAllowList ? { pastAllowList } : {}) },
   };
 }

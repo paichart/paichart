@@ -405,6 +405,8 @@ export const ErrorCode = {
   // run's own task or own child; and the approval-gate edge / born-COMPLETED rules. See lib/services/agent-run-key-scope.ts.
   AGENT_RUN_TARGET_NOT_OWN_TASK: 'AGENT_RUN_TARGET_NOT_OWN_TASK',
   AGENT_RUN_APPROVAL_GATE_REFUSED: 'AGENT_RUN_APPROVAL_GATE_REFUSED',
+  // BRIEF-RULES D10 (2026-12-12): an agent run changing a PIPELINE task's title or description. See lib/services/agent-run-key-scope.ts.
+  AGENT_PIPELINE_BRIEF_LOCKED: 'AGENT_PIPELINE_BRIEF_LOCKED',
 } as const;
 
 export type ErrorCodeType = typeof ErrorCode[keyof typeof ErrorCode];
@@ -432,6 +434,7 @@ function getStatusCodeForError(code: ErrorCodeType): number {
     case ErrorCode.APPROVAL_TASK_NOT_EXECUTABLE:
     case ErrorCode.AGENT_RUN_TARGET_NOT_OWN_TASK:
     case ErrorCode.AGENT_RUN_APPROVAL_GATE_REFUSED:
+    case ErrorCode.AGENT_PIPELINE_BRIEF_LOCKED:
       return 400;
     case ErrorCode.RECORD_NOT_FOUND:
     case ErrorCode.NOT_FOUND:

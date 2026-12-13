@@ -907,6 +907,8 @@ lib/agents/harness-template.ts
 lib/agents/harness/agentic-tool-loop.ts
 lib/agents/harness/apply-block-placeholder.ts
 lib/agents/harness/authoritative-result-read.ts
+lib/agents/harness/brief-rules-capture.ts
+lib/agents/harness/brief-rules.ts
 lib/agents/harness/build-agent-prompt-body.ts
 lib/agents/harness/chained-predecessors.ts
 lib/agents/harness/chained-record.ts
@@ -1715,6 +1717,7 @@ scripts/init-llm-settings.js
 scripts/leg-replay-lab/.gitignore
 scripts/leg-replay-lab/batch-transport.ts
 scripts/leg-replay-lab/blind.ts
+scripts/leg-replay-lab/brief-rules-lever.ts
 scripts/leg-replay-lab/chain.ts
 scripts/leg-replay-lab/config-sources-arm.ts
 scripts/leg-replay-lab/config-sources-patch.ts
@@ -1749,6 +1752,7 @@ scripts/leg-replay-lab/rebuild.ts
 scripts/leg-replay-lab/recorded-tools.ts
 scripts/leg-replay-lab/render-tree-protocols.ts
 scripts/leg-replay-lab/replay-prisma.ts
+scripts/leg-replay-lab/score-brr-writer.ts
 scripts/leg-replay-lab/score-csk.ts
 scripts/leg-replay-lab/score-csn.ts
 scripts/leg-replay-lab/score-cso.ts
@@ -1761,6 +1765,7 @@ scripts/leg-replay-lab/score-k2.ts
 scripts/leg-replay-lab/score-n2.ts
 scripts/leg-replay-lab/score-oa.ts
 scripts/leg-replay-lab/score-producer.ts
+scripts/leg-replay-lab/score-pubrev.ts
 scripts/leg-replay-lab/score-quote.ts
 scripts/leg-replay-lab/score-reviewer-bench.ts
 scripts/leg-replay-lab/score-synw.ts

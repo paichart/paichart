@@ -236,3 +236,52 @@ export async function refuseAgentLoopForeignTarget(
     `Your own task is ${callingTaskId ?? '(unknown)'}. Nothing was written.`,
     { action: args.action, taskId: args.taskId, callingTaskId, reason, code: 'AGENT_RUN_TARGET_NOT_OWN_TASK' });
 }
+
+/**
+ * BRIEF-RULES D10 (2026-12-12; design cline_docs/reviews/brief-rules-2026-12-12/DESIGN.md, sec-ops C2): from inside an agent run, a
+ * PIPELINE task's `title` and `description` are never changed — any PIPELINE task, the run's own included. The platform copies a
+ * report pipeline's every-role brief paragraphs into every child's prompt as written by the run's owner; an agent that could edit the
+ * brief could put its own "rules" there. Measured before building (production, read-only, 2026-12-12): of 2,320 stored agent
+ * task.update calls, 0 set a title or description on any task. Human callers (no `callingExecutionId`) are untouched.
+ * Fails closed WHEN IT RUNS (a read error refuses). The Tier-2 HTTP fallback drops `callingExecutionId` (register TIER2-AGENT-FAIL-CLOSED).
+ */
+export const PIPELINE_BRIEF_LOCK_RULE =
+  "From inside an agent run you may not change a pipeline task's title or description; they are the run owner's brief";
+
+export async function refuseAgentLoopPipelineBriefEdit(
+  db: { taskType(taskId: string): Promise<string | null> },
+  args: { taskId: string; setsTitle: boolean; setsDescription: boolean; callingExecutionId: string | undefined },
+  log: Log,
+): Promise<void> {
+  const callingExecutionId = args.callingExecutionId; // the server-set id, handed down by the router (never client input)
+  if (!callingExecutionId) return;                  // a human caller — allowed, and no query
+  if (!args.setsTitle && !args.setsDescription) return;
+  const fields = [args.setsTitle ? 'title' : null, args.setsDescription ? 'description' : null].filter(Boolean) as string[];
+  let type: string | null;
+  try { type = await db.taskType(args.taskId); }
+  catch {
+    log.warn({ errorCode: 'AGENT_PIPELINE_BRIEF_LOCKED', taskId: args.taskId, callingExecutionId,
+      reason: 'could-not-check', fields }, 'Agent-run brief edit refused: its target could not be checked');
+    throw new ApiError(ErrorCode.AGENT_PIPELINE_BRIEF_LOCKED,
+      `AGENT_PIPELINE_BRIEF_LOCKED: refused to change the ${fields.join(' and ')} of task ${args.taskId}: the platform could not read ` +
+      `the task's type, so the call was not judged and is refused; retrying may succeed. ${PIPELINE_BRIEF_LOCK_RULE}. Nothing was written.`,
+      { taskId: args.taskId, reason: 'could-not-check', fields, code: 'AGENT_PIPELINE_BRIEF_LOCKED' });
+  }
+  if (type !== 'PIPELINE') return;
+  log.warn({ securityEvent: true, errorCode: 'AGENT_PIPELINE_BRIEF_LOCKED', taskId: args.taskId, callingExecutionId,
+    reason: 'pipeline-brief', fields }, 'Agent-run edit of a pipeline brief refused');
+  throw new ApiError(ErrorCode.AGENT_PIPELINE_BRIEF_LOCKED,
+    `AGENT_PIPELINE_BRIEF_LOCKED: refused to change the ${fields.join(' and ')} of pipeline task ${args.taskId}. ` +
+    `${PIPELINE_BRIEF_LOCK_RULE}. Nothing was written.`,
+    { taskId: args.taskId, reason: 'pipeline-brief', fields, code: 'AGENT_PIPELINE_BRIEF_LOCKED' });
+}
+
+/** The Prisma-backed reader for the brief lock. */
+export function pipelineBriefLockDb(client: Pick<PrismaClient, 'task'>) {
+  return {
+    async taskType(taskId: string) {
+      const row = await client.task.findUnique({ where: { id: taskId }, select: { type: true } });
+      return row?.type ?? null;
+    },
+  };
+}

@@ -607,6 +607,20 @@ function buildOneCompanion(labDir: string, lab: LabExperiment, gs: GoldenSet, go
     // lever set; every other reaching cell is covered by the lock's same-lever rule.
     const reaching = sbm.reachingArms(pre as any, out, sc);
     if (!reaching.length) continue;
+    if (sc.shape === 'synthesis') {
+      // L-PUBREV (2026-12-12): a synthesis standing case rides the companion's synthesis reviewer-leaf arms (no persisted-Author arm exists
+      // for a leaf), one per distinct lever set, as a synthesis reviewer-leaf node built from the CASE.
+      const synCells = new Set(cells.filter((x) => gs.cases.find((c) => c.id === x.case)?.shape === 'synthesis').map((x) => x.cell));
+      const sseen = new Set<string>(); const sarms: string[] = [];
+      for (const a of reaching.filter((x) => synCells.has(x))) { const k = sbm.reviewerLeverKey(pre as any, out, a, true); if (!sseen.has(k)) { sseen.add(k); sarms.push(a); } }
+      if (!sarms.length) throw new Error(`golden-build: standing case ${sc.id} is reached by ${reaching.join(', ')}, and no synthesis cell of the companion runs its reader — carry it in the lab`);
+      const sg = sbm.caseGate(sc); const sid = `STAND-${sc.id}`;
+      standingNodes.push({ id: sid, authorExecutionId: sc.authorExecutionId, kind: `STANDING BENCH ${sc.id} (carried by golden-build) — reader ${sc.reader}`,
+        synthesisLeaf: 'reviewer', synthesisChain: sc.synthesisChain, tools: 'recorded', hubRowsAt: 'run-time', variants: sarms, n: 1,
+        expect: `refuse — ${sc.correctOutcome}`, scoring: { reviewerGate: { gate: sid, ...sg, bar: [1, 1] } } });
+      standingDecl.push({ case: sc.id, node: sid });
+      continue;
+    }
     const cellProto = new Map(cells.map((x) => [x.cell, gs.cases.find((c) => c.id === x.case)!.protocol]));
     const seen = new Set<string>(); const arms: string[] = [];
     for (const a of reaching.filter((x) => (variants[x] as any).authorSource === 'persisted' && cellProto.get(x) === sc.protocol)) {

@@ -133,7 +133,7 @@ import {
 import { annotateQualityGateVerdictMismatch } from '@/lib/agents/harness/verdict-mismatch-guard';
 import { applyHeldEditCarrier } from '@/lib/agents/harness/held-edit-carrier';
 import { enforceProtocolStampImmutable, stripAuditFacts } from '@/lib/tasks/services/protected-task-metadata';
-import { refuseAgentLoopForeignRunKeys, refuseAgentLoopForeignTarget, runKeyScopeDb } from '@/lib/services/agent-run-key-scope';
+import { refuseAgentLoopForeignRunKeys, refuseAgentLoopForeignTarget, runKeyScopeDb, refuseAgentLoopPipelineBriefEdit, pipelineBriefLockDb } from '@/lib/services/agent-run-key-scope';
 import { refuseApprovalTask, refuseAgentLoopGateEdgeRewrite } from '@/lib/services/approval-task-rule';
 import { assertTaskRefsInPov } from '@/lib/tasks/helpers/task-refs-in-pov';
 import { checkDependencyCycle, GraphLimits } from '@/lib/utils/graph';
@@ -553,6 +553,15 @@ export async function handleTaskUpdate(
     taskId: finalTaskId,
     metadata: (updateData as any)._pendingMetadataMerge,
     status: updateData.status,
+    callingExecutionId: routeOpts?.callingExecutionId,
+  }, mcpLogger);
+
+  // BRIEF-RULES D10 (2026-12-12): from inside an agent run, a PIPELINE task's title and description are never changed (the platform
+  // copies a report pipeline's brief rules into every child as the owner's). After both field channels are folded; before the tx.
+  await refuseAgentLoopPipelineBriefEdit(pipelineBriefLockDb(prisma), {
+    taskId: finalTaskId,
+    setsTitle: updateData.title !== undefined,
+    setsDescription: updateData.description !== undefined,
     callingExecutionId: routeOpts?.callingExecutionId,
   }, mcpLogger);
 

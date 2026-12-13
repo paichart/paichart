@@ -54,6 +54,9 @@ export type ServeTier = 'exact' | 'canonical' | 'services-tool' | 'repeat' | 'sa
   | 'objective-of-record'
   /** STEP 3 slice L (independent review F1): the faithful registration route — see `RecordedServeOptions.registerRoute`. */
   | 'register-descriptor' | 'register-endpoint' | 'unserved-register'
+  /** L-PUBREV ADDENDUM 2 (2026-12-12): a reviewer leaf's own-stage `project task.list` / own-POV `project pov.details`, answered from a
+   *  read-only capture of the shipping tool's output (synthesis-leaf.ts `platformReadAnswer`; residual R-PLATFORM-READ). */
+  | 'platform-read'
   /** Read-rule widening controls (2026-11-26, owner option (c)): a declared live-read line's descriptor fetch the record does not hold,
    *  answered from the descriptor's pinned published bytes (descriptor-fetch.ts). */
   | 'descriptor-fixture';
@@ -206,7 +209,11 @@ export interface RecordedToolServer {
 export interface RecordedServeOptions { registerRoute?: 'faithful';
   /** 2026-11-26 (descriptor-fetch.ts): answers a declared descriptor's `scrape_page` that NO stored call serves (tier `descriptor-fixture`);
    *  null ⇒ unserved, as before. Absent ⇒ every earlier experiment serves exactly as it did. */
-  descriptorFetch?: (tool: string, args: unknown) => unknown | null }
+  descriptorFetch?: (tool: string, args: unknown) => unknown | null;
+  /** L-PUBREV ADDENDUM 2 (2026-12-12): answers a platform READ that no stored call serves (tier `platform-read`); null ⇒ the stub, as
+   *  before. Asked AFTER the stored tiers (a call the record holds is served from the record) and before `same-action`. Absent ⇒
+   *  every earlier experiment serves exactly as it did. */
+  platformRead?: (tool: string, args: unknown) => unknown | null }
 
 /** The ONE field the shipping registration handler adds to its success result for a registration FROM a descriptor URL
  *  (service-registration-handler.js: `...(descriptorProvenance ? { registeredFromDescriptor: true } : {})`; pinned to that source
@@ -289,6 +296,10 @@ export function createRecordedToolServer(stored: StoredCall[], stub: unknown, op
       if (opts.descriptorFetch && tool === 'services') {
         const answer = opts.descriptorFetch(tool, args);
         if (answer !== null) { entry.tier = 'descriptor-fixture'; return answer; }
+      }
+      if (opts.platformRead && tool !== 'services') {
+        const answer = opts.platformRead(tool, args);
+        if (answer !== null) { entry.tier = 'platform-read'; return answer; }
       }
       if (tool !== 'services') {
         const act = actionOf(args);

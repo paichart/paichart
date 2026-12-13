@@ -236,6 +236,10 @@ export const AUDIT_STRIP_KEYS = [
   // leg's SYNTHESIZE ended unclosed over a settled child stage with a FAILED child. A forged copy would counterfeit a
   // terminalization record on exactly the runs forensics reads (the deadEndExempt / reactorBudgetExhausted precedent).
   'failedChildUnclosed',
+  // BRIEF-RULES (2026-12-12, cline_docs/reviews/brief-rules-2026-12-12/DESIGN.md D1): written ONLY by the platform at a report-pipeline
+  // child's FIRST execution (prepare-task-for-execution.ts, with the protocol stamp) — the brief's every-role paragraphs copied byte for
+  // byte. A client- or agent-writable copy would let anyone plant "rules" that render under the platform-copied label.
+  'briefRulesSnapshot',
 ] as const;
 
 /** The error code of the create-surface strip's warn (one per removed key; the KEY NAME and the surface — never a value). */

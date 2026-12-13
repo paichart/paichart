@@ -17,7 +17,10 @@
  *             of this run": the stored result does not carry the label).
  *   statuses of a cited number — `match` (the cited field holds the value somewhere in the evidence); `mismatch` (the field
  *             is there, the value is not); `unknown-field` (the evidence holds no such field); `unbound` (a mismatch held back
- *             because an evidence call was stored as a preview — a preview never contradicts).
+ *             because an evidence call was stored as a preview — a preview never contradicts). A LABEL-cited number has
+ *             no field, so it is never a mismatch: a value outside the run's aggregate values is counted `citedLabelMiss`
+ *             (v2, REPORTNUMBERS-AGGREGATE-ROWS-BINDING — v1 flagged correct quotes of other fields on an aggregate-naming
+ *             line: 13 of 13 L-BRR crib flags; label binding caught 0 of 12 known wrong numbers in the v1 corpus).
  *   uncited — every other number, listed with its form (pair "N of M", count word, percent, digit). A POINTER for the brief
  *             author, never "unsupported": 0 of 212 uncited numbers on the three 10 Dec reports were wrong.
  *
@@ -34,8 +37,9 @@
 import { reportTextLines } from './report-body';
 import type { EvidenceSource } from './derived-claims';
 
-/** 1 (2026-12-11): field/column/label citation, key-only binding, uncited list. */
-export const REPORT_NUMBERS_VERSION = 1;
+/** 1 (2026-12-11): field/column/label citation, key-only binding, uncited list.
+ *  2 (2026-12-13): a label-cited number outside the aggregate values is `citedLabelMiss`, never a mismatch. */
+export const REPORT_NUMBERS_VERSION = 2;
 export const MAX_LISTED_UNCITED = 200;
 export const MAX_LISTED_FLAGS = 50;
 const SENTENCE_CAP = 120;
@@ -53,6 +57,8 @@ export interface ReportNumbersFact {
     numbers: number;
     cited: { field: number; column: number; label: number };
     citedMatch: number; citedMismatch: number; citedUnknownField: number; citedUnbound: number;
+    /** v2: label-cited numbers not among the run's aggregate values — a binding miss, never a mismatch (no field to contradict). */
+    citedLabelMiss: number;
     uncited: { pair: number; word: number; percent: number; digit: number };
   };
   mismatches: Array<{ line: number; citedBy: CitedBy; field: string; claimed: number; fieldValues: { distinct: number; sample: number[] }; sentence: string; reason?: string }>;
@@ -249,7 +255,7 @@ export function computeReportNumbers(deliverable: string | null | undefined, evi
     version: REPORT_NUMBERS_VERSION, checked: false, reason: '', sourceTruncated,
     counts: {
       numbers: 0, cited: { field: 0, column: 0, label: 0 },
-      citedMatch: 0, citedMismatch: 0, citedUnknownField: 0, citedUnbound: 0,
+      citedMatch: 0, citedMismatch: 0, citedUnknownField: 0, citedUnbound: 0, citedLabelMiss: 0,
       uncited: { pair: 0, word: 0, percent: 0, digit: 0 },
     },
     mismatches: [], unknownFields: [], uncited: [],
@@ -294,6 +300,9 @@ export function computeReportNumbers(deliverable: string | null | undefined, evi
         continue;
       }
       if (valueIn(n.value, n.raw, fv.values)) { fact.counts.citedMatch++; continue; }
+      // v2: "some aggregate row metric of this run" names no field, so a miss contradicts nothing — the line's other numbers
+      // (a quoted `totals.events`, a count of not-listed IPs) are bound here only because the line names a label.
+      if (n.citedBy === 'label') { fact.counts.citedLabelMiss++; continue; }
       const distinct = [...new Set(fv.values)];
       const flag = { line: l.line, citedBy: n.citedBy, field, claimed: n.value, fieldValues: { distinct: distinct.length, sample: distinct.slice(0, 5) }, sentence };
       if (sourceTruncated) { fact.counts.citedUnbound++; Object.assign(flag, { reason: 'source-truncated' }); }

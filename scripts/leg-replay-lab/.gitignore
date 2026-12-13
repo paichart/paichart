@@ -1,3 +1,5 @@
 # Production snapshots (prod data incl. an assignee email), rendered historical seeds, and run outputs.
 cache/
+# a symlinked cache (a worktree pointing at another checkout's lab data) is a FILE to git: ignore that form too
+/cache
 runs/
