@@ -53,6 +53,7 @@ const { isNoAuthorStandaloneReportStamp } = require('../mcp/server/tools/advance
 // The five facts are no longer imported one by one: they are ENTRIES in the shared registry, and
 // the point of the registry is that this file cannot know one of them and forget another.
 import { stampExecutionNets } from './execution-nets';
+import { withSourceDataRendered } from './execution-system-prompt';
 import { resolveOwningLegProtocol, heldCaptureTakesDeviceScope, captureScopesFor, platformDriftAppliesToLane, type OwningLegResolution } from '@/lib/agents/harness/held-bytes/variant';
 import { readLegDeviceSources } from '@/lib/agents/harness/device-sources-read';
 import { readLegConfigSources } from '@/lib/agents/harness/config-sources-read';
@@ -112,6 +113,13 @@ export interface ExecutionCoreInput {
   harnessContext: ResolvedHarnessContext | null;
   /** WS1 Phase C: the per-execution protocol-injection FACT (adapter-computed at prompt build). */
   protocolInjection?: import('./execution-system-prompt').ProtocolInjectionFact | null;
+  /**
+   * SBPW lane 2 BELT (2026-12-16): what the user prompt's §6 actually carried of the platform-written source data, observed by BOTH
+   * adapters on the prompt they built (`buildAgentPromptBodyWithFacts`). Stamped as `protocolInjection.sourceDataRendered` ONLY when
+   * the §6 rendered something for it (status shown / not-carried); `absent` or omitted ⇒ no key, so every other result.json is
+   * byte-identical. Optional only so unit fixtures compile; both adapters pass it (pinned by test:sbpw-binding).
+   */
+  sourceDataRendered?: import('./execution-system-prompt').SourceDataRenderedFact | null;
   maxToolTurns: number;
   executionTimeoutMs: number;
   /** The RUNNING-start timestamp (engine: local new Date() at claim; adapter-supplied, R3). */
@@ -600,7 +608,8 @@ export async function runExecutionCore(input: ExecutionCoreInput, observers: Exe
       executionDegradation,
       protocolValidation,
       harnessContext,
-      protocolInjection,
+      // SBPW lane 2 belt: the observed §6 source-data fact rides inside the protocol-injection fact (only when §6 rendered one).
+      protocolInjection: withSourceDataRendered(protocolInjection, input.sourceDataRendered),
       turnCount,
       maxToolTurns,
       toolCallResults,

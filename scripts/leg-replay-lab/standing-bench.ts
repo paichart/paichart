@@ -85,6 +85,8 @@ export function armReaches(v: Variant, c: StandingCase, dir: string): string | n
   // cell) is not a lever on a standing case: the case's frozen record already ran on it. A different model or effort reaches every
   // `*_reviewer` reader (change_reviewer and derivation_reviewer share the infra tier).
   // golden v16 (HUB-COMPUTE Q-7): the `services` tool definition reaches every reader that holds `services` (every stored reader does).
+  // L-DAS (2026-12-14): the DISPOSITIONS-AT-SOURCE package (platform sections in §6, an edited child brief) reaches the Publication Reviewer.
+  if (c.reader === 'publication_reviewer' && ((v as any).dispositions || (v as any).childBrief)) return 'L-DAS report package (dispositions / childBrief)';
   if ((v as any).servicesToolDefs) return `services toolDefs ${(v as any).servicesToolDefs}`;
   // L-PUBREV (2026-12-12): the Publication Reviewer is a synthesis LEAF — its model is the leaf's own call (`authorModel` / `authorEffort`,
   // synthesis-leaf.ts refuses `reviewerModel`), production = the `synthesis` tier at effort high. Only synthesis reviewer-leaf nodes run it
@@ -140,7 +142,14 @@ export function reachingArmsWhy(exp: StandingExperiment, dir: string, c: Standin
 export function reviewerLeverKey(exp: StandingExperiment, dir: string, arm: string, synthesisLeaf = false): string {
   const v = exp.variants[arm];
   // L-PUBREV: on a SYNTHESIS case the reader's model is the leaf's own call (authorModel / authorEffort) — part of its lever key.
-  if (synthesisLeaf) return JSON.stringify({ base: reviewerLeverKey(exp, dir, arm), am: (v as any).authorModel ?? null, ae: (v as any).authorEffort ?? null });
+  if (synthesisLeaf) {
+    // L-DAS: the package's Reviewer-side levers are part of the key — EXCEPT an outcome plant and the draft source, which is a cell input written against the
+    // canary runs' own IPs (like an authorPlant), not a lever a standing case can carry.
+    // L-DAS stage 2: the Reviewer's DRAFT (stored-cut or a wb sample) is the fixed side of the cell, not a Reviewer-side lever.
+    const d = (v as any).dispositions ? { ...(v as any).dispositions, outcomePlant: undefined, reviewerDraft: undefined } : null;
+    const das = d || (v as any).childBrief ? { das: { d, cb: (v as any).childBrief ?? null, br: (v as any).briefRules ?? null } } : {};
+    return JSON.stringify({ base: reviewerLeverKey(exp, dir, arm), am: (v as any).authorModel ?? null, ae: (v as any).authorEffort ?? null, ...das });
+  }
   const read = (f: string) => { const p = path.join(dir, f); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : `?${f}`; };
   return JSON.stringify({ e: (v.edits ?? []).map(read), t: (v.templateEdits ?? []).map(read), rm: v.reviewerModel ?? null, re: v.reviewerEffort ?? null, ...((v as any).servicesToolDefs ? { st: (v as any).servicesToolDefs } : {}) });
 }

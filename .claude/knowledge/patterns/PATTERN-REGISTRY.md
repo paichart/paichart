@@ -4,7 +4,7 @@
 
 **Last Updated**: December 10, 2026
 
-**Total Patterns**: 76 documented patterns
+**Total Patterns**: 77 documented patterns
 
 ---
 
@@ -275,7 +275,13 @@
 
 ---
 
-## Security Patterns (15 patterns)
+## Security Patterns (16 patterns)
+
+### **agentic-security-review-checklist.md** - 90% Confidence ✅ (NEW - Dec 2026)
+**When to use**: Any change to what an agent reads, or to what the platform itself writes into an agent's context, a gate or a published report (new fact, render, opt-in, check, stamp, service answer shape)
+**Results**: 2026-12-13 → 12-16: two quarantine breakouts through side channels (SBPW S1/S2), a duplicate-key forgery, hidden-heading/padding/placeholder dodges, an 11 s persist stall, a re-role silent switch-off and a raw-count look-alike miss — all found by probing the built code, all fixed before switch-on
+**Key features**: 11 categories (quarantine breakout · authority & look-alikes · forging platform facts · saw = ships · where the switch lives · check evasion · agent-chosen requests · size & inflation · echo discipline · fail direction · scope of agent writes) · paste-in probes · standard fixes · pins with negative controls · ordered procedure
+**Anti-patterns**: reviewing the design not the build · pinning only the main path · a new wrapper tag · a gate input with no fail direction · echoing matched text
 <!-- COUNT CONVENTION: this number is validated by `npm run validate:patterns` and counts only
      `.md`-BACKED entries (heading form `### **file.md**`). "Inline guidance" entries, which
      have no pattern file, are deliberately NOT counted — there are 2 in this section. Do not

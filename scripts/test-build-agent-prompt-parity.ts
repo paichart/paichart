@@ -26,7 +26,7 @@ process.env.DATABASE_URL = process.env.DATABASE_URL
 import { agentExecutionEngine } from '../lib/services/agentExecutionEngine';
 import { buildAgentPromptBody } from '../lib/agents/harness/build-agent-prompt-body';
 
-const engineBuild = (t: any, c: any, x: any): string => (agentExecutionEngine as any).buildAgentPrompt(t, c, x);
+const engineBuild = (t: any, c: any, x: any): string => (agentExecutionEngine as any).buildAgentPrompt(t, c, x).text; // SBPW lane 2: returns { text, sourceDataRendered }
 
 let passed = 0, failed = 0;
 const failures: string[] = [];

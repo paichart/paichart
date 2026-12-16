@@ -17,6 +17,7 @@ import { extractServiceCallRecords } from './raw-tool-witness';
 import { computeDerivedClaims } from './derived-claims';
 import { computeReportNumbers } from './report-numbers';
 import { computeQuoteFidelity } from './quote-fidelity';
+import { computeSourceBlockCompare } from './source-block-compare-enrichment';
 import {
   REPORT_MEASURES_VERSION, reportMeasuresPoint, buildRunIdentity, buildPublicationReviewerVerdict,
   ACQUIRER_ROLE, HARVESTER_ROLE, WRITER_ROLE, PUBLICATION_REVIEWER_ROLE,
@@ -99,9 +100,18 @@ export async function computeReportMeasures(prisma: ReportMeasuresPrisma, input:
         }
         : { pairedAgainst: ACQUIRER_ROLE, checked: false, reason: acq.reason };
     }
+    // MOVE 1b D8: the per-block LOCATORS of the result.json `sourceBlockCompare` fact (which anchor, which line, paired with which
+    // recorded call, or the parse error CODE) — operator-only. The same function and the same recorded-chain resolution as the fact.
+    if (input.agentRole === WRITER_ROLE || input.agentRole === HARVESTER_ROLE) {
+      const sbc = await computeSourceBlockCompare(prisma as never, { agentRole: input.agentRole, executionId: input.executionId,
+        finalResponse: input.finalResponse, ownToolCalls: [] });
+      out.sourceBlockLocators = { checked: sbc.fact.checked, ...(sbc.fact.reason ? { reason: sbc.fact.reason } : {}),
+        acquirerExecutionId: sbc.fact.source?.acquirerExecutionId ?? null, blocks: sbc.locators };
+    }
     if (input.agentRole !== WRITER_ROLE && input.agentRole !== HARVESTER_ROLE) out.note = 'unexpected-role';
     return out;
   } catch (err) {
-    return { ...head, error: 'enrichment-error', message: err instanceof Error ? err.message.slice(0, 200) : 'unknown' };
+    // F8 (sec-ops MOVE1B build review, D9): the error NAME only — a message from parsing agent text can quote that text.
+    return { ...head, error: 'enrichment-error', errorName: err instanceof Error ? err.name : 'unknown' };
   }
 }

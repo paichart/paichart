@@ -233,6 +233,45 @@ text along with them. **That accidental protection is removed on purpose**, and 
   characters, no labelled paragraphs, or any error ⇒ nothing is copied and the run works as before. Logs carry counts and hashes,
   never the text.
 
+## 11. Platform-written report sections
+
+When a report brief carries a `DISPOSITION SPEC`, the platform writes three sections of the report itself (each IP's first matching
+rule, the containment candidates, the email summary), and shows the same bytes to the Writer and the Reviewer. Controls:
+
+- **Values come only from the services' own answers.** The platform reads the recorded results of real service calls, matched by the
+  service's registry id to the platform's own active services; it never uses a label an agent wrote, nor the agents' own text. A call it
+  cannot vouch for (cut off, failed, not the platform's service) makes the table "not computed", never a guess.
+- **The spec is the owner's, snapshotted.** It is taken once per agent from the pipeline brief into a platform-only field, checked
+  (small closed grammar, injection detector, platform services only) and fingerprinted; an invalid spec stops the run before any model
+  call. The sections name their authors: the match is the platform's, the suggestion word is the owner's table's, the decision is the
+  reader's — never "the platform recommends".
+- **A draft cannot forge them.** Headings are found with the reference markdown parser (run in a worker with a time limit, before the
+  save), compared as a reader sees them (entities decoded, hidden characters and look-alike letters normalised), and the result is
+  parsed again to check it. Anything the Writer wrote under these headings is removed; when a draft cannot be checked, lines that look
+  like the headings are withheld and the report says so. Removals, look-alikes and unchecked drafts are logged as security events.
+- **Known limits** (accepted, recorded): a curated look-alike map, not the full Unicode table; on an unchecked draft only the heading
+  lines are withheld; a person who can edit a task can plant a copy in an agent's context (the report itself is unaffected).
+
+---
+
+## 12. Platform-written data and release binding (December 2026)
+
+**Side channels into the quarantine.** Agent output reaches another agent inside a quoted block, and the platform neutralises any attempt to close that block. Every OTHER string the platform renders next to it must be held to the same rule: service and tool names, argument echoes, table cells, labels. Hold names and addresses to a strict pattern (a placeholder otherwise), and neutralise the whole platform-written block once. In December 2026 two such fields — an IP list the agent sent and a tool name — would have closed the block; both were caught before switch-on.
+
+**What ships is what was judged.** A report is released only if its content is byte-for-byte what the reviewing agent saw, from the run it judged. The platform hashes the section it showed and the prompt it actually sent, and compares both with what it places in the report; any difference, missing record or failed read withholds release.
+
+**Switches agents cannot touch.** A safety check is switched on by text agents cannot edit (the pipeline's own brief) or by a record the platform wrote, never by a field a task or agent can change. When the check applies and its result is missing, the outcome is a refusal, not a skip. An ambiguous switch (written twice) counts as unavailable, not on.
+
+**Checks that can be dodged.** A mechanical check is only as good as its blind spots. Text moved into a quote or a comment, spelled with look-alike letters, or JSON with a repeated key can pass a check a reader would fail. The platform matches on a normalised form, excuses a quote only when it is verifiably the service's own text, and treats a repeated key as a difference.
+
+**Answers to requests an agent chose.** When the platform shows "what the service returned", it also states what was asked: the code an agent sent, by hash, and whether it equals the brief's. It shows the bytes of the platform's own registered services only; a user-registered service is named as such.
+
+**Inputs an attacker can make large.** A payload an attacker can inflate must not stall the platform or get cut mid-value. Checks run under a work budget and parsers in a time-limited worker. A section over its cap is shown whole or not at all, with the reason named.
+
+**Echo discipline.** Messages, stamps and logs repeat only closed reason words, counts, ids and grammar-checked names — never draft text, service text or error messages that may quote their input.
+
+**Errors refuse.** Any fact the platform computes can only make an outcome stricter. A fact that cannot be computed or read withholds release; it is never read as "nothing wrong".
+
 ---
 
 ## What generalises beyond this platform

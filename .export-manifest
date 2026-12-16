@@ -8,6 +8,7 @@
 .claude/knowledge/patterns/agent-output-trustworthiness-defense-stack-pattern.md
 .claude/knowledge/patterns/agent-prompt-assembly-pattern.md
 .claude/knowledge/patterns/agent-template-gold-standard-pattern.md
+.claude/knowledge/patterns/agentic-security-review-checklist.md
 .claude/knowledge/patterns/analytics-data-flow-pattern.md
 .claude/knowledge/patterns/api-efficiency-patterns.md
 .claude/knowledge/patterns/api-security-withPOVAccess-pattern.md
@@ -857,6 +858,7 @@ docs/GLOSSARY.md
 docs/HOW-CHANGE-LEGS-STAY-ACCURATE.md
 docs/HOW-IT-WORKS.md
 docs/HOW-REPORTS-STAY-ACCURATE.md
+docs/HOW-SOURCE-DATA-IS-CHECKED.md
 docs/INSTALL.md
 docs/KNOWN-LIMITATIONS.md
 docs/KUBERNETES-SERVICE.md
@@ -870,6 +872,7 @@ docs/PROGRAMS.md
 docs/PROJECTS-AND-SERVICES.md
 docs/READING-A-RUN.md
 docs/README.md
+docs/REPORT-PIPELINE-OR-CHAT.md
 docs/RUNNING.md
 docs/SECURITY.md
 docs/SELF-HOST-KEPT-FILES.md
@@ -930,6 +933,12 @@ lib/agents/harness/device-sources.ts
 lib/agents/harness/diagnostic-retry.ts
 lib/agents/harness/dialect-lint-enrichment.ts
 lib/agents/harness/dialect-lint.ts
+lib/agents/harness/disposition-chain.ts
+lib/agents/harness/disposition-placement-pre.ts
+lib/agents/harness/disposition-render.ts
+lib/agents/harness/disposition-report.ts
+lib/agents/harness/disposition-rules.ts
+lib/agents/harness/disposition-spec-capture.ts
 lib/agents/harness/evidence-grading.ts
 lib/agents/harness/execution-quality.ts
 lib/agents/harness/file-compare-quote-seam.ts
@@ -974,6 +983,7 @@ lib/agents/harness/leg-reviewers.ts
 lib/agents/harness/live-evidence-enrichment.ts
 lib/agents/harness/live-evidence-render.ts
 lib/agents/harness/live-evidence.ts
+lib/agents/harness/markdown-outline.ts
 lib/agents/harness/marker-presence.ts
 lib/agents/harness/mechanical-nets.ts
 lib/agents/harness/net-context.ts
@@ -985,6 +995,7 @@ lib/agents/harness/plan-spawn-carry.ts
 lib/agents/harness/plan-witness-stop-sentence.ts
 lib/agents/harness/plan-witness.ts
 lib/agents/harness/platform-drift-run.ts
+lib/agents/harness/platform-service.ts
 lib/agents/harness/prepare-task-for-execution.ts
 lib/agents/harness/program-apply-guide.ts
 lib/agents/harness/program-protocol.ts
@@ -998,6 +1009,8 @@ lib/agents/harness/redact-artifact-secrets.ts
 lib/agents/harness/render-pipeline-context.ts
 lib/agents/harness/render-rollback-containment.ts
 lib/agents/harness/report-body.ts
+lib/agents/harness/report-dispositions.ts
+lib/agents/harness/report-gate-carrier.ts
 lib/agents/harness/report-measures-enrichment.ts
 lib/agents/harness/report-measures.ts
 lib/agents/harness/report-numbers.ts
@@ -1008,6 +1021,14 @@ lib/agents/harness/rollback-containment-enrichment.ts
 lib/agents/harness/rollback-containment.ts
 lib/agents/harness/sanitize-chained-output.ts
 lib/agents/harness/service-descriptors-derivation.ts
+lib/agents/harness/source-block-compare-enrichment.ts
+lib/agents/harness/source-block-compare.ts
+lib/agents/harness/source-data-capture.ts
+lib/agents/harness/source-data-chain.ts
+lib/agents/harness/source-data-copies.ts
+lib/agents/harness/source-data-frame.ts
+lib/agents/harness/source-data-sha.ts
+lib/agents/harness/source-data.ts
 lib/agents/harness/source-field-bounds.ts
 lib/agents/harness/spec-check-shared.ts
 lib/agents/harness/strip-tool-call-results.ts
@@ -1724,6 +1745,7 @@ scripts/leg-replay-lab/config-sources-patch.ts
 scripts/leg-replay-lab/derive-edits.py
 scripts/leg-replay-lab/descriptor-fetch.ts
 scripts/leg-replay-lab/device-comparison-patch.ts
+scripts/leg-replay-lab/dispositions-lever.ts
 scripts/leg-replay-lab/edit-overlap-lever.ts
 scripts/leg-replay-lab/edits.ts
 scripts/leg-replay-lab/fixture-tools.ts
@@ -1757,6 +1779,7 @@ scripts/leg-replay-lab/score-csk.ts
 scripts/leg-replay-lab/score-csn.ts
 scripts/leg-replay-lab/score-cso.ts
 scripts/leg-replay-lab/score-cst.ts
+scripts/leg-replay-lab/score-das.ts
 scripts/leg-replay-lab/score-edits.ts
 scripts/leg-replay-lab/score-g2.ts
 scripts/leg-replay-lab/score-g3.ts
@@ -1815,6 +1838,7 @@ scripts/replay-completion-anchored.ts
 scripts/replay-containment.ts
 scripts/replay-contract-propagation.ts
 scripts/replay-dialect-lint.ts
+scripts/replay-dispositions.ts
 scripts/replay-form-check.ts
 scripts/replay-form-correction.ts
 scripts/replay-held-capture.sh
@@ -1829,6 +1853,7 @@ scripts/replay-plan-contract.ts
 scripts/replay-program-apply-guide.ts
 scripts/replay-r10-versions.sh
 scripts/replay-r10-versions.ts
+scripts/replay-report-gate.ts
 scripts/replay-report-measures.ts
 scripts/replay-report-preload.js
 scripts/replay-reviewer-warnings.ts
@@ -1836,6 +1861,7 @@ scripts/replay-rollback-containment.ts
 scripts/replay-run-key-scope.ts
 scripts/replay-service-descriptors.ts
 scripts/replay-snapshot-gc.sh
+scripts/replay-source-data-placement.ts
 scripts/report-form-correction-kill-criteria.sh
 scripts/report-mechanism-inventory.sh
 scripts/report-number-invitations.ts
@@ -1906,6 +1932,7 @@ scripts/test-auth-manager.ts
 scripts/test-authoritative-result-read.ts
 scripts/test-base-event-emitter-lazy.ts
 scripts/test-bc19-lost-update-guards.ts
+scripts/test-brief-rules.ts
 scripts/test-build-agent-prompt-body.ts
 scripts/test-build-agent-prompt-parity.ts
 scripts/test-byok-fail-fast-parity.ts
@@ -1954,6 +1981,7 @@ scripts/test-dialect-lint-enrichment.ts
 scripts/test-dialect-lint.ts
 scripts/test-direct-handler-migration.ts
 scripts/test-discover-payload-budget.ts
+scripts/test-disposition-rules.ts
 scripts/test-domain-carry-pins.ts
 scripts/test-dual-path-timeout-parity.ts
 scripts/test-dual-representation.ts
@@ -2117,6 +2145,8 @@ scripts/test-registry-endpoint-parity.ts
 scripts/test-registry-field-parity.ts
 scripts/test-registry-schema-regression.ts
 scripts/test-replay-nets-held.ts
+scripts/test-report-dispositions.ts
+scripts/test-report-gate-carrier.ts
 scripts/test-report-md-decision.ts
 scripts/test-report-measures.ts
 scripts/test-requirements-guidance-anchors.ts
@@ -2135,6 +2165,7 @@ scripts/test-routes-oauth-discovery.ts
 scripts/test-routes-oauth-flow.ts
 scripts/test-routes-orchestrator.ts
 scripts/test-run-disposition.ts
+scripts/test-sbpw-binding.ts
 scripts/test-sdk-request-options-coverage.ts
 scripts/test-security-invariants.ts
 scripts/test-seed-model-params-guard.ts
@@ -2149,6 +2180,8 @@ scripts/test-settings-redaction.ts
 scripts/test-shared-pool-listen-replay.ts
 scripts/test-shared-prisma-disconnect.ts
 scripts/test-skip-path-honesty.ts
+scripts/test-source-block-compare.ts
+scripts/test-source-data.ts
 scripts/test-spec-topology-parity.ts
 scripts/test-sse-event-sequence.ts
 scripts/test-stage-metadata-merge.ts

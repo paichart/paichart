@@ -60,6 +60,7 @@ import { TriggeredBySchema, type TriggeredBy } from './types/triggered-by';
 import { logActivityWithDetails } from '@/lib/tasks/services/taskActivityService';
 import { TaskActivityAction } from '@/lib/types/activity';
 import { prepareTaskForExecutionWithRecord } from '@/lib/agents/harness/prepare-task-for-execution';
+import type { SourceDataShown } from '@/lib/agents/harness/source-data-chain';
 import { classifyOrchestratorReExecution, enforceOrchestratorReExecutionRules } from './orchestrator-reexecution';
 import { refuseApprovalTask } from './approval-task-rule';
 import { buildExecutionContext } from './execution-context-build';
@@ -96,6 +97,9 @@ export const SERVER_RESERVED_CONTEXT_KEYS = [
   // written explicitly below, value or delete, so a forwarded context can never supply either.
   'orchestratorReExecution',
   'chainedPredecessors',
+  // SBPW lane 2 (2026-12-16): what the execution's §6 carried of the platform-written source data — read by the report release
+  // binding (source-data-not-bound). Written explicitly below, value or delete, from the chain prepare returned.
+  'sourceDataShown',
 ] as const;
 
 /**
@@ -277,8 +281,9 @@ export async function createAgentExecution(
 
   let chainedInputContext: Record<string, unknown> | null;
   let chainedPredecessors: ChainedRecord;
+  let sourceDataShown: SourceDataShown | undefined;
   try {
-    ({ context: chainedInputContext, record: chainedPredecessors } = await prepareTaskForExecutionWithRecord(args.taskId, {
+    ({ context: chainedInputContext, record: chainedPredecessors, sourceDataShown } = await prepareTaskForExecutionWithRecord(args.taskId, {
       status: args.status,
       skipChaining: args.skipChaining,
     }));
@@ -407,7 +412,7 @@ export async function createAgentExecution(
         status: args.status,
         config: frozenConfig as any,
         context: buildExecutionContext(args.contextExtras, validatedTriggeredBy, {
-          reExecutionOfExecutionId, orchestratorReExecution, chainedPredecessors,
+          reExecutionOfExecutionId, orchestratorReExecution, chainedPredecessors, sourceDataShown,
         }) as any,
         logs: args.logs ?? [],
         // A RUNNING execution has, by definition, already started → stamp startTime now. SCHEDULED uses its

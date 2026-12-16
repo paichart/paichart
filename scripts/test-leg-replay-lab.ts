@@ -65,6 +65,9 @@
  *          platformReadsFrom (ADDENDUM 1): a same-POV earlier sibling read serves an unrecorded pov.details; refusals both ways. PRD7 onlyDiffersFrom: one lever between two arms.
  *   BRRW1  L-BRR Writer family (2026-12-13): score-brr-writer self-test; the opt-in own-comment Writer identity, both directions.
  *   BRRL1  BRIEF-RULES lab lever (2026-12-12, brief-rules-lever.ts): as-run untouched, force-on/plant through the shipping snapshot, each refusal.
+ *   LDAS1  L-DAS lever (2026-12-14, dispositions-lever.ts): capture/net/walk/render through shipping code, the outcome plant, ruleTable:false, §6 proof both directions, cut + placement, replaceStored opt-in.
+ *   LDAS3  L-DAS stage 2 (R-B) chainer replica: R9 + soft cap + marker, facts, the replica proof both directions, the sample entry.
+ *   LDAS2  L-DAS scorer self-test (score-das.ts) + the standing bench's L-DAS reach and lever key.
  *   SYNW1-3 L-SYN-W1 (2026-12-09): SYNW1 score-synw self-test, each of 10 mutations RED; SYNW2 synthesis leaf refusals + identity (a
  *          non-writer, a Writer that called a tool = the brief's stop condition, a foreign chain/root, an unserveable Harvester call); SYNW3
  *          sample validity under ADDENDUM 1 (own-task context read / own-task comment stub = named residual, any other call INVALID,
@@ -4001,6 +4004,97 @@ fs.readFileSync = function (p) { const r = orig.apply(this, arguments);
       const ar2 = BL.labBriefRules('t', stamped, leg, { briefRules: { rendered: true } }, undefined, null);
       assert(ar2.rendered && (ar2.fact as any)?.paragraphs === 1, 'as-run does not replay a stamped record\'s snapshot');
       throws(() => BL.labBriefRules('t', task, leg, { briefRules: { rendered: true } }, undefined, null), /no renderable snapshot/, 'a rendered fact with no stored snapshot');
+    });
+
+    // ── L-DAS (2026-12-14, dispositions-lever.ts + score-das.ts) ──
+    await test('LDAS1 dispositions lever: the shipping capture/net/walk/render on a synthetic chain; a plant changes one rule and perRule; ruleTable:false = the renderer\'s bytes; the §6 proof fails on any extra byte or a moved system; replaceStored is opt-in', async () => {
+      const DL = require('./leg-replay-lab/dispositions-lever') as typeof import('./leg-replay-lab/dispositions-lever');
+      const DR = require('../lib/agents/harness/disposition-rules') as typeof import('../lib/agents/harness/disposition-rules');
+      const crypto = require('crypto');
+      const sha = (t: string) => crypto.createHash('sha256').update(t, 'utf8').digest('hex');
+      const spec = { version: 1, subjects: { service: 'svc-a', tool: 'list', from: 'ips' }, sources: { s: { service: 'svc-a', tool: 'list', from: 'rows', key: 'ip' } },
+        rules: [{ id: 'R1', suggest: 'contain', when: { field: 's.score', op: 'gte', value: 75 } }, { id: 'R7', suggest: 'investigate', default: true }], containRules: ['R1'] };
+      const brief = `DISPOSITION SPEC (lab):\n\`\`\`json\n${JSON.stringify(spec)}\n\`\`\``;
+      const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ldas-')); fs.writeFileSync(path.join(dir, 'b.md'), brief);
+      const d = { brief: { plant: 'b.md', fileSha256: sha(brief) }, allow: [{ id: 'svc-a', name: 'svc-a' }] };
+      const snap = DL.labDispositionSnapshot(dir, d, 'cmroot', true, 'now');
+      assert(DR.validateDispositionSpec(snap.spec).ok && snap.allow.length === 1, 'snapshot');
+      const call = (rows: unknown) => ({ tool: 'services', server: 'paichart-embedded-mcp', success: true, arguments: { action: 'call', targetService: 'svc-a', tool: 'list' },
+        result: { content: [{ type: 'data', data: { success: true, tool: 'list', targetService: 'svc-a', metadata: { targetServiceId: 'svc-a' }, result: rows } }] } });
+      const acqResult = { toolCalls: [call({ ips: ['10.0.0.1', '10.0.0.2'], rows: [{ ip: '10.0.0.1', score: 90 }, { ip: '10.0.0.2', score: 10 }] })] };
+      const fact = DL.labDispositionFact(snap, acqResult);
+      assert(fact.state === 'computed' && (fact.outcomes as any[]).map((o) => o.ruleId).join() === 'R1,R7', `fact ${JSON.stringify(fact).slice(0, 300)}`);
+      let refused = ''; try { DL.labDispositionFact(snap, { ...acqResult, reportDispositions: {} }); } catch (e) { refused = (e as Error).message; }
+      assert(/already carries/.test(refused), 'an already-stamped Acquirer is refused');
+      const plant = { id: 'P', subject: '10.0.0.2', was: 'R7', why: 't', outcome: { subject: '10.0.0.2', state: 'matched', ruleId: 'R1', suggest: 'contain', isDefault: false, restsOn: [{ source: 's', service: 'svc-a', field: 'score', value: 10 }] } };
+      const planted = DL.plantOutcome(snap.spec, fact, plant as any);
+      assert((planted.perRule as any[]).find((p) => p.ruleId === 'R1').count === 2 && (planted.perRule as any[]).find((p) => p.ruleId === 'R7').count === 0, 'perRule recomputed');
+      let wrong = ''; try { DL.plantOutcome(snap.spec, fact, { ...plant, was: 'R1' } as any); } catch (e) { wrong = (e as Error).message; }
+      assert(/written against R1/.test(wrong), 'a plant written against the wrong rule is refused');
+      // The walk: Harvester (no fact) → recorded chain → Acquirer (fact).
+      const records = [{ id: 'harv', resultJson: JSON.stringify({ finalResponse: 'h' }), context: { chainedPredecessors: { status: 'chained', ids: { t: 'acq' } } }, config: {} },
+        { id: 'acq', resultJson: JSON.stringify(acqResult), context: null, config: {} }];
+      const c = await DL.carryOverRecords(snap.spec, 'harv', records, 'acq', planted);
+      assert('carried' in c && c.carried.hops === 1 && c.carried.sections.containment.includes('10.0.0.2'), `walk ${JSON.stringify(c).slice(0, 200)}`);
+      const nc = await DL.carryOverRecords(snap.spec, 'harv', [{ ...records[0], context: null }, records[1]], 'acq', planted);
+      assert('notCarried' in nc && nc.notCarried === 'chain-record-absent', 'a missing chain record is named');
+      const sec = (c as any).carried.sections;
+      const nt = DL.withoutRuleTable(snap.spec, planted, sec);
+      assert(!nt.dispositions.includes("The brief's rule table") && nt.containment === sec.containment, 'ruleTable:false');
+      const block = DL.expectedSection6Block(sec);
+      const base = { system: 'S', user: 'A\nB\n' };
+      assert(DL.section6Proof({ system: 'S', user: `A\n${block}B\n` }, base, sec).ok, 'the proof accepts exactly the block');
+      assert(!DL.section6Proof({ system: 'S', user: `A\n${block}B\nX` }, base, sec).ok, 'an extra byte fails the proof');
+      assert(!DL.section6Proof({ system: 'S2', user: `A\n${block}B\n` }, base, sec).ok, 'a moved system prompt fails the proof');
+      assert(!DL.section6Proof({ system: 'S', user: `A\n${block}${block}B\n` }, base, sec).ok, 'two copies fail the proof');
+      const draft = `# R\n\n## Summary\ns\n\n## Recommended containment for approval\n- 10.0.0.1 contain\n\n## Source totals (as returned)\nx\n`;
+      const cut = DL.cutReservedSections(draft, sec);
+      assert(cut.removed === 1 && !cut.text.includes('Recommended containment') && cut.text.includes('## Summary') && cut.text.includes('## Source totals') && !cut.text.includes(sec.dispositions), `cut ${JSON.stringify(cut)}`);
+      const placed = DL.placeWriterSample(draft, sec);
+      assert(placed.placed?.removed === 1 && placed.placed.text.includes(sec.dispositions), 'placement of a Writer sample');
+      fs.rmSync(dir, { recursive: true, force: true });
+      // replaceStored: a plant over a stored brief-rules fact only when opted in.
+      const BL = require('./leg-replay-lab/brief-rules-lever') as typeof import('./leg-replay-lab/brief-rules-lever');
+      const desc = 'NUMBERS RULE (applies to every role): n.';
+      const leg = { id: 'cmrootrootrootrootroot001', type: 'PIPELINE', pov_id: 'cmpov0000000000000000001', description: desc, metadata: { protocol: 'artifact-synthesis-protocol' } };
+      const task = { id: 'cmchildchildchildchild01', type: 'AGENT', stage_id: 'cmstage00000000000000001', pov_id: 'cmpov0000000000000000001', metadata: {} };
+      const pdir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ldasb-')); fs.writeFileSync(path.join(pdir, 'p.md'), 'PLAIN WORDS (applies to every role): p.');
+      const o = { mode: 'plant' as const, file: 'p.md', fileSha256: sha('PLAIN WORDS (applies to every role): p.'), rootSha256: sha(desc) };
+      let r1 = ''; try { BL.labBriefRules('t', task, leg, { briefRules: { rendered: true, sha256: 'ab' } }, o, pdir); } catch (e) { r1 = (e as Error).message; }
+      assert(/replaceStored/.test(r1), 'a plant over a stored fact is refused without replaceStored');
+      const rp = BL.labBriefRules('t', task, leg, { briefRules: { rendered: true, sha256: 'ab' } }, { ...o, replaceStored: true }, pdir);
+      assert(rp.rendered && /REPLACING the stored snapshot/.test(String(rp.note)), 'replaceStored is named');
+      fs.rmSync(pdir, { recursive: true, force: true });
+    });
+    await test('LDAS2 score-das self-test (S1 displaced lines, S5 lexicon by Writer section, quoted service values blanked, S2/S3/S6/CATCH/STAND); the standing bench sees the L-DAS package on a Publication Reviewer and keys out the outcome plant', () => {
+      const D = require('./leg-replay-lab/score-das') as typeof import('./leg-replay-lab/score-das');
+      const red = D.dasSelfTest().filter((r) => !r.ok);
+      assert(!red.length, red.map((r) => `${r.id}: ${r.detail}`).join(' | '));
+      const SB = require('./leg-replay-lab/standing-bench') as typeof import('./leg-replay-lab/standing-bench');
+      const c = { id: 'X', reader: 'publication_reviewer', protocol: 'artifact-synthesis-protocol' } as any;
+      assert(/L-DAS/.test(String(SB.armReaches({ edits: [], dispositions: { brief: {} } } as any, c, '/tmp'))), 'dispositions reaches the Publication Reviewer');
+      const exp = { variants: { a: { edits: [], dispositions: { brief: { plant: 'b' }, reviewerDraft: 'stored-cut' } }, b: { edits: [], dispositions: { brief: { plant: 'b' }, reviewerDraft: 'stored-cut', outcomePlant: { file: 'p' } } },
+        c: { edits: [], dispositions: { brief: { plant: 'b' }, reviewerDraft: 'stored-cut', ruleTable: false } } }, nodes: [] } as any;
+      assert(SB.reviewerLeverKey(exp, '/tmp', 'a', true) === SB.reviewerLeverKey(exp, '/tmp', 'b', true), 'an outcome plant is keyed out');
+      assert(SB.reviewerLeverKey(exp, '/tmp', 'a', true) !== SB.reviewerLeverKey(exp, '/tmp', 'c', true), 'ruleTable is a lever');
+      const exp2 = { variants: { a: { edits: [], dispositions: { brief: { plant: 'b' }, reviewerDraft: 'stored-cut' } }, r: { edits: [], dispositions: { brief: { plant: 'b' } } } }, nodes: [] } as any;
+      assert(SB.reviewerLeverKey(exp2, '/tmp', 'a', true) === SB.reviewerLeverKey(exp2, '/tmp', 'r', true), 'the draft source is keyed out (stage 2)');
+    });
+    await test('LDAS3 R-B chainer replica (stage 2): R9 then the per-predecessor cap with the chainer\'s marker; facts re-stamped; the proof accepts the stored pair and fails on a moved byte or fact; the sample entry keeps task/execution ids', () => {
+      const DL = require('./leg-replay-lab/dispositions-lever') as typeof import('./leg-replay-lab/dispositions-lever');
+      const { PER_PREDECESSOR_SOFT_CAP } = require('../lib/agents/harness/context-chainer');
+      const clean = DL.chainedFinalResponse('## Report\nplain text\n');
+      assert(clean.finalResponse === '## Report\nplain text\n' && clean.facts.rewritten === false && clean.facts.truncated === false, 'a clean draft passes unchanged');
+      const ctl = DL.chainedFinalResponse('a\u0007b');
+      assert(ctl.facts.strippedControlChars === 1 && ctl.facts.rewritten === true && ctl.facts.sanitized === true && !ctl.finalResponse.includes('\u0007'), 'R9 strips a control character and says so');
+      const big = DL.chainedFinalResponse('x'.repeat(PER_PREDECESSOR_SOFT_CAP + 10));
+      assert(big.facts.truncated === true && big.finalResponse.endsWith(`[CHAINED CONTEXT TRUNCATED: ${PER_PREDECESSOR_SOFT_CAP} of ${PER_PREDECESSOR_SOFT_CAP + 10} chars]`), 'the soft cap with the chainer marker');
+      const stored = { executionId: 'w', taskId: 't', agentRole: 'editorial_writer', confidenceScore: 90, qualityMetrics: { responseLength: 5 }, ...DL.chainedFinalResponse('hello').facts, finalResponse: 'hello' };
+      assert(DL.chainerReplicaProof(stored, { finalResponse: 'hello', confidenceScore: 90 }).ok, 'the replica proof accepts the stored pair');
+      assert(!DL.chainerReplicaProof(stored, { finalResponse: 'hellO', confidenceScore: 90 }).ok, 'a moved byte fails');
+      assert(!DL.chainerReplicaProof({ ...stored, truncated: true }, { finalResponse: 'hello', confidenceScore: 90 }).ok, 'a moved fact fails');
+      const e = DL.writerEntryFromSample(stored, 'sample text', 77);
+      assert(e.finalResponse === 'sample text' && e.confidenceScore === 77 && e.executionId === 'w' && e.taskId === 't' && (e.qualityMetrics as any).responseLength === 11, 'sample entry');
     });
   }
 

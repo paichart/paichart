@@ -49,6 +49,7 @@ if [ "${GATES:-0}" = "1" ] && [ "$DEPLOYS" = "1" ]; then
   if [ "$ERC" -ne 0 ]; then tail -15 "$LOGD/export.log" | sed 's/^/   /'; echo "── export dry-run FAILED — refusing to push"; exit 5; fi
   echo "   ✅ export dry-run passed"
   [ "$(git rev-parse HEAD)" = "$H" ] || { echo "── HEAD moved while the gates ran — refusing (re-run on the new HEAD)"; exit 5; }
+  rm -rf "$LOGD"   # both passed: the logs are not needed (kept on a refusal, for reading)
 fi
 
 INFLIGHT="$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$PROD" 'cd /var/www/paichart-app/current && source .env.production && psql "$DATABASE_URL" -tA -c "SELECT count(*) FROM agent_executions WHERE status IN ('"'"'RUNNING'"'"','"'"'PENDING'"'"','"'"'QUEUED'"'"');"' 2>/dev/null | tr -d '[:space:]')"

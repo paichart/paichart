@@ -51,6 +51,8 @@ Seen in the Detection Showcase runs; expect every one in a new source-backed pip
 | Shared budget | a free tier's daily limit spent by an earlier run thins the next run's enrichment | 4 (schedule) |
 | Re-run collision | a re-run of the same objective in the same **phase** is halted by the duplicate guard; in the same project, its agents can find the earlier run's results | 4 (fresh project) |
 | Derived claims | an agent forms a number or comparison itself — a difference ("the other 3"), a distinct count within a group ("4 ASNs"), a ranking ("the highest"), a list length ("9-port"), a characterised span ("the same hour") — and gets it wrong; some start in the Harvester and are copied | 1 (return it from code), 2 (rules), 5 (trace) |
+| Forbidden field in the source answer | an agent quotes a field the brief says to ignore, because the field sits inside the very result it is told to copy and quote (a ready-made sentence reads like the finished line). Live: 3 refusals on the AbuseIPDB `message` (v4.11, v4.13 C, v4.14) | prevention: remove the field at the source (step 0b); the brief rule is not enough |
+| Source-copy alteration (prevented on opted-in briefs since 2026-12-17: the platform writes the data) | an agent's copy of the source data (the SOURCE BLOCK) is not what the service returned — decoded attacker paths, a rewritten message, dropped fields, a placeholder; every later agent copies it faithfully, and the reviewer, reading only the package, cannot see it. Measured 2026-12-14: 7 of 17 comparable stored stages, all Acquirer-originated; lab Writers 7 of 24 | detection: the platform's `sourceBlockCompare` fact (move 1b, operator-only since 2026-12-14); read it in step 6 |
 | Brief defect | a wrong domain note in the brief reaches the report as fact; every rule that checks the report against its sources passes it | 2 (second reader), 5 (classify) |
 | Reviewer limits | the reviewer checks the draft against itself, not the source, and misses some derived claims (it passed "(9−1−2)"; it judged "9 ports" differently across runs) | 6 (hand audit), roadmap (platform-held evidence) |
 
@@ -60,6 +62,27 @@ Seen in the Detection Showcase runs; expect every one in a new source-backed pip
 size); its limits (rate, daily budget, retention window — Cloudflare Free keeps raw firewall events 7 days); what it cannot answer
 (GreyNoise: IPv4 only); and its **traps** — any field whose literal reading is wrong. Write the traps down as domain notes.
 Also note which source offers code execution (step 1 depends on it).
+
+**0b. Remove what an agent must not use — at the source, not in the brief (2026-12-16).** For every service the pipeline calls, list each
+field that is a *judgement* rather than a fact — a label, tier or score the underlying API does not itself return, a ready-made prose
+summary — and anything an agent would need to *explain* (a value cut, encoded or decoded by a tool layer). Then:
+- **a judgement field is removed at the service wrapper**, so no agent ever sees it (a brief rule saying "ignore it" does not hold);
+- **an awkward value is returned already safe by the code** — cut and escaped, with a returned marker such as `...[+N chars]` — so there is
+  nothing to explain in prose;
+- **a brief rule about a field is written only for what cannot be removed.**
+
+Evidence:
+- **AbuseIPDB's MCP server added `riskTier` and a "(high risk)" `message`.** The brief forbade them for weeks, and Writers quoted them in 3
+  live refusals (v4.11, v4.13 C, v4.14 — all 11 per-IP lines). Removed at the wrapper 2026-12-16 (`f1fd68af5`, register
+  ABUSE-WRAPPER-MESSAGE).
+- **Long attack paths cut by the tool layer** led the Acquirer to explain the cut in its own words, refused (v4.12). The v4.13 code cuts and
+  escapes paths itself, and the first live approval followed.
+
+**0c. Cap the result at the source (2026-12-16).** The step-1 code returns a bounded result for ANY week: full detail and enrichment for a
+fixed set (triage v4.16: 10 IPs — returning prior-containment IPs first, then the busiest), every other item listed compactly in a
+`…NotShown` field, and every list that grows with the data capped (first rows plus a count of the rest). Agents quote the NotShown counts
+and never call a cut list complete. Measured on v4.16: normal weeks ≈ 21 K chars; 200 IPs ≈ 33 K; 1,000 events / 600 IPs ≈ 35 K; a
+deliberately hostile week ≈ 47 K stored, under the 50 K per-call record cap (v4.15 reached 2.1 M). Record: BRIEF-TRIAGE-v4.16-NOTES.md.
 
 **1. Compute at the source.** Every number the report states — totals, per-group counts, clusters, "already contained?" — is
 computed by code the source runs (today: `cloudflare-service` `execute`), and returned. Rules:
@@ -95,9 +118,13 @@ never characterise the gap between them; quote every field an enrichment service
 shape, ending with the evidence appendix the reviewer checks against · read-only statement. Template: the user guide.
 **Label every rule that every agent must follow** `NAME (applies to every role): …` — since 2026-12-13 (BRIEF-RULES) the platform
 copies those paragraphs word for word into each agent's system prompt (≤ 12,000 chars in total; injection-checked; frozen at each
-agent's first run). Everything else reaches an agent only as the coordinator rewrites it. Put a decision table in its own
-`DISPOSITION RULES (applies to every role): …` paragraph so the Reviewer receives its thresholds (lab L-BRR: with the table, 0 false
-releases and 0 false refusals on the four cases it applied to).
+agent's first run). Everything else reaches an agent only as the coordinator rewrites it. **Put a per-IP decision table in a
+`DISPOSITION SPEC (…)` JSON block** (DISPOSITIONS-AT-SOURCE, 2026-12-14): the platform computes each IP's first matching rule from the
+services' recorded answers and writes the dispositions, containment candidates and email summary itself, printing the owner's table;
+no agent applies it (evidence: 5 canary runs after BRIEF-RULES refused for free text around dispositions that were right 24 of 24 —
+per-run brief edits stopped converging). Limits: IP subjects only; ~15 IPs per week with the triage query (the 50 KB stored-result cut;
+register DAS-IP-CEILING). The older `DISPOSITION RULES (applies to every role): …` paragraph (lab L-BRR: 0 false releases, 0 false
+refusals on four cases) remains the fallback for a table the platform cannot compute (non-IP items, a non-platform service).
 Four rules learned 2026-12-10, each from an audited error:
 - **A summary only restates.** An email, abstract or summary section repeats facts already given, with the same values and words —
   no new count, cadence, ranking or comparison (v1.3.0's one error was in its summary).
@@ -139,6 +166,21 @@ hand audit marks wrong is the agreement to record; neither measure decides accep
 runs (REPORT-NUMBER-CHECK). Pending lab: every number written with its field (LAB-EVERY-NUMBER-CITES-ITS-FIELD) — do not put that rule in
 a brief before the lab says it holds up.
 
+**Read the source-copy fact beside the hand audit (2026-12-14, move 1b).** Each report role's result.json carries `sourceBlockCompare`
+(per recorded service call: `equal` / `differs` at a path / `not-in-block` / `not-checked`, with a reason), and report-measures.json carries
+its `sourceBlockLocators`. A `differs` row means the report's source section is not what the service returned: the report is not
+releasable as "verbatim", whatever the reviewer said. **An approval is not proof of a correct source section:** in lab L-DAS, 3 of the 4
+approvals released an altered step-1 block (LAB-RESULT-L-DAS.md § Correction — read "4 of 12 approved" as 1 of 12 with a correct source
+block). The fact is shown to no agent yet; the Reviewer render (D11) is being lab-measured (L-SBC).
+
+**Read the approval check (2026-12-14, P0).** An `approved` on a report pipeline stands only when the stage's single reviewer has a fresh,
+parser-read APPROVED verdict, in a stage that belongs to this run, AND report.md is the draft that reviewer judged. Otherwise the platform
+stores `needs-revision` (and report.md gets the NOT-RELEASED banner) with the reason in `qualityGate.reportGate` — read it before calling a
+refusal the reviewer's. It checks the stamp against the verdict, not the report's truth: the hand audit still decides a false release.
+
+**Yield target (owner, 2026-12-14):** at least 7 of 10 correct live reports approved, 0 false releases, beside the reliability bar
+(register REPORT-APPROVAL-YIELD). Count from the v4.12 canary; any false release stops the count.
+
 ## Changing the platform instead
 
 When the same brief rules have held across several pipelines, the HANDOFF FORMAT, ENRICHMENT COVERAGE and NUMBERS RULE belong in
@@ -147,3 +189,24 @@ to what agents read: Protocol 16 (pre-registered lab), a series cut, golden cell
 **First step taken (2026-12-13):** BRIEF-RULES delivers the brief's own labelled rules verbatim to every agent (platform mechanism,
 brief-owned text) — the rules no longer depend on the coordinator's paraphrase. Moving the rule TEXT into the protocol remains this
 section's open step.
+**Moved into the platform since (2026-12-14):**
+- **DISPOSITIONS-AT-SOURCE:** a per-IP decision table goes in a DISPOSITION SPEC, and the platform computes and writes the three sections.
+- **P0, the report gate carrier:** an approval is bound to its reviewer's verdict and to the released draft.
+- **Move 1b, `sourceBlockCompare`:** each agent's source copy is checked against the recorded calls (shown to operators). Kept one release
+  as a watch for agents still retyping the data.
+- **SOURCE-BLOCK-PLATFORM-WRITTEN (shipped switched off 2026-12-17; per-brief opt-in).** A brief carrying its own line
+  `SOURCE DATA: platform-written` has the platform write the source data from the recorded calls: one rendering, shown inside the
+  `<prior_output>` quarantine to the Harvester, Writer and Reviewer, and placed as report.md's "Source totals (as returned)". No role
+  copies, rebuilds or points to it; the Acquirer writes no coverage table (the platform writes the facts). The release is bound to what
+  every role saw (a fingerprint of the sent prompt and of the placed section); any mismatch, missing stamp, changed opt-in or failed read
+  ⇒ NOT RELEASED. Design, reviews, Fable review and build: `cline_docs/reviews/dispositions-at-source-2026-12-13/SBPW-*`; user page
+  `docs/HOW-SOURCE-DATA-IS-CHECKED.md`. **Expected effect:** safety and cost (≈25–27 K output tokens and ≈3.5 min per run), NOT approvals
+  by itself (Fable: 25–40%).
+
+**Hand audit of an opted-in run (adds to step 6):** read `sourceData` (Acquirer), `sourceDataCopies` (no fenced copy in any role), the
+binding outcome (`source-data-not-bound` and its `how`), and search §6 and report.md for `prior_output`, `[service]`, `[tool]` and the
+not-an-IP count (sec-ops S6). **The canary PASS rule is not "approved":** no source-data item from the Reviewer, no fenced copy, every
+shown fingerprint equal to the placed one, and no refusal blaming the correct platform block (LAB-PREREG-L-SBPW R1).
+
+Next candidates: move the source data and the DISPOSITIONS-AT-SOURCE sections to kept-file capture together (lifts the 50 K per-call cap;
+not needed while briefs cap at the source); fixed quote lines for Summary/Correlations (Fable R7).

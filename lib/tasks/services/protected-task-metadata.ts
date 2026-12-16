@@ -240,6 +240,12 @@ export const AUDIT_STRIP_KEYS = [
   // child's FIRST execution (prepare-task-for-execution.ts, with the protocol stamp) — the brief's every-role paragraphs copied byte for
   // byte. A client- or agent-writable copy would let anyone plant "rules" that render under the platform-copied label.
   'briefRulesSnapshot',
+  // DISPOSITIONS-AT-SOURCE (2026-12-13, sec-ops C2): the brief's rule spec + its service allowlist, taken by the platform at the first
+  // stamp. A planted copy could name a look-alike service id the binding would then accept.
+  'dispositionSpecSnapshot',
+  // SBPW v1 (2026-12-16): the source-data opt-in, taken by the platform at the first stamp (allow list of platform services, aggregate
+  // specs, step-1 code sha). A planted copy could name a look-alike service id whose bytes the platform would then render.
+  'sourceDataSnapshot',
 ] as const;
 
 /** The error code of the create-surface strip's warn (one per removed key; the KEY NAME and the surface — never a value). */

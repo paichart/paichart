@@ -579,7 +579,9 @@ test('wiring: the carrier runs before the guard and before the tx, outside its t
   const h = fs.readFileSync(path.join(__dirname, '..', 'lib', 'mcp', 'tasks', 'action', 'handlers', 'task', 'task-update-handler.ts'), 'utf8');
   const c = h.indexOf('await applyHeldEditCarrier('); const g = h.indexOf('await annotateQualityGateVerdictMismatch('); const tx = h.indexOf('prisma.$transaction(async (tx)');
   ok(c > 0 && c < g && g < tx, `order carrier ${c} < guard ${g} < tx ${tx}`);
-  ok(/select: \{ id: true, type: true, metadata: true, title: true \}/.test(h), 'the leg row read carries the id (BASE-ref leg binding) and the title (the predicate\'s fallback)');
+  // REPORT-GATE (P0, 2026-12-14) extends this read with povId + createdAt (the report gate's run binding); the held carrier's
+  // fields must stay in it, so the pin allows fields after them and never fewer.
+  ok(/select: \{ id: true, type: true, metadata: true, title: true(?:, [A-Za-z]+: true)* \}/.test(h), 'the leg row read carries the id (BASE-ref leg binding) and the title (the predicate\'s fallback)');
   const p = fs.readFileSync(path.join(__dirname, '..', 'lib', 'services', 'execution-terminal-persist.ts'), 'utf8');
   ok(/appendHeldEditOutcomeSection\(\s*reportMdContent,\s*\(freshMeta\?\.qualityGate/.test(p), 'persist reads heldEdit from freshMeta');
   const r = fs.readFileSync(path.join(__dirname, '..', 'lib', 'tasks', 'services', 'protected-task-metadata.ts'), 'utf8');

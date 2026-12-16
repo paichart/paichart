@@ -260,3 +260,196 @@ export function buildRawWitness(toolCalls: unknown): RawWitness {
   }
   return { lines, calls: calls.size, persistTruncatedCalls: truncCalls.size, rewrittenCalls: rwCalls.size };
 }
+
+// ── DISPOSITIONS-AT-SOURCE binding (2026-12-13; sec-ops C3 + envelope check, cline_docs/reviews/dispositions-at-source-2026-12-13/) ──
+// A STRICT reader, deliberately sharing nothing with `resolvedServiceOf` / `extractServiceCallRecords`: those fall back to the
+// agent-written `arguments.targetService` (G2 truncated, G3 non-envelope) and accept every content item. Here a call counts only if
+// the platform's own envelope says which registered row answered, by ROW ID, and that id is on the caller's allowlist (ACTIVE,
+// admin-seeded rows resolved at snapshot time). Residual, named: it proves which row answered, not that the row's upstream is honest.
+
+export const EMBEDDED_SERVER = 'paichart-embedded-mcp';
+
+export interface BoundServiceCall {
+  call: number;
+  serviceId: string;
+  serviceName: string;
+  tool: string;
+  /** The service's own answer, unwrapped from MCP `content[0].text` JSON or `structuredContent`; null when isError/unparseable. */
+  value: Record<string, unknown> | null;
+  state: 'ok' | 'service-error' | 'unparseable';
+}
+export interface BindingRefusal {
+  call: number;
+  reason: 'not-a-service-call' | 'aggregate' | 'not-embedded-server' | 'call-failed' | 'truncated' | 'not-one-envelope' | 'envelope-not-success' | 'service-not-allowed' | 'service-name-mismatch';
+  /** The AGENT-written `arguments.targetService` — a label for TIGHTENING only (a consumer may refuse more because of it, never
+   *  accept a value because of it). */
+  claimedService: string | null;
+}
+
+function unwrapServiceResult(r: unknown): { value: Record<string, unknown> | null; state: BoundServiceCall['state'] } {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return { value: null, state: 'unparseable' };
+  const o = r as Record<string, unknown>;
+  if (o.isError === true) return { value: null, state: 'service-error' };
+  if (o.structuredContent && typeof o.structuredContent === 'object' && !Array.isArray(o.structuredContent)) {
+    return { value: o.structuredContent as Record<string, unknown>, state: 'ok' };
+  }
+  if (Array.isArray(o.content)) {
+    const t = o.content.find((c) => c && typeof c === 'object' && (c as Record<string, unknown>).type === 'text');
+    const text = t ? (t as Record<string, unknown>).text : undefined;
+    if (typeof text !== 'string') return { value: null, state: 'unparseable' };
+    try {
+      const p = JSON.parse(text);
+      return p && typeof p === 'object' && !Array.isArray(p) ? { value: p as Record<string, unknown>, state: 'ok' } : { value: null, state: 'unparseable' };
+    } catch {
+      return { value: null, state: 'unparseable' };
+    }
+  }
+  return { value: o, state: 'ok' };
+}
+
+/** `allow`: serviceId → serviceName (ACTIVE, admin-seeded rows only). Never throws; every refusal is named. */
+export function bindServiceCalls(toolCalls: unknown, allow: ReadonlyMap<string, string>): { bound: BoundServiceCall[]; refused: BindingRefusal[] } {
+  const bound: BoundServiceCall[] = [];
+  const refused: BindingRefusal[] = [];
+  if (!Array.isArray(toolCalls)) return { bound, refused };
+  toolCalls.forEach((raw, i) => {
+    if (!raw || typeof raw !== 'object') return;
+    const tc = raw as Record<string, unknown>;
+    const a = argsOf(tc);
+    if (tc.tool !== 'services' || !a || a.action !== 'call') return; // not a service call: not counted, not refused
+    const claimedService = typeof a.targetService === 'string' ? a.targetService : null;
+    const refuse = (reason: BindingRefusal['reason']) => void refused.push({ call: i, reason, claimedService });
+    if (a.aggregate !== undefined) return refuse('aggregate');
+    // Move 1b (2026-12-14): the envelope checks are ONE function shared with `recordedServiceAnswers` (below), so the two readers of
+    // "which registered row answered" cannot drift. Same checks, same order, same refusal names as before the extraction.
+    const env = readServiceEnvelope(tc);
+    if (!env.ok) return refuse(env.reason);
+    const { d, id } = env;
+    const name = allow.get(id);
+    if (!name) return refuse('service-not-allowed');
+    if (d.targetService !== name) return refuse('service-name-mismatch');
+    if (typeof d.tool !== 'string') return refuse('envelope-not-success');
+    const u = unwrapServiceResult(d.result);
+    bound.push({ call: i, serviceId: id, serviceName: name, tool: d.tool, value: u.value, state: u.state });
+  });
+  return { bound, refused };
+}
+
+/**
+ * The platform's own envelope of ONE `services` call, checked: the embedded server answered, the call succeeded, the stored result is
+ * whole, it is exactly one `data` envelope, and that envelope says `success:true`. Returns the envelope's `data` object and the
+ * registered row id the gateway resolved (`metadata.targetServiceId`, '' when absent). Never reads the agent's arguments.
+ * Shared by `bindServiceCalls` (DAS: + allow list) and `recordedServiceAnswers` (move 1b: no allow list, aggregates included).
+ */
+type EnvelopeRefusal = 'not-embedded-server' | 'call-failed' | 'truncated' | 'not-one-envelope' | 'envelope-not-success';
+function readServiceEnvelope(tc: Record<string, unknown>): { ok: true; d: Record<string, unknown>; id: string } | { ok: false; reason: EnvelopeRefusal } {
+  if (tc.server !== EMBEDDED_SERVER) return { ok: false, reason: 'not-embedded-server' };
+  if (tc.success !== true) return { ok: false, reason: 'call-failed' };
+  const r = tc.result as Record<string, unknown> | undefined;
+  if (!r || typeof r !== 'object' || r.truncated === true) return { ok: false, reason: 'truncated' };
+  const content = r.content;
+  if (!Array.isArray(content) || content.length !== 1 || !content[0] || typeof content[0] !== 'object' || (content[0] as Record<string, unknown>).type !== 'data') {
+    return { ok: false, reason: 'not-one-envelope' };
+  }
+  // X16 (sec-ops F11): only the object envelope the embedded server builds; a string `data` is refused (no live path produces it).
+  const data: unknown = (content[0] as Record<string, unknown>).data;
+  if (!data || typeof data !== 'object' || (data as Record<string, unknown>).success !== true) return { ok: false, reason: 'envelope-not-success' };
+  const d = data as Record<string, unknown>;
+  const meta = d.metadata && typeof d.metadata === 'object' ? (d.metadata as Record<string, unknown>) : {};
+  return { ok: true, d, id: typeof meta.targetServiceId === 'string' ? meta.targetServiceId : '' };
+}
+
+// ── Move 1b, SOURCE-BLOCK COMPARE (2026-12-14; cline_docs/reviews/dispositions-at-source-2026-12-13/MOVE1B-SYNTHESIS.md D1) ──────────────
+/** One accepted form of a recorded answer: the service's answer itself, or an envelope wrapper an agent may have copied with it (D6). */
+export interface RecordedForm {
+  form: 'answer' | 'wrapped';
+  /** A JSON TEXT (tokenised by the comparer, so number lexemes survive) or an already-parsed value (`structuredContent`). */
+  text?: string;
+  value?: unknown;
+}
+export interface RecordedServiceAnswer {
+  /** Index in `toolCalls`. */
+  call: number;
+  /** The GATEWAY-resolved service name and tool, from the platform's envelope — never the agent's arguments. null when not readable. */
+  service: string | null;
+  /** The registered row the gateway resolved: the envelope's `metadata.targetServiceId` (D11 prerequisite, 2026-12-15). null when the
+   *  envelope was refused, or it carries no non-empty string id. A reader decides "registered by the platform" from THIS id
+   *  (platform-service.ts), never from the name. */
+  serviceId: string | null;
+  tool: string | null;
+  aggregate: boolean;
+  state: 'ok' | 'not-checked';
+  reason?: EnvelopeRefusal | 'service-error' | 'unparseable' | 'no-tool';
+  forms: RecordedForm[];
+  /** R9 site A rewrote what the model saw (the stored result is the RAW payload): a consumer also accepts the sanitised form. */
+  rewritten: boolean;
+  /** The model saw a prefix of the result and read the rest in pages (`read_more`). */
+  llmTruncated: boolean;
+  /** SBPW (2026-12-16): facts the platform's ENVELOPE recorded about the call — never the agent's arguments. Present only when the
+   *  envelope carries them. `aggregateSpec`: the hub's `_aggregate.spec`; `codeSha256`: the echo summary of a long `code` argument
+   *  (echo-code-summary.js); `sentIps`: the echoed `ips` argument as forwarded. */
+  aggregateSpec?: unknown;
+  codeSha256?: string;
+  sentIps?: string[];
+  /** SBPW: a text answer that is NOT JSON-looking (no form is made from it; `state` stays as before). Shown verbatim, never parsed. */
+  plainText?: string;
+}
+
+/**
+ * Every `services` `call` an execution made, as the platform recorded it — aggregates included and NO allow list (move 1b D1: the
+ * question is "does a copy equal what this call returned", not "may this service's values decide something"). A call is keyed by its
+ * index; its label is the gateway-resolved name in the envelope. A call the envelope check refuses is listed `not-checked` with the
+ * refusal's name, never dropped. Never throws.
+ */
+export function recordedServiceAnswers(toolCalls: unknown): RecordedServiceAnswer[] {
+  const out: RecordedServiceAnswer[] = [];
+  if (!Array.isArray(toolCalls)) return out;
+  toolCalls.forEach((raw, i) => {
+    if (!raw || typeof raw !== 'object') return;
+    const tc = raw as Record<string, unknown>;
+    const a = argsOf(tc);
+    if (tc.tool !== 'services' || !a || a.action !== 'call') return;
+    const row: RecordedServiceAnswer = {
+      call: i, service: null, serviceId: null, tool: null, aggregate: a.aggregate !== undefined, state: 'not-checked', forms: [],
+      rewritten: tc.rewritten === true, llmTruncated: tc.resultTruncatedForLlm === true,
+    };
+    out.push(row);
+    const env = readServiceEnvelope(tc);
+    if (!env.ok) { row.reason = env.reason; return; }
+    const { d } = env;
+    row.service = typeof d.targetService === 'string' ? d.targetService : null;
+    const echoed = d.arguments && typeof d.arguments === 'object' && !Array.isArray(d.arguments) ? (d.arguments as Record<string, unknown>) : null;
+    const code = echoed?.code && typeof echoed.code === 'object' ? (echoed.code as Record<string, unknown>) : null;
+    if (code && typeof code.codeSha256 === 'string' && /^[0-9a-f]{64}$/.test(code.codeSha256)) row.codeSha256 = code.codeSha256;
+    if (Array.isArray(echoed?.ips) && echoed!.ips.every((x) => typeof x === 'string')) row.sentIps = (echoed!.ips as string[]).slice(0, 256);
+    row.serviceId = env.id ? env.id : null;
+    if (typeof d.tool !== 'string') { row.reason = 'no-tool'; return; }
+    row.tool = d.tool;
+    const res = d.result;
+    if (row.aggregate) {
+      // The hub's aggregate answer is `result.aggregate`; an agent may copy `{aggregate}` or the whole `result` (with `_aggregate`).
+      if (!res || typeof res !== 'object' || Array.isArray(res) || !('aggregate' in res)) { row.reason = 'unparseable'; return; }
+      const agg = (res as Record<string, unknown>).aggregate;
+      const meta = (res as Record<string, unknown>)._aggregate;
+      if (meta && typeof meta === 'object' && 'spec' in (meta as object)) row.aggregateSpec = (meta as Record<string, unknown>).spec;
+      row.forms.push({ form: 'answer', value: agg }, { form: 'wrapped', value: { aggregate: agg } }, { form: 'wrapped', value: res });
+      row.state = 'ok';
+      return;
+    }
+    if (!res || typeof res !== 'object' || Array.isArray(res)) { row.reason = 'unparseable'; return; }
+    const o = res as Record<string, unknown>;
+    if (o.isError === true) { row.reason = 'service-error'; return; }
+    if (o.structuredContent && typeof o.structuredContent === 'object') row.forms.push({ form: 'answer', value: o.structuredContent });
+    if (Array.isArray(o.content)) {
+      const t = o.content.find((c) => c && typeof c === 'object' && (c as Record<string, unknown>).type === 'text');
+      const text = t ? (t as Record<string, unknown>).text : undefined;
+      if (typeof text === 'string' && /^\s*[{[]/.test(text)) row.forms.push({ form: 'answer', text });
+      else if (typeof text === 'string') row.plainText = text;
+    } else if (!o.structuredContent) {
+      row.forms.push({ form: 'answer', value: o });
+    }
+    if (row.forms.length === 0) { row.reason = 'unparseable'; return; }
+    row.state = 'ok';
+  });
+  return out;
+}

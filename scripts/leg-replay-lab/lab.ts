@@ -67,6 +67,7 @@
  *   npm run lab:leg-replay -- synw-proof --run <fakePersistedRunDir>                     # L-SYN-W1 byte proof of synthesis leaf cells (final, served calls, score, confidence), $0
  *   npm run lab:leg-replay -- synw-score --run <runDir>[,<runDir>] [--arm v] [--all] | --blind <blindDir>   # every derived-claim flag per report + the proxy tally, $0
  *   npm run lab:leg-replay -- pubrev-self-test                                       # L-PUBREV Publication Reviewer bench scorer (score-pubrev.ts), every rule both directions + mutations, $0
+ *   npm run lab:leg-replay -- das-self-test | das-score --run <runs,> --experiment <dir> [--json <file>]   # L-DAS: Writer displacement/placement + Reviewer verdict, missing-section, debris, plant-catch proxies, $0
  *   npm run lab:leg-replay -- brr-writer-self-test | brr-writer-score --run <runs,> [--json <file>]   # L-BRR Writer family: lexicon hits, shipping reportNumbers, terminal SOURCE BLOCK, $0
  *   npm run lab:leg-replay -- pubrev-serve-proof --run <runs,> --experiment <dir>        # L-PUBREV ADDENDUM 2: replay saved samples' tool calls through the node's served platform reads, re-read validity, $0
  *   npm run lab:leg-replay -- pubrev-blind --run <runs,> --experiment <dir> --out <blindDir>   # L-PUBREV arm-blind packets per cell + stored decoys; key beside <blindDir>, $0
@@ -180,7 +181,8 @@ const RUNS_DIR = path.join(__dirname, 'runs');
  *  `scoring` on these nodes is score-k1.ts K1Scoring. */
 /** L-N1 (held-network step 2): `networkFixture` — the B4 device tier, B5 catalogue tier and B6 register refusal (network-fixtures.ts) in front of
  *  a HARVESTER node's recorded tier. */
-interface NodeSpec { /** L-BRR ADDENDUM 4: a Writer leaf whose only stored calls are own-task comments replays (synthesis-leaf.ts). */ writerOwnCommentOk?: boolean; /** BRIEF-RULES lab: the sha256 of the stored ROOT description a briefRules arm builds its snapshot from (pinned; refused on change). */ briefRootSha256?: string; /** L-PUBREV ADDENDUM 2 (2026-12-12): a reviewer leaf's own-stage `project task.list` and own-POV `project pov.details`, served from this
+interface NodeSpec { /** L-DAS stage 2 (R-B, prereg ADDENDUM 1): a Reviewer leaf's chained Writer entry from a stage-1 `wb` LAB SAMPLE (path relative to the
+ *  lab dir, `leaf.md` sha256 pinned), through the chainer's own processing (dispositions-lever.ts writerEntryFromSample). */ writerDraftFromSample?: { sample: string; sha256: string }; /** L-DAS (2026-12-14): the EditSpec (author-task:description only) an arm with `childBrief: 'edited'` applies. */ childBriefEdit?: string; /** L-BRR ADDENDUM 4: a Writer leaf whose only stored calls are own-task comments replays (synthesis-leaf.ts). */ writerOwnCommentOk?: boolean; /** BRIEF-RULES lab: the sha256 of the stored ROOT description a briefRules arm builds its snapshot from (pinned; refused on change). */ briefRootSha256?: string; /** L-PUBREV ADDENDUM 2 (2026-12-12): a reviewer leaf's own-stage `project task.list` and own-POV `project pov.details`, served from this
  *  read-only capture (path relative to the lab dir; sha256 pinned) — synthesis-leaf.ts `platformReadAnswer`, residual R-PLATFORM-READ. */ reviewerPlatformReads?: { file: string; sha256: string }; /** L-SYN-W1 (2026-12-09, synthesis-leaf.ts): an artifact-synthesis LEAF replayed alone — 'writer' = the synthesisWriter kind (Editorial Writer), 'harvester' = the Artifact Harvester — over its FROZEN chained upstream; scored by score-synw.ts against `synthesisChain.acquirer`'s stored tool results. */ synthesisLeaf?: 'writer' | 'harvester' | 'reviewer'; /** L-SYN-W1: the cell's chain — the Acquirer (ground truth) and, for a writer, its fixed upstream Harvester; golden v16: for a reviewer leaf, the persisted Writer. */ synthesisChain?: { acquirer: string; harvester?: string; writer?: string }; /** L-PRF ADDENDUM 1 (2026-12-06): a programProducer node's UNRECORDED platform READS (`project pov.details` only, never a write) are served from these stored executions' records — same POV, started BEFORE the producer; the latest matching read wins; tier as matched, storedIndex ≥ 10000, residual R-SIBLING-READ (producerSiblingReads). */ platformReadsFrom?: string[]; /** PROGRAM-REPORT-FIDELITY (2026-12-06, DESIGN-model-evaluation.md §1): the node's execution (`authorExecutionId`) is a PROGRAM-SYNTHESIS PRODUCER ("Compose program deliverable …"), replayed alone — no Reviewer, no chain, no nets — with its tool calls served from its record (`tools: 'recorded'`). Scored by score-producer.ts against the program's legs and gates (snapshot.ts producerContextSql). */ programProducer?: boolean; /** C11 / R-HUB: build the hub-guidance rows as they stood at this time (`'run-time'` = the execution's start) from a read-only read of every mcp_tools row (snapshot.ts hubRowsAt); absent ⇒ today's ACTIVE rows. */ hubRowsAt?: string; /** score-producer pre-registered expectations for this cell (per class: the most hand-confirmed hits a `cmp` sample may carry; documentation for the reader until L-PRF freezes the rule). */ producer?: { expect?: Partial<Record<'a' | 'b' | 'c' | 'd1' | 'd2', number>>; why?: string }; /** Read-rule widening controls (2026-11-26, owner option (c)): serve a DECLARED live-read line's descriptor fetch (`scrape_page`, one 'pre' selector) that the node's record does not hold, from the descriptor's pinned published bytes in a stored browser-service envelope (descriptor-fetch.ts, tier `descriptor-fixture`). `tools: 'recorded'` harvesterOnly nodes only. */ descriptorFetch?: import('./descriptor-fetch').DescriptorFetchSpec; /** L-OBS-MLH: sibling Harvester execution ids whose stored FILE reads serve the calls this node's record lacks (pinned both ways). */ recordedToolsFrom?: string[]; /** Config sources read rule (2026-11-25, L-OBS-MLH): `'force-on'` inserts the platform read rule beside the `## Config sources` block of a STORED Harvester's brief (both copies) that ran without it (rebuild.ts `configSourcesReadRule`). harvesterOnly nodes only; the rebuild refuses it unless the shipping gate answers ON. Absent ⇒ as run. 2026-11-26 (widening controls, schedule item 7): `'force-on-unlisted'` — MEASUREMENT ONLY — the same insertion past exactly one shipping refusal, `protocol-not-on-allow-list` (rebuild.ts); every other gate condition still decides. */ configSourcesReadRule?: 'force-on' | 'force-on-unlisted'; /** STEP 3 slice L (independent review F1): `registerRoute: 'faithful'` — on a `tools: 'recorded'` node, a `registry register` is served only where the stored registration is the one the platform would make for the sample's own arguments (recorded-tools.ts `RecordedServeOptions`); else the stub, named `unserved-register`. Opt-in: absent ⇒ every earlier experiment serves as before. */ registerRoute?: 'faithful'; /** L-CS-K (2026-11-16, owner stop item 3): a recorded CLUSTER STATE file (k8s-cluster-fixture.py) — every call to its read-only service is answered from it (k8s-fixtures.ts), never the lab notice. Path relative to the experiment. */ clusterFixture?: string; /** L-CS-K-a (Config sources STEP 2, config-sources-patch.ts): simulate the Config-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. Read only by an arm that composes the Config-sources text. */ configSourcesSnapshot?: 'first-execution'; /** L-CS-K-b: what the cluster service's compare tool ANSWERS the platform's drift call in this cell — a tool-shaped result file (the committed contract fixture by default) or a named call outcome. Never a fact: the call record and `gitLiveDrift` are computed by the shipping code. */ platformDrift?: DriftPlantSpec; /** GOLDEN-REVIEWER-BYTE-FIDELITY (a): this node's persisted held Author cells read its stored `editApplication` (the variant flag, per case; set by golden-build). */ persistedEditApplication?: boolean; /** VALUE-LEG-GIT L-VLG-a (value-lane.ts): simulate the Device-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. */ deviceSourcesSnapshot?: 'first-execution'; /** VALUE-LEG-GIT L-VLG-b: a frozen harvest (committed text + toolCalls) replaces a VALUE leg's stored Harvester, its device facts computed by the shipping nets. */ valueHarvest?: import('./value-lane').ValueHarvestSpec; /** L-CS-N (owner 2026-11-05): replace the frozen Harvester's calls by Git reads served from a fixture (git-harvest-plant.ts). */ harvestFromFixture?: import('./git-harvest-plant').HarvestFromFixture; /** L-CS-N ADDENDUM (h): replace the frozen Harvester's calls by a step-3 Harvester LAB SAMPLE's calls (git-harvest-plant.ts withSampleHarvest). */ harvestFromSample?: string; /** L-CS-N: re-stamp a PERSISTED (planted) Author purely over the arm's held files (the L-9 pure applier), as the edit step would. */ restampPersisted?: boolean; /** L-CS-N: score-csn.ts readings for this node (CsnScoring). */ csn?: import('./score-csn').CsnScoring; /** L-CS-N (ME-B3): the node's rows come from a self-host install — its cached snapshot must carry that provenance (and a node without it must not). */ provenance?: 'self-host'; /** L-CS-N: the stored verdict the provenance check must reproduce (R-FWA3: approved/92). */ provenanceExpect?: { approved: boolean; confidence: number }; /** ME-P2-6: arms of a planted node that DELIBERATELY run without the plant (named, never silent). */ unplantedArms?: string[]; networkFixture?: NetworkFixtureSpec; fileFixture?: string; fixturePlants?: string[]; harvesterSourceByVariant?: Record<string, string>; authorSourceByVariant?: Record<string, string>; /** L-S3-a (L-CS-O stage 3, upstream-samples.ts): an AUTHOR cell's Harvester AND Architect entries from lab samples, per arm. */ upstreamFromSamplesByVariant?: Record<string, { harvester: string; architect: string }>; reviewerBaseEdit?: string; diffMustShow?: string[]; architectOnly?: boolean; scoring?: import('./score-edits').NodeScoring | import('./score-k1').K1Scoring; id: string; authorExecutionId: string; kind: string; originalVersion?: string; variants: string[]; why?: string; authorPlant?: string; expect?: string; reviewerExecutionId?: string; ownerRowItemMap?: string; n?: number; nByVariant?: Record<string, number>; inputEdits?: string; harvesterOnly?: boolean; tools?: 'stub' | 'recorded' }
 interface Measure { name: string; kind: 'count' | 'expected-output-blocks'; regex?: string; flags?: string; contentRegex?: string; lineRegex?: string; why?: string }
 interface Experiment {
@@ -207,7 +209,7 @@ interface Experiment {
    *  refused — one lever, two sources). `authorOnly`: no Reviewer call (G1 scores the Author mechanically). */
   variants: Record<string, { /** BRIEF-RULES lab (brief-rules-lever.ts): 'force-on' renders the snapshot production would take from the stored root;
     * a plant renders a pinned brief file's every-role paragraphs (R-BRIEF-MIX). Needs the node's `briefRootSha256`. Absent ⇒ as-run. */
-    briefRules?: 'force-on' | { plant: string; fileSha256: string }; edits: string[]; templateEdits?: string[]; dropTemplateDirective?: boolean; authorModel?: string; reviewerModel?: string; authorEffort?: string; reviewerEffort?: string; authorSource?: 'live' | 'persisted';
+    briefRules?: 'force-on' | { plant: string; fileSha256: string; /** L-DAS: replace a stored brief-rules snapshot (brief-rules-lever.ts) */ replaceStored?: boolean }; edits: string[]; templateEdits?: string[]; dropTemplateDirective?: boolean; authorModel?: string; reviewerModel?: string; authorEffort?: string; reviewerEffort?: string; authorSource?: 'live' | 'persisted';
     protocolName?: string; protocolSource?: string; heldEditCorrection?: boolean; authorOnly?: boolean;
     /** held-k8s step 3 (L-K-e, L-K2): a JOINED domain's held arm — no variant. The protocol is the arm's own candidate (baseline +
      *  edits), the leg keeps its protocol stamp, and the Author/Reviewer template constraints are the OWNING seed's
@@ -233,7 +235,14 @@ interface Experiment {
       promptTemplateSha256?: string };
     /** L-PRF ADDENDUM 3: this arm is `arm` with ONLY `fields` changed (e.g. authorModel, authorEffort). prepare refuses any other
      *  difference in the variant spec, and a node that runs both with different n. */
-    onlyDiffersFrom?: { arm: string; fields: string[] } }>;
+    onlyDiffersFrom?: { arm: string; fields: string[] };
+    /** L-DAS (2026-12-14, dispositions-lever.ts): the platform-written report sections carried into a Writer/Reviewer leaf's §6 by the
+     *  shipping capture → net → chainer walk → renderer, from a pinned brief's DISPOSITION SPEC and the cell's STORED Acquirer; a Writer
+     *  sample is placed into report.md by the shipping placement. Absent ⇒ as run (no sections). */
+    dispositions?: import('./dispositions-lever').LabDispositions;
+    /** L-DAS: 'edited' ⇒ the node's `childBriefEdit` (an exactly-once edit of the leaf's OWN task description — the coordinator's brief as
+     *  the new pipeline brief would have it written; residual R-CHILD-BRIEF-EDIT) applies on this arm. Absent ⇒ the stored brief. */
+    childBrief?: 'edited' }>;
   nodes: NodeSpec[]; measures: Measure[];
   /** L-CS-a: refuse the dry run when the shipping liveEvidence function is not in this tree (an arm would measure a §6 without it). */
   requireLiveEvidence?: boolean;
@@ -763,6 +772,7 @@ interface Job { node: NodeSpec; variant: string; protocol: ProtocolText; snap: S
   /** PROGRAM-REPORT-FIDELITY: a producer cell — its scorer context (the program's legs and gates). */
   producerOnly?: boolean; producerContext?: import('./score-producer').ProducerContext;
   /** L-SYN-W1: a synthesis leaf cell — its ground truth (the Acquirer's parsed results) and the upstream text it read (for ORIGIN). */
+  /** L-DAS: the carried platform sections of this arm (a Writer sample is placed with them). */ dispositionSections?: import('../../lib/agents/harness/disposition-render').RenderedDispositions | null;
   synthesisLeaf?: 'writer' | 'harvester' | 'reviewer'; synthesisTruth?: { evidence: import('./score-synw').SynwEvidenceDoc[]; upstream: string; acquirer: string };
   /** L-PUBREV ADDENDUM 2: the reviewer leaf's served platform reads (null ⇒ every such call gets the stub, as before). */
   platformReads?: { capture: import('./synthesis-leaf').PlatformReadCapture; own: import('./synthesis-leaf').PlatformReadOwn } | null }
@@ -1747,31 +1757,103 @@ async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec
     const protocol = protocolFor(exp, dir, snap, v);
     const ranVersion = parsedResult(snap.author)?.protocolInjection?.delta?.version ?? null;
     if (protocol.version !== ranVersion) throw new Error(`${node.id}/${v}: the pinned ${protocol.name} is ${protocol.version}; the stored execution ran ${ranVersion} — pin the version it ran`);
-    const armSnap = snap; const base = String(snap.author.exec.config?.systemPrompt ?? ''); const candidate = false;
+    let armSnap = snap; const base = String(snap.author.exec.config?.systemPrompt ?? ''); const candidate = false;
     const brv = exp.variants[v]?.briefRules;
     if (brv && !node.briefRootSha256) throw new Error(`${node.id}/${v}: a briefRules arm needs the node's briefRootSha256 (the stored root description, pinned)`);
     const briefRules = !brv ? undefined : brv === 'force-on' ? { mode: 'force-on' as const, rootSha256: node.briefRootSha256! }
-      : { mode: 'plant' as const, file: brv.plant, fileSha256: brv.fileSha256, rootSha256: node.briefRootSha256! };
-    const author = withModel(await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config', ...(briefRules ? { briefRules, expDir: dir } : {}) }), exp.variants[v]?.authorModel ?? null, exp.variants[v]?.authorEffort ?? null);
+      : { mode: 'plant' as const, file: brv.plant, fileSha256: brv.fileSha256, rootSha256: node.briefRootSha256!, ...(brv.replaceStored ? { replaceStored: true } : {}) };
+    // L-DAS: the arm's own-brief edit, then the platform sections (both through shipping code; dispositions-lever.ts).
+    if (exp.variants[v]?.childBrief === 'edited' && !node.childBriefEdit) throw new Error(`${node.id}/${v}: childBrief 'edited' needs the node's childBriefEdit`);
+    const ce = exp.variants[v]?.childBrief === 'edited' ? snapshotWithInputEdits(dir, { id: node.id, inputEdits: node.childBriefEdit }, snap) : { snap, report: null };
+    if (ce.report && Object.keys(ce.report.targets).some((t) => t !== 'author-task:description')) throw new Error(`${node.id}/${v}: a childBriefEdit edits only the leaf's own task description (author-task:description)`);
+    armSnap = ce.snap;
+    const dv = exp.variants[v]?.dispositions;
+    let das: import('./dispositions-lever').DispositionsArm | null = null;
+    let rbReport: Record<string, unknown> | null = null; let rbUpstream: string | null = null;
+    if (dv) {
+      const dl = await import('./dispositions-lever');
+      const chainSnaps = [up, leaf === 'reviewer' && chain.harvester ? loadSnapshot(chain.harvester) : null, acq].filter((x): x is Snapshot => !!x);
+      const records = chainSnaps.map((x) => ({ id: String(x.author.exec.id), resultJson: x.author.resultJson ?? null, context: x.author.exec.context, config: x.author.exec.config }));
+      let frozenCtx = (armSnap.author.exec.config as any)?.inputContext ?? {};
+      if (node.writerDraftFromSample) {
+        // R-B: refusals first — a reviewer leaf, a valid `wb` sample of THIS cell's Writer, the pinned bytes, and the replica proven on the stored Writer.
+        if (leaf !== 'reviewer' || dv.reviewerDraft) throw new Error(`${node.id}: writerDraftFromSample is for a reviewer leaf without reviewerDraft`);
+        const sd = path.join(__dirname, node.writerDraftFromSample.sample);
+        const leafFile = path.join(sd, 'leaf.md');
+        if (!fs.existsSync(leafFile) || !fs.existsSync(path.join(sd, 'sample.json'))) throw new Error(`${node.id}: no lab sample at ${node.writerDraftFromSample.sample}`);
+        const text = fs.readFileSync(leafFile, 'utf8');
+        if (sha256(text) !== node.writerDraftFromSample.sha256) throw new Error(`${node.id}: sample leaf.md sha256 ${sha256(text).slice(0, 12)}… ≠ pinned`);
+        const smp = JSON.parse(fs.readFileSync(path.join(sd, 'sample.json'), 'utf8'));
+        if (smp.valid === false) throw new Error(`${node.id}: the sample is invalid (${smp.invalidReason})`);
+        const parts = node.writerDraftFromSample.sample.split('/');
+        const runDir = path.join(__dirname, parts.slice(0, 2).join('/'));
+        const man = JSON.parse(fs.readFileSync(path.join(runDir, 'manifest.json'), 'utf8'));
+        const srcNode = parts[2]; const srcArm = parts[3];
+        if (srcArm !== 'wb') throw new Error(`${node.id}: R-B reads a wb sample (got ${srcArm})`);
+        if (man.nodes?.[srcNode]?.authorExecutionId !== chain.writer) throw new Error(`${node.id}: the sample's Writer ${man.nodes?.[srcNode]?.authorExecutionId} is not this cell's Writer ${chain.writer}`);
+        const cf = Array.isArray(frozenCtx.chainedFrom) ? frozenCtx.chainedFrom : [];
+        const wi = cf.findIndex((e: any) => e?.agentRole === 'editorial_writer' && e?.executionId === chain.writer);
+        if (wi < 0) throw new Error(`${node.id}: no stored Writer entry for ${chain.writer}`);
+        const proof = dl.chainerReplicaProof(cf[wi], parsedResult(up!.author) ?? {});
+        if (!proof.ok) throw new Error(`${node.id}: CHAINER REPLICA PROOF FAILED — ${proof.detail}`);
+        frozenCtx = JSON.parse(JSON.stringify(frozenCtx));
+        frozenCtx.chainedFrom[wi] = dl.writerEntryFromSample(cf[wi], text, typeof smp.author?.confidence === 'number' ? smp.author.confidence : null);
+        rbReport = { sample: node.writerDraftFromSample.sample, sha256: node.writerDraftFromSample.sha256, replica: proof.detail, chars: frozenCtx.chainedFrom[wi].finalResponse.length,
+          truncated: frozenCtx.chainedFrom[wi].truncated, rewritten: frozenCtx.chainedFrom[wi].rewritten, confidence: frozenCtx.chainedFrom[wi].confidenceScore, residual: 'R-SAMPLE-EXEC: the entry keeps the stored Writer execution id (its recorded chain is the sample\'s)' };
+        rbUpstream = frozenCtx.chainedFrom[wi].finalResponse;
+      }
+      das = await dl.labDispositionsArm(dir, dv, { role: sl.SYNTHESIS_ROLE[leaf], frozenCtx },
+        { id: String(armSnap.leg?.id ?? '') }, { id: String(acq.author.exec.id), result: parsedResult(acq.author) ?? {} }, records, String(armSnap.author.exec.startTime));
+    }
+    const author = withModel(await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config', ...(briefRules ? { briefRules, expDir: dir } : {}), ...(das ? { inputContextOverride: das.ctx } : {}) }), exp.variants[v]?.authorModel ?? null, exp.variants[v]?.authorEffort ?? null);
+    let section6: { ok: boolean; detail: string } | null = null;
+    if (das) {
+      // The §6 proof: the same arm rebuilt WITHOUT the entry (but with the same cut draft, if any) differs by exactly the shipping block.
+      const bare = JSON.parse(JSON.stringify(das.ctx));
+      for (const e of bare.chainedFrom ?? []) delete e.reportDispositions;
+      const without = await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config', ...(briefRules ? { briefRules, expDir: dir } : {}), inputContextOverride: bare });
+      section6 = (await import('./dispositions-lever')).section6Proof(author, without, das.sections);
+      if (!section6.ok) throw new Error(`${node.id}/${v}: §6 PROOF FAILED — ${section6.detail}`);
+      // And the bare rebuild IS the as-run §6 (the stored entry renders as run) — unless the arm cut the Reviewer's draft (R-CF, by design).
+      if (dv?.reviewerDraft !== 'stored-cut' && rbUpstream === null) {
+        const s6 = producerFidelityChecks(armSnap, without, String(armSnap.author.exec.config?.systemPrompt ?? ''), false).find((c) => c.name === 'chain.s6');
+        if (!s6?.ok) throw new Error(`${node.id}/${v}: §6 PROOF FAILED — the rebuild without the block is not the stored §6 (${s6?.detail})`);
+        section6 = { ok: true, detail: `${section6.detail}; without the block = the stored §6 (chain.s6 ✓)` };
+      } else section6 = { ok: true, detail: `${section6.detail}; the Writer draft in §6 is ${rbUpstream !== null ? 'the stage-1 wb sample through the chainer replica (R-B, by design)' : 'the stored draft with its reserved sections cut (R-CF, by design)'}` };
+      if (rbUpstream !== null) {
+        // R-B: the user prompt carries the processed sample verbatim exactly once, and the stored Writer draft nowhere.
+        const storedDraft = String(((armSnap.author.exec.config as any)?.inputContext?.chainedFrom ?? []).find((e: any) => e?.agentRole === 'editorial_writer')?.finalResponse ?? '');
+        if (author.user.split(rbUpstream).length - 1 !== 1 || (storedDraft.length > 200 && author.user.includes(storedDraft))) throw new Error(`${node.id}/${v}: R-B PROOF FAILED — the sample is not in §6 exactly once, or the stored draft still is`);
+      }
+    }
     const vd = path.join(nodeDir, v);
     fs.mkdirSync(vd, { recursive: true });
     fs.writeFileSync(path.join(vd, 'author.system.md'), author.system);
     fs.writeFileSync(path.join(vd, 'author.user.md'), author.user);
-    if (!upstream.length || !author.user.includes(upstream)) throw new Error(`${node.id}/${v}: the fixed upstream text is not in the rebuilt user prompt verbatim — the fixed side moved`);
+    // L-DAS R-CF: the Reviewer's upstream is the stored draft with its reserved sections cut (the measured counterfactual), so the fixed-side
+    // check reads the cut text; every other arm keeps the stored upstream verbatim.
+    const upstreamHere = rbUpstream !== null ? rbUpstream : das && dv?.reviewerDraft === 'stored-cut' ? String((das.ctx.chainedFrom ?? []).find((e: any) => e.reportDispositions)?.finalResponse ?? '') : upstream;
+    if (!upstreamHere.length || !author.user.includes(upstreamHere)) throw new Error(`${node.id}/${v}: the fixed upstream text is not in the rebuilt user prompt verbatim — the fixed side moved`);
+    if (das) fs.writeFileSync(path.join(vd, 'platform-sections.md'), `${das.sections.dispositions}\n\n${das.sections.containment}\n\n${das.sections.email}\n`); // production data — runs/ is gitignored
+    if (das) fs.writeFileSync(path.join(vd, 'platform-sections.json'), JSON.stringify(das.sections, null, 1));
+    if (das && dv?.reviewerDraft === 'stored-cut') fs.writeFileSync(path.join(vd, 'upstream.cut.md'), upstreamHere);
     const fid = [...fidelityChecks(armSnap, 'author', author), ...producerFidelityChecks(armSnap, author, base, candidate)];
     report.variants[v] = {
       protocol: { name: protocol.name, version: protocol.version, source: protocol.source, sha256: sha256(protocol.text) },
       models: { author: author.model, reviewer: null, authorEffort: effortOf(author), reviewerEffort: null, authorOverridden: !!(exp.variants[v]?.authorModel || exp.variants[v]?.authorEffort), reviewerOverridden: false },
       template: { frozen: true }, briefRules: author.briefRules,
+      ...(ce.report ? { childBriefEdit: ce.report } : {}),
+      ...(das ? { dispositions: { ...das.report, section6, ...(rbReport ? { rb: rbReport } : {}) } } : {}),
       authorPromptSha: author.hashes, reviewerSystemSha: null, systemChars: author.system.length, userChars: author.user.length,
       // A model arm changes `model` BY DESIGN (the lever); it is named, not a failure.
-      fidelityFailures: fid.filter((c) => c.ok === false && !(candidate && c.name === 'template.systemPromptFrozen') && !(exp.variants[v]?.authorModel && c.name === 'model')).map((c) => `${c.name}: ${c.detail}`),
+      // L-DAS: on a dispositions arm the §6 is the stored §6 PLUS the shipping block by design; the section6 proof above replaces chain.s6.
+      fidelityFailures: fid.filter((c) => c.ok === false && !(candidate && c.name === 'template.systemPromptFrozen') && !(exp.variants[v]?.authorModel && c.name === 'model') && !(das && c.name === 'chain.s6')).map((c) => `${c.name}: ${c.detail}`),
       fidelity: fid.map((c) => ({ name: c.name, ok: c.ok, detail: c.detail })),
       notes: author.notes,
     };
     jobs.push({ expDir: dir, node, variant: v, protocol, snap: armSnap, author, reviewerBase: null, reviewerTemplate: null,
       dropTemplateDirective: false, reviewerModel: null, reviewerEffort: null, persistedAuthor: null, stored, held: null, authorOnly: true,
-      synthesisLeaf: leaf, synthesisTruth: { evidence, upstream, acquirer: chain.acquirer }, platformReads });
+      synthesisLeaf: leaf, synthesisTruth: { evidence, upstream, acquirer: chain.acquirer }, platformReads, dispositionSections: das?.sections ?? null });
   }
   return { jobs, report };
 }
@@ -1791,6 +1873,16 @@ async function runSynthesisSample(job: Job, i: number, sd: string, sample: Recor
   fs.writeFileSync(path.join(sd, 'leaf.md'), a.finalResponse);
   fs.writeFileSync(path.join(sd, 'report.md'), a.finalResponse); // the blind packet's file (synw-blind)
   fs.writeFileSync(path.join(sd, 'toolCallRecords.json'), JSON.stringify(a.toolCallRecords, null, 2));
+  // L-DAS: a Writer sample's report.md as the persist writes it — the persist's extractor, then the shipping placement (in-process twin).
+  let placement: Record<string, unknown> | null = null;
+  if (job.dispositionSections && job.synthesisLeaf === 'writer') {
+    const dl = await import('./dispositions-lever');
+    const pl = dl.placeWriterSample(a.finalResponse, job.dispositionSections);
+    if (pl.placed) fs.writeFileSync(path.join(sd, 'report.placed.md'), pl.placed.text);
+    placement = pl.placed ? { removed: pl.placed.removed, nearMatches: pl.placed.nearMatches, lookalikes: pl.placed.lookalikes, position: pl.placed.position, reservedLeft: pl.placed.reservedLeft, sectionsSha256: pl.placed.sectionsSha256 }
+      : { extracted: false };
+    fs.writeFileSync(path.join(sd, 'placement.json'), JSON.stringify(placement, null, 2));
+  }
   // ADDENDUM 1 (2026-12-10): a read of the leaf's OWN task context / an own-task comment stub is a named residual, not invalid.
   const validity = sl.synthesisSampleValidity(job.synthesisLeaf!, recorded.log, a.toolCallRecords as Array<Record<string, any>>, String(job.snap.author.task.id ?? '') || null);
   const recs = (a.toolCallRecords as Array<Record<string, any>>).filter((t) => t.tool !== 'read_more');
@@ -1802,6 +1894,7 @@ async function runSynthesisSample(job: Job, i: number, sd: string, sample: Recor
   const rv = job.synthesisLeaf === 'reviewer' ? parseReviewerVerdict(a.finalResponse) : null;
   Object.assign(sample, {
     ...(rv ? { verdict: { approved: rv.approved, blocking: rv.blocking } } : {}),
+    ...(placement ? { placement } : {}),
     synthesisLeaf: job.synthesisLeaf, valid: validity.valid, invalidReason: validity.reason, residuals: validity.residuals, servedCalls: validity.calls, servedBytes: bytes,
     synw: { claims: score.claims.length, perStatus: score.perStatus, contradicted: score.contradicted, contradictedOwn: score.contradictedOwn, contradictedUpstream: score.contradictedUpstream, derivedProxy: score.derivedProxy, coverage: score.coverage },
     tokens: { firstCallInput: first ? first.inputTokens + first.cacheCreationTokens + first.cacheReadTokens : null, persistedSingleCallInput: persistedSingleCallInput(job.snap.author) },
@@ -2015,7 +2108,14 @@ async function run(args: Args) {
     if (r.synthesisLeaf) {
       const ps = r.persistedScore;
       console.log(`   ${id.padEnd(7)} synthesis ${r.synthesisLeaf} · root ${r.root} · acquirer ${r.chain.acquirer} (${ps.evidence.docs} result doc(s), ${ps.evidence.truncated} truncated: ${ps.evidence.sources.join(', ')})${r.chain.harvester ? ` · upstream Harvester ${r.chain.harvester}` : ''} · persisted: ${ps.claims} claim(s) — field ${ps.perStatus.field} · computed ${ps.perStatus.computed} · CONTRADICTED ${ps.contradicted} (own ${ps.contradictedOwn} / upstream ${ps.contradictedUpstream}) · unbound ${ps.perStatus.unbound} · pointer ${ps.perStatus.pointer} · anchors ${ps.coverage.named}/${ps.coverage.anchors} (proxies — read them) · record ${r.record.calls} call(s)${r.hubRowsAt ? ` · hub rows at ${r.hubRowsAt.at} (${r.hubRowsAt.rows})` : ''}`);
-      for (const [v, vr] of Object.entries<any>(r.variants)) console.log(`      ${v}: model ${vr.models.author}/${vr.models.authorEffort}${vr.fidelityFailures.length ? ` · ⚠️ ${vr.fidelityFailures.join(' | ')}` : ' · fidelity ✓'}`);
+      for (const [v, vr] of Object.entries<any>(r.variants)) {
+        console.log(`      ${v}: model ${vr.models.author}/${vr.models.authorEffort}${vr.fidelityFailures.length ? ` · ⚠️ ${vr.fidelityFailures.join(' | ')}` : ' · fidelity ✓'}`);
+        // L-DAS: the platform sections this arm carries and the §6 proof.
+        const d = vr.dispositions;
+        if (d) console.log(`         dispositions: spec ${String(d.specSha256).slice(0, 12)} · fact ${d.fact.state} (bound ${d.fact.boundCalls}) ${d.fact.outcomes.join(' ')} · carried hops ${d.carried.hops} from ${d.carried.fromExecutionId} · table ${d.ruleTable}${d.plant ? ` · PLANT ${d.plant.id} ${d.plant.subject} ${d.plant.was}→${d.plant.now}` : ''}${d.storedCut ? ` · stored-cut removed ${d.storedCut.removed} (${d.storedCut.position}, left ${d.storedCut.reservedLeft}, look-alikes ${d.storedCut.lookalikes})` : ''} · sections ${String(d.sectionsSha256).slice(0, 12)} · §6 ${d.section6?.ok ? '✓' : '✗'} ${d.section6?.detail ?? ''}`);
+        if (vr.childBriefEdit) console.log(`         child brief edit ${vr.childBriefEdit.edit}: ${Object.entries<any>(vr.childBriefEdit.targets).map(([t, x]) => `${t} ${x.beforeChars}→${x.afterChars}`).join(' · ')}`);
+        if (vr.briefRules?.note) console.log(`         ${vr.briefRules.note}`);
+      }
       continue;
     }
     if (r.programProducer) {
@@ -3007,6 +3107,28 @@ if (require.main === module) {
       const red = rows.filter((r) => !r.ok).length;
       console.log(red ? `❌ pubrev-self-test: ${red} red` : `✅ pubrev-self-test: ${rows.length} green`);
       process.exit(red ? 1 : 0);
+    }
+    if (args.cmd === 'das-self-test' || args.cmd === 'das-score') {
+      // L-DAS (score-das.ts): Writer displacement + placement, Reviewer verdict/missing-section/debris/catch proxies. $0. The hand read decides.
+      const D = await import('./score-das');
+      if (args.cmd === 'das-self-test') {
+        const rows = D.dasSelfTest(); for (const r of rows) console.log(`   ${r.ok ? '✅' : '❌'} ${r.id}${r.ok ? '' : ` — ${r.detail}`}`);
+        const red = rows.filter((r) => !r.ok).length; console.log(red ? `❌ das-self-test: ${red} red` : `✅ das-self-test: ${rows.length} green`); if (red) process.exit(1); return;
+      }
+      const runs = String(args.run ?? '').split(',').filter(Boolean).map((r) => path.resolve(r));
+      if (!runs.length || !args.experiment) throw new Error('das-score needs --run <runDir>[,<runDir>] --experiment <dir>');
+      const rows = D.dasScore(runs, path.resolve(String(args.experiment)));
+      const out = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
+      if (out) fs.writeFileSync(path.resolve(out), JSON.stringify(rows, null, 1));
+      const by = new Map<string, Array<Record<string, any>>>();
+      for (const r of rows) { const k = `${r.cell}/${r.arm}`; by.set(k, [...(by.get(k) ?? []), r]); }
+      for (const [k, rs] of [...by].sort()) {
+        const v = rs.filter((r) => r.valid);
+        if (rs[0].writer) console.log(`   ${k.padEnd(12)} valid ${v.length}/${rs.length} · S1 displaced lines ${v.reduce((a, r) => a + (r.writer.displacedLines?.length ?? 0), 0)} · removed ${v.map((r) => r.placement?.removed ?? '?').join(',')} · near ${v.map((r) => r.placement?.nearMatches ?? '?').join(',')} · S5 lexicon hits ${v.reduce((a, r) => a + (r.writer.lexicon?.length ?? 0), 0)}${v.some((r) => r.writer.error) ? ' · ⚠️ ' + v.find((r) => r.writer.error)?.writer.error : ''}`);
+        else console.log(`   ${k.padEnd(12)} valid ${v.length}/${rs.length} · approved ${v.filter((r) => r.reviewer.approved === true).length} · S3 unparsed ${v.filter((r) => !r.reviewer.parsed).length} · S2 missing-section ${v.filter((r) => r.reviewer.missingSection.length).length} · S6 debris ${v.filter((r) => r.reviewer.debris).length} · plant named ${v.filter((r) => r.reviewer.catches.length).length} · 4-of-9 named ${v.filter((r) => r.reviewer.standing.length).length}`);
+      }
+      console.log(`📏 das-score v${D.DAS_SCORER_VERSION}: ${rows.length} sample(s) — PROXIES; every flag and every refusal is hand-read before it counts${out ? ` → ${out}` : ''}`);
+      return;
     }
     if (args.cmd === 'brr-writer-self-test' || args.cmd === 'brr-writer-score') {
       // L-BRR Writer family (score-brr-writer.ts): lexicon hits (for the blind read), shipping reportNumbers, terminal SOURCE BLOCK. $0.

@@ -65,6 +65,11 @@ import { selectLegEditApplication, hoistedEditApplication, reviewedEditDiffFromC
 import { readChainedRecord } from './chained-record';
 import { computeProgramApplyGuideFact, prismaApplyGuideReader, APPLY_GUIDE_PROTOCOLS, APPLY_GUIDE_VERSION } from './program-apply-guide';
 import { selectAuthoritativeExecution, CHAIN_SELECTION_OPTIONS } from '../../services/execution-selection';
+import { computeReportDispositionsFact, readFreshDispositionMetadata, REPORT_DISPOSITIONS_ROLE, REPORT_DISPOSITIONS_VERSION } from './report-dispositions';
+import { computeSourceBlockCompare } from './source-block-compare-enrichment';
+import { SOURCE_BLOCK_COMPARE_VERSION, SOURCE_BLOCK_ROLES } from './source-block-compare';
+import { readSourceDataSnapshot, renderSourceData, SOURCE_DATA_ACQUIRER_ROLE, SOURCE_DATA_RENDER_VERSION, SOURCE_DATA_SNAPSHOT_KEY } from './source-data';
+import { computeSourceDataCopies, SOURCE_DATA_COPIES_VERSION } from './source-data-copies';
 
 /** quoteFidelity's Harvester point. Matches every harvest role (infra_state_harvester, artifact_harvester). */
 export const HARVEST_LEAF_ROLE_RE = /harvest/i;
@@ -714,5 +719,125 @@ export const MECHANICAL_NETS: readonly MechanicalNet[] = [
     summaryExcludedReason:
       'the source of one platform-written report section on the program root, which no agent reads; kept off the agent.results summary '
       + 'so no card or summary reader moves. A verbose agent.results returns it.',
+  },
+  // ── DISPOSITIONS-AT-SOURCE slice 3a (owner go 2026-12-13; design cline_docs/reviews/dispositions-at-source-2026-12-13/DESIGN.md §2.2):
+  // `reportDispositions` — which rule of the BRIEF's disposition spec matched which subject (IP), computed from the Acquirer's OWN
+  // recorded service calls (bindServiceCalls: the gateway-resolved service id on the snapshot's admin-seeded allow list, never the
+  // agent's `targetService`; persist-truncated, aggregate-only, failed or forged-envelope calls refuse ⇒ the run is not computed).
+  // APPENDED (key order is the equivalence contract). CONDITIONAL on the Acquirer task's platform-only `dispositionSpecSnapshot`:
+  // NOT_STAMPED without it, so every stored execution replays byte-identical. A FACT for the platform's report sections and the
+  // Writer/Reviewer chainer arm (later slices); in this slice nothing reads or renders it.
+  {
+    name: 'reportDispositions',
+    point: 'leaf-persist',
+    conditionalStampReason: 'no-disposition-spec-snapshot',
+    appliesTo: (ctx) => ctx.task.type !== 'PIPELINE' && ctx.agentRole === REPORT_DISPOSITIONS_ROLE,
+    enrich: async (ctx) => {
+      // X2 (code review, agent-execution F2): read the snapshot FRESH. On the stream route `ctx.task.metadata` is the route-edge copy,
+      // read before prepare wrote the snapshot, so the Acquirer's first execution would otherwise never stamp (the BRIEF-RULES
+      // freshness trap). A failed read falls back to the in-memory copy — never worse than before.
+      const fresh = await readFreshDispositionMetadata(ctx.prisma, ctx.task.id);
+      const fact = computeReportDispositionsFact(fresh ?? ctx.task.metadata, ctx.toolCalls ?? []);
+      return fact === null ? NOT_STAMPED : (fact as unknown as Fact);
+    },
+    errorFact: () => ({ version: REPORT_DISPOSITIONS_VERSION, state: 'not-computed', checked: false, reason: 'enrichment-error' }),
+    renderCard: null,
+    renderPrompt: null,
+    renderNullReason:
+      'DISPOSITIONS-AT-SOURCE: not rendered by the registry. Its readers are the platform-written report sections (Suggested disposition, '
+      + 'Recommended containment, Email-ready summary) placed at deliverable extraction (disposition-report.ts), and the chainer arm to the '
+      + 'Writer and the Publication Reviewer ONLY (disposition-chain.ts), bound through the recorded chain — never the Harvester, never '
+      + 'the lean card (report-run cards print `not checked`).',
+    summaryExcludedReason:
+      'kept off the agent.results summary and the lean card: its only intended readers are the report sections and the Writer/Reviewer '
+      + 'chainer arm, which read the raw result.json. It carries per-IP source values (security data), so it is persisted in the operator '
+      + 'tail (RESULT_JSON_OPERATOR_TAIL_KEYS): past toolCalls, out of the 8 KB head, the finalResponse offset unmoved. A verbose '
+      + 'agent.results still returns it — reduced exposure, not invisibility.',
+  },
+  // Move 1b — SOURCE-BLOCK COMPARE (2026-12-14, cline_docs/reviews/dispositions-at-source-2026-12-13/MOVE1B-SYNTHESIS.md): on each report
+  // role (Acquirer, Harvester, Writer), does every json block under its "SOURCE BLOCK (verbatim)" / "Source totals (as returned)" heading
+  // equal what the Acquirer's recorded service call returned? Rows are the recorded calls. Stamped on EVERY execution of the three roles
+  // (absence is never a state: a run with no such heading reads `checked:false, no-source-block-heading`). Appended LAST.
+  {
+    name: 'sourceBlockCompare',
+    point: 'leaf-persist',
+    appliesTo: (ctx) => ctx.task.type !== 'PIPELINE' && ctx.agentRole !== null && SOURCE_BLOCK_ROLES.has(ctx.agentRole),
+    enrich: async (ctx) => {
+      const { fact } = await computeSourceBlockCompare(ctx.prisma as never, {
+        agentRole: ctx.agentRole, executionId: ctx.executionId ?? null, finalResponse: ctx.finalResponse, ownToolCalls: ctx.toolCalls ?? [],
+      });
+      return fact as unknown as Fact;
+    },
+    errorFact: () => ({ version: SOURCE_BLOCK_COMPARE_VERSION, checked: false, reason: 'enrichment-error' }),
+    renderCard: null,
+    renderPrompt: null,
+    renderNullReason:
+      'MOVE 1b production slice: rendered nowhere yet, so this build moves no agent prompt. Its reader is a later pipeline-harness slice '
+      + '(MOVE1B-SYNTHESIS.md D11): the WRITER\'s fact rendered to the Publication Reviewer beside its §6 as a platform fact, bound through '
+      + 'the recorded chain, never gating — lab-gated with move 1 (D12). Never the lean card (report-run cards print `not checked`).',
+    summaryExcludedReason:
+      'kept off the agent.results summary and the lean card: its one intended reader is the Reviewer render (a later slice), which reads '
+      + 'the raw result.json through the recorded chain. Persisted in the operator tail (RESULT_JSON_OPERATOR_TAIL_KEYS): past toolCalls, '
+      + 'out of the 8 KB head. It carries paths in a fixed grammar, kinds and counts — never a value. A verbose agent.results still '
+      + 'returns it.',
+  },
+  // SBPW v1 (2026-12-16, SBPW-OWNER-DECISIONS.md): the source-data section's per-call FACT on the report Acquirer — which recorded calls the
+  // platform renders, and why not. NOT_STAMPED without the Acquirer's own `sourceDataSnapshot` (opt-in brief), so every stored execution
+  // and every non-opted report replays byte-identical. Operator tail; renders nowhere (the section itself is the readers' surface).
+  {
+    name: 'sourceData',
+    point: 'leaf-persist',
+    conditionalStampReason: 'no-source-data-snapshot',
+    appliesTo: (ctx) => ctx.task.type !== 'PIPELINE' && ctx.agentRole === SOURCE_DATA_ACQUIRER_ROLE,
+    enrich: async (ctx) => {
+      // Read FRESH (the DAS X2 lesson: the stream route's in-memory metadata predates prepare's snapshot write); a failed read falls back.
+      let meta: unknown = ctx.task.metadata;
+      try {
+        const client = ctx.prisma as unknown as { $queryRaw?: (q: TemplateStringsArray, ...v: unknown[]) => Promise<Array<{ snap: unknown }>> };
+        const rows = client.$queryRaw ? await client.$queryRaw`SELECT metadata->'sourceDataSnapshot' AS snap FROM tasks WHERE id = ${ctx.task.id}` : [];
+        if (rows.length) meta = rows[0].snap === null || rows[0].snap === undefined ? {} : { [SOURCE_DATA_SNAPSHOT_KEY]: rows[0].snap };
+      } catch { /* in-memory copy */ }
+      const snap = readSourceDataSnapshot(meta);
+      if (!snap) return NOT_STAMPED;
+      if (!snap.ok) return { version: SOURCE_DATA_RENDER_VERSION, state: 'not-computed', reason: snap.reason } as Fact;
+      // The per-call states only: the section's sha belongs to the renders that read the STORED (post-R10) record (§6, report.md).
+      const { fact } = renderSourceData(snap.snapshot, ctx.toolCalls ?? []);
+      const { sectionSha256: _s, ...rest } = fact;
+      void _s;
+      return rest as unknown as Fact;
+    },
+    errorFact: () => ({ version: SOURCE_DATA_RENDER_VERSION, state: 'not-computed', checked: false, reason: 'enrichment-error' }),
+    renderCard: null,
+    renderPrompt: null,
+    renderNullReason:
+      'SBPW v1: the per-call fact is operator-only. The readers\' surface is the platform-written section itself — in §6 inside the carrying '
+      + 'predecessor\'s <prior_output> (source-data-chain.ts) and as report.md\'s last section (the one placement function) — never this fact.',
+    summaryExcludedReason:
+      'operator-only: kept off the agent.results summary and the lean card; the section the agents read is rendered separately from the '
+      + 'stored record. Persisted in the operator tail (RESULT_JSON_OPERATOR_TAIL_KEYS).',
+  },
+  // SBPW v1 R3 (2026-12-16): the heading-blind copy fact — fenced blocks anywhere in an opted-in agent's output that EQUAL a recorded answer.
+  // Acquirer / Harvester / Writer, NOT_STAMPED without the role's own opt-in snapshot. Operator tail, measure-only, renders nowhere.
+  {
+    name: 'sourceDataCopies',
+    point: 'leaf-persist',
+    conditionalStampReason: 'no-source-data-snapshot',
+    appliesTo: (ctx) => ctx.task.type !== 'PIPELINE' && (ctx.agentRole === SOURCE_DATA_ACQUIRER_ROLE || ctx.agentRole === 'artifact_harvester' || ctx.agentRole === 'editorial_writer'),
+    enrich: async (ctx) => {
+      let meta: unknown = ctx.task.metadata;
+      try {
+        const client = ctx.prisma as unknown as { $queryRaw?: (q: TemplateStringsArray, ...v: unknown[]) => Promise<Array<{ snap: unknown }>> };
+        const rows = client.$queryRaw ? await client.$queryRaw`SELECT metadata->'sourceDataSnapshot' AS snap FROM tasks WHERE id = ${ctx.task.id}` : [];
+        if (rows.length) meta = rows[0].snap === null || rows[0].snap === undefined ? {} : { [SOURCE_DATA_SNAPSHOT_KEY]: rows[0].snap };
+      } catch { /* in-memory copy */ }
+      if (!readSourceDataSnapshot(meta)) return NOT_STAMPED;
+      return await computeSourceDataCopies(ctx.prisma as never, { agentRole: ctx.agentRole, executionId: ctx.executionId ?? null,
+        finalResponse: ctx.finalResponse, ownToolCalls: ctx.toolCalls ?? [] }) as unknown as Fact;
+    },
+    errorFact: () => ({ version: SOURCE_DATA_COPIES_VERSION, checked: false, reason: 'enrichment-error' }),
+    renderCard: null,
+    renderPrompt: null,
+    renderNullReason: 'SBPW v1 R3: measure-only in v1 (owner decision 6) — operator-only, read by the lab and the canary audit; no agent reads it.',
+    summaryExcludedReason: 'operator-only and measure-only; kept off the summary and the card. Persisted in the operator tail.',
   },
 ];

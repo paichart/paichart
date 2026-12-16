@@ -302,7 +302,10 @@ test('QF-PIN the registry quoteFidelity entry still computes from the execution\
     assert(net.appliesTo(ctx), `quoteFidelity no longer applies to ${role}`);
     eq(JSON.stringify(await net.enrich(ctx)), JSON.stringify(computeQuoteFidelity({ point: 'harvest', deliverable, toolCalls })), role);
   }
-  assert(!MECHANICAL_NETS.some((n) => /report|derivedClaims/i.test(n.name)), 'a report measure became a registry net (it would enter result.json)');
+  // The MEASURES (report-measures.json, hidden from agents) must never become registry nets. Keyed on their names, not on the word
+  // "report": `reportDispositions` (DISPOSITIONS-AT-SOURCE slice 3a) is a deliberate report FACT on the Acquirer, meant for agents.
+  assert(!MECHANICAL_NETS.some((n) => /^(reportMeasures|reportNumbers|derivedClaims|quoteFidelityAcquirer|runIdentity|publicationReviewerVerdict)$/.test(n.name)),
+    'a report measure became a registry net (it would enter result.json)');
 });
 
 // ── the agent-exposure pins (source text: importing the handlers would need a DB client) ────────────────────────────

@@ -96,10 +96,13 @@ test('B1.4: the throw stays OUTSIDE every try (loud, never swallowed into a catc
   // Anchor on the STATEMENT, not the message token: the token's first occurrence is the
   // explanatory comment two lines above, so a token-anchored pin measured the comment's
   // position and passed under mutation (verified 2026-08-26).
-  const throwIdx = guardSrc.indexOf('throw new CanNeverRunError(');
+  // DISPOSITIONS-AT-SOURCE (2026-12-13): the file now holds a SECOND can-never-run throw (DISPOSITION_SPEC_INVALID) above this
+  // one, so the statement is found among ALL `throw new CanNeverRunError(` statements — never "the first" — and the same
+  // outside-every-try property is required of every one of them (below).
+  const throwIdxs: number[] = [];
+  for (let k = guardSrc.indexOf('throw new CanNeverRunError('); k >= 0; k = guardSrc.indexOf('throw new CanNeverRunError(', k + 1)) throwIdxs.push(k);
+  const throwIdx = throwIdxs.find((k) => guardSrc.slice(k, k + 600).includes('INTERFACE_CONTRACT_MISSING')) ?? -1;
   assert(throwIdx > 0, 'contract throw not found');
-  assert(guardSrc.slice(throwIdx, throwIdx + 600).includes('INTERFACE_CONTRACT_MISSING'),
-    'anchored statement is not the interface-contract throw');
   const bodies: Array<[number, number]> = [];
   for (let i = guardSrc.indexOf('try {'); i >= 0; i = guardSrc.indexOf('try {', i + 1)) {
     let depth = 0;
@@ -113,6 +116,12 @@ test('B1.4: the throw stays OUTSIDE every try (loud, never swallowed into a catc
   }
   const enclosing = bodies.find(([a, b]) => throwIdx > a && throwIdx < b);
   assert(!enclosing, `the contract throw is inside a try body at ${enclosing?.[0]} — it would be swallowed`);
+  for (const k of throwIdxs) {
+    const enc = bodies.find(([a, b]) => k > a && k < b);
+    assert(!enc, `a CanNeverRunError throw at ${k} is inside a try body at ${enc?.[0]} — it would be swallowed`);
+  }
+  assert(throwIdxs.some((k) => guardSrc.slice(k, k + 400).includes('DISPOSITION_SPEC_INVALID')),
+    'the DISPOSITION_SPEC_INVALID refusal (sec-ops C9) must be a CanNeverRunError throw in this file');
 });
 
 // ── F16: frozen-cone fix (2026-07-16) — can-never-run marking + escalation wiring ──

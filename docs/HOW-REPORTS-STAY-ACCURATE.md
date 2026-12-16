@@ -42,7 +42,9 @@ Two things hold the chain together:
 
 **A report pipeline has no approval gate.** The Reviewer's verdict is recorded on the pipeline task as its outcome (`approved` or
 `needs-revision`), but the report is written either way. **Check the outcome before you use a report**: a report whose outcome is
-`needs-revision` was refused, and its blocking items say why. A refusal can itself be wrong (see "The report reviewer, and when it is
+`needs-revision` was refused, and its blocking items say why. The platform checks that outcome: `approved` is kept only when the Reviewer's own verdict
+says approved, that verdict is about the current draft, and the report is the draft the Reviewer judged. Otherwise the outcome is stored as
+`needs-revision`, the report opens with "NOT RELEASED", and the reason is recorded on the task (`qualityGate.reportGate`). A refusal can itself be wrong (see "The report reviewer, and when it is
 wrong" below); either way, nothing is released or acted on automatically. Any action a report suggests — containing an address,
 changing a setting — is a person's decision.
 
@@ -62,6 +64,10 @@ what a service returned was right.
 - **The hub computes, where the source cannot.** For services that only return raw data, the hub can count, group, rank and take the
   earliest or latest value over the service's complete answer, and return only the result. A service needs an administrator to switch
   this on for it ([PROJECTS-AND-SERVICES.md](PROJECTS-AND-SERVICES.md) § "Counting in the hub").
+- **The platform decides by your rule table.** When a brief carries a `DISPOSITION SPEC`, the platform works out each IP's first
+  matching rule from the services' recorded answers and writes the dispositions, containment candidates and email summary itself; the
+  agents never apply the table or count their own suggestions ([WRITING-A-REPORT-BRIEF.md](WRITING-A-REPORT-BRIEF.md) § "Sections the
+  platform writes").
 - **pAIchart's own tools count.** Project and task listings state their real totals, say when a list is only one page of more, and state
   "0 of 0" when nothing matched — never "complete" when they are not.
 - **One rule in the instructions:** every number in the report is a field a call returned. The agent quotes it; it never adds, ranks or
@@ -74,6 +80,9 @@ what a service returned was right.
 - **Each number that names its field is checked against that field** in what the services actually returned. A copied number that does
   not match is flagged.
 - **Numbers that name no field are listed.** They are the ones the rule forbids, so the list shows where to look.
+- **Each agent's copy of the source data is compared with what the services returned.** Where a copy differs (a value changed, a field
+  dropped, text decoded or shortened), the platform records where, for the operator. Reviewers do not see this yet; an approved report can
+  still carry an altered source section, so check this record before relying on one.
 - These checks are recorded for the operator; they are measurements today, and are being validated on more runs before anything relies
   on them.
 
@@ -107,6 +116,9 @@ as a change leg's reviewer is shown its checks.
   (for example "cached, fetched 23:43 UTC") so you can judge.
 - **Comparisons with no single number** — a trend, "the busiest day", "the same time each night" — can only be quoted where the code
   returns them as fields; the rule forbids the agent forming them, and a slip of this kind is not yet caught automatically.
+- **A wrong platform-written disposition.** The dispositions, containment candidates and email summary a brief's DISPOSITION SPEC
+  produces are computed by the platform's code, which its tests check. The report reviewer is only a weak second check on them: in the
+  lab it caught 3 of 9 deliberately wrong platform lines, and once accepted one because "the platform's section" said so.
 - **A copy error in a number that names no field** is not caught automatically today. The next step is to have every number written
   with its field, so every number becomes checkable.
 
@@ -120,3 +132,9 @@ as a change leg's reviewer is shown its checks.
 | Chat prompts rewritten the same way (triage, project health check, task audit) | code, the hub and pAIchart's own counts | 0 in the current versions (the triage prompt's first rewrite had 1 — "daily" for every second day — fixed by having the code return the gap between days) |
 
 How to write instructions that work this way: [WRITING-A-REPORT-BRIEF.md](WRITING-A-REPORT-BRIEF.md).
+
+## Related
+
+- [How the source data section is checked](HOW-SOURCE-DATA-IS-CHECKED.md) — a brief can have the platform write its source data itself.
+- [A report pipeline or an AI chat](REPORT-PIPELINE-OR-CHAT.md) — when each is the right tool.
+

@@ -132,6 +132,7 @@ import {
 } from '@/lib/tasks/services/complete-task-terminally';
 import { annotateQualityGateVerdictMismatch } from '@/lib/agents/harness/verdict-mismatch-guard';
 import { applyHeldEditCarrier } from '@/lib/agents/harness/held-edit-carrier';
+import { applyReportGateCarrier } from '@/lib/agents/harness/report-gate-carrier';
 import { enforceProtocolStampImmutable, stripAuditFacts } from '@/lib/tasks/services/protected-task-metadata';
 import { refuseAgentLoopForeignRunKeys, refuseAgentLoopForeignTarget, runKeyScopeDb, refuseAgentLoopPipelineBriefEdit, pipelineBriefLockDb } from '@/lib/services/agent-run-key-scope';
 import { refuseApprovalTask, refuseAgentLoopGateEdgeRewrite } from '@/lib/services/approval-task-rule';
@@ -592,16 +593,24 @@ export async function handleTaskUpdate(
   // verdictMismatch, never overrides. Read-only queries, kept OUTSIDE the tx; the guard never throws.
   // See cline_docs/reviews/harness-synthesize-verdict-misread-2026-07-14/.
   const pendingMergeForGuard = (updateData as any)._pendingMetadataMerge as Record<string, unknown> | undefined;
-  if (pendingMergeForGuard && typeof pendingMergeForGuard === 'object' && pendingMergeForGuard.qualityGate) {
+  // REPORT-GATE C1 (P0 sec-ops review B1): entered on the qualityGate KEY's presence, not its truthiness — a `qualityGate: null` / string /
+  // outcome-less write must reach the report gate carrier, or it would erase a forced stamp and report.md's banner. The held carrier
+  // and the verdict-mismatch guard keep their truthiness condition below, so their behaviour is unchanged.
+  let reportGateResult: { applied: boolean; forced: boolean; reason: string | null } | null = null;
+  if (pendingMergeForGuard && typeof pendingMergeForGuard === 'object' && 'qualityGate' in pendingMergeForGuard) {
     const taskForGuard = await prisma.task.findUnique({
       where: { id: finalTaskId },
-      select: { id: true, type: true, metadata: true, title: true },
+      select: { id: true, type: true, metadata: true, title: true, povId: true, createdAt: true },
     });
     // PLATFORM-HELD-BYTES Stage B V-9 (D-I): the FAIL-CLOSED carrier, BEFORE the guard (which then compares the agent's own
     // outcome, `heldEdit.agentOutcome`) and BEFORE the tx below; deliberately NOT inside the guard's swallow-all try/catch —
     // it never throws (every failure is a forcing state). A no-op on every non-variant task.
-    await applyHeldEditCarrier(prisma as never, taskForGuard, pendingMergeForGuard);
-    await annotateQualityGateVerdictMismatch(
+    if (pendingMergeForGuard.qualityGate) await applyHeldEditCarrier(prisma as never, taskForGuard, pendingMergeForGuard);
+    // REPORT-GATE-STAMP-UNCHECKED (P0, 2026-12-14): the FAIL-CLOSED report gate carrier. An `approved` on an artifact-synthesis root
+    // stands only over a fresh, parser-read APPROVED Publication Reviewer verdict; anything else forces needs-revision. Like the held
+    // carrier it sits BEFORE the guard and the tx, never throws, and is a no-op off report pipelines.
+    reportGateResult = await applyReportGateCarrier(prisma as never, taskForGuard, pendingMergeForGuard, mcpLogger);
+    if (pendingMergeForGuard.qualityGate) await annotateQualityGateVerdictMismatch(
       prisma,
       finalTaskId,
       taskForGuard?.type,
@@ -1230,9 +1239,15 @@ export async function handleTaskUpdate(
     status: 'completed',
     result: {
       task,
-      message: diff.length > 0
+      message: (diff.length > 0
         ? `Task updated successfully. Changes: ${diff.map(d => `${d.field}: ${d.from} → ${d.to}`).join(', ')}`
-        : 'Task updated successfully via MCP',
+        : 'Task updated successfully via MCP')
+        // REPORT-GATE B6 (P0 sec-ops review): the fact at the point the caller acts — a forced stamp is reported, so a harness's
+        // final comment is written knowing the stored outcome (Protocol 10: a fact, no adjective).
+        + (reportGateResult?.forced
+          ? ` Platform report gate: the stored qualityGate.outcome is needs-revision (reason: ${reportGateResult.reason}); the written outcome was not stored.`
+          : ''),
+      ...(reportGateResult?.applied ? { reportGate: { forced: reportGateResult.forced, reason: reportGateResult.reason } } : {}),
       changes: diff.length > 0 ? diff : undefined,  // NEW: Structured diff array
       effectiveFields: effectiveFields,  // NEW: Which fields were updated
       povStatusSuggestion: povStatusSuggestion  // NEW: Smart POV status suggestions

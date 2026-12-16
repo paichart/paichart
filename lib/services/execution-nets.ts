@@ -22,6 +22,7 @@ import { MECHANICAL_NETS } from '@/lib/agents/harness/mechanical-nets';
 import { buildNetContext, type BuildNetContextInput } from '@/lib/agents/harness/net-context';
 import { isProgramHarnessTask } from '@/lib/agents/harness/program-protocol';
 import { computeReportMeasures } from '@/lib/agents/harness/report-measures-enrichment';
+import { SOURCE_BLOCK_COMPARE_KEY } from '@/lib/agents/harness/source-block-compare';
 
 /**
  * The ctx inputs the core computes ONCE and hands the nets, forwarded to `buildNetContext` UNCHANGED (one rest-spread below, never a
@@ -100,6 +101,22 @@ export async function stampExecutionNets(
       logger.warn({ executionId, err: err instanceof Error ? err.message : String(err) },
         'contract-applicability lookup failed — facts stamped without it'),
   });
+  // MOVE 1b D8 (sec-ops C6, the DAS1 shape): `sourceBlockCompare` is platform-only. The builder never writes it, so a copy present before
+  // the registry runs did not come from the platform — it is removed and logged as a security event (the key name only, never a value).
+  // The registry then stamps the platform's own fact on every report role; on any other execution the key stays absent.
+  if (Object.prototype.hasOwnProperty.call(resultJson, SOURCE_BLOCK_COMPARE_KEY)) {
+    delete resultJson[SOURCE_BLOCK_COMPARE_KEY];
+    logger.warn({ executionId, securityEvent: true, errorCode: 'SOURCE_BLOCK_COMPARE_REMOVED' },
+      'a sourceBlockCompare key was present before the registry ran — removed (the platform did not write it)');
+  }
+  // SBPW v1: the same rule for the two source-data facts (platform-only; the builder never writes them).
+  for (const k of ['sourceData', 'sourceDataCopies'] as const) {
+    if (Object.prototype.hasOwnProperty.call(resultJson, k)) {
+      delete resultJson[k];
+      logger.warn({ executionId, key: k, securityEvent: true, errorCode: 'SOURCE_DATA_FACT_REMOVED' },
+        'a platform-only source-data fact was present before the registry ran — removed (the platform did not write it)');
+    }
+  }
   const stampNet = (name: string, fact: Record<string, unknown>) => { resultJson[name] = fact; };
   const netError = (name: string, err: unknown) =>
     logger.warn({ executionId, net: name, err: err instanceof Error ? err.message : String(err) },

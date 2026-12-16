@@ -21,7 +21,7 @@
  * @created 2026-06-09 (B1 Stage 1; became the sole owner in Stage 2)
  */
 import { mcpLogger } from '@/lib/logger';
-import { renderPipelineContextSection } from './render-pipeline-context';
+import { renderPipelineContextSection, sourceDataRenderedBy, type SourceDataRendered } from './render-pipeline-context';
 import { namedProtocolOfTemplate } from './protocol-marker-mandates';
 
 const logger = mcpLogger.child({ module: 'BuildAgentPromptBody' });
@@ -89,7 +89,10 @@ export function categorizeTools(tools: string[]): string[] {
  * Build the agent user-prompt body (§1–§8 + Output Requirements). Verbatim copy of the engine's
  * `buildAgentPrompt` — see the file header re: Stage-1 duplication.
  */
-export function buildAgentPromptBody(task: any, config: any, context: any): string {
+export function buildAgentPromptBody(task: any, config: any, context: any, onSourceData?: (r: SourceDataRendered) => void,
+  /** SBPW S3 TEST-ONLY seam: a fixed delimiter nonce. Never read from `context` (the engine spreads its caller's context into it, so a
+   *  context key could make the nonce predictable); production callers never pass it ⇒ a fresh random nonce per render. */
+  testSourceDataNonce?: string): string {
   const parts = [];
 
   // §1: DIRECTIVE — what the agent should achieve
@@ -214,7 +217,9 @@ export function buildAgentPromptBody(task: any, config: any, context: any): stri
   // §6: CHAINED CONTEXT — inputContext from previous tasks (shared renderer, D4 — single owner, no drift)
   // HS-FU5 (2026-10-31): the template's NAMED protocol binding decides whether a predecessor's marker line is a
   // finding. The same template the system prompt injects from (engine: resolvedTemplate; stream: task.agentTemplate).
-  parts.push(...renderPipelineContextSection(task.inputContext, { boundProtocol: namedProtocolOfTemplate(context?.agentTemplate) }));
+  parts.push(...renderPipelineContextSection(task.inputContext, { boundProtocol: namedProtocolOfTemplate(context?.agentTemplate),
+    ...(onSourceData ? { onSourceData } : {}),
+    ...(typeof testSourceDataNonce === 'string' ? { sourceDataNonce: testSourceDataNonce } : {}) }));
 
   // §7: AVAILABLE TOOLS — MCP tools
   if (config.mcpTools && config.mcpTools.length > 0) {
@@ -307,4 +312,23 @@ export function buildAgentPromptBody(task: any, config: any, context: any): stri
   parts.push('**Final reminder**: The closing text of your response is your deliverable. Place the confidence score on the LAST line of your final assistant message, after your synthesis and recommendations. Do not place it inside a `task.comment` call.');
 
   return parts.join('\n');
+}
+
+/**
+ * SBPW lane 2 — the BELT (2026-12-16). The prompt body PLUS what its §6 actually carried of the platform-written source data, read from
+ * the SAME `task.inputContext` object the §6 renderer just rendered, by the renderer's own selection (`sourceDataRenderedBy`, which
+ * re-hashes the emitted body with the one `sourceDataSha256` — never trusting the stored sha). Both adapters call THIS, so the value is
+ * observed on the prompt each execution actually sent, and the core stamps it as `protocolInjection.sourceDataRendered`. The release
+ * binding requires it to equal the create-time `context.sourceDataShown` and the section placed in report.md: a re-prepare between
+ * create and prompt build can no longer pass (or wrongly fail) unobserved. `text` is byte-identical to `buildAgentPromptBody`.
+ */
+export function buildAgentPromptBodyWithFacts(task: any, config: any, context: any, testSourceDataNonce?: string): {
+  text: string; sourceDataRendered: ReturnType<typeof sourceDataRenderedBy>;
+} {
+  // ONE build call yields both: the §6 renderer reports the sha of the body bytes it emitted into THIS text (sec-ops S3 made each render's
+  // text unique — a per-render nonce delimiter outside the hashed body — so a second build could never stand for the first).
+  let seen: SourceDataRendered | null = null;
+  const text = buildAgentPromptBody(task, config, context, (r) => { seen = r; }, testSourceDataNonce);
+  const r = (seen ?? { status: 'absent', sectionSha256: null }) as SourceDataRendered;
+  return { text, sourceDataRendered: { status: r.status, sectionSha256: r.sectionSha256, ...(r.reason ? { reason: r.reason } : {}) } };
 }

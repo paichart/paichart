@@ -157,7 +157,7 @@ perform(action: "agent.execute", taskId: "<task id>", waitForCompletion: false) 
 - **Quote what a service returns, and say plainly what could not be read.** A missing answer is a fact to report, not a gap
   to fill.
 
-### Counting in the hub (`aggregate`) — built, not yet switched on
+### Counting in the hub (`aggregate`) — on at paichart.app; off by default on your own install
 
 For a service that cannot run code against its own data, the hub can do the counting: add an `aggregate` spec to the call and
 the hub returns only the counts it computed from the service's complete answer — never the raw records alongside.

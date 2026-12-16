@@ -19,6 +19,7 @@
  * @see cline_docs/reviews/2026-06-06-pipeline-stage-handoff-truncation/IMPLEMENTATION-PLAN-v2.md (Change 1)
  */
 
+import type { SourceDataShown } from './source-data-chain';
 import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
 import { CanNeverRunError } from '@/lib/errors';
@@ -43,6 +44,9 @@ import { CONFIG_SOURCES_SNAPSHOT_KEY } from './config-sources';
 import { configSnapshotDecision } from './config-sources-read';
 import { buildDeviceSourcesSnapshot, contractDeviceSourcesValue, resolveLegDeviceSources, DEVICE_SOURCES_SNAPSHOT_KEY } from './device-sources';
 import { captureBriefRulesSnapshot, BRIEF_RULES_SNAPSHOT_KEY } from './brief-rules-capture';
+import { captureDispositionSpecSnapshot, refusalDetail, DISPOSITION_SPEC_SNAPSHOT_KEY } from './disposition-spec-capture';
+import { captureSourceDataSnapshot } from './source-data-capture';
+import { SOURCE_DATA_SNAPSHOT_KEY } from './source-data';
 
 const log = logger.child({ module: 'PrepareTaskForExecution' });
 
@@ -98,7 +102,10 @@ export async function prepareTaskForExecution(
 export async function prepareTaskForExecutionWithRecord(
   taskId: string,
   opts: PrepareTaskOptions = {}
-): Promise<{ context: Record<string, unknown> | null; record: ChainedRecord }> {
+): Promise<{ context: Record<string, unknown> | null; record: ChainedRecord;
+  /** SBPW v1: what this execution's §6 shows of the platform-written source data — taken from the FINAL chain (after the ceiling trims,
+   *  which never cut it). Absent ⇔ the consumer is not an opted-in reader, or chaining did not run (lane 2 treats absent as not bound). */
+  sourceDataShown?: SourceDataShown }> {
   // SCHEDULED rows are created long before they run; chaining now would capture a
   // stale upstream snapshot. The future SCHEDULED processor must chain at run time.
   if (opts.status === 'SCHEDULED') return { context: null, record: { status: 'not-chained', reason: 'scheduled' } };
@@ -383,6 +390,36 @@ export async function prepareTaskForExecutionWithRecord(
     // The platform takes this snapshot only here, at the first stamp — so one already on the row was planted (a create path that did
     // not strip the audit keys). The SAME stamp statement overwrites it: with the platform's own copy, or with null (never rendered,
     // no fact) when this child is out of scope. No extra statement: stamp and removal are one write (the SN3 rule).
+    // DISPOSITIONS-AT-SOURCE (2026-12-13, sec-ops C2/C9): the brief's DISPOSITION SPEC, snapshotted with its service allowlist in the
+    // SAME statement. A present-but-invalid spec refuses the run before spend — thrown OUTSIDE every try (the capture never throws;
+    // it answers `refuse`). No spec / out of scope ⇒ null ⇒ the statement is byte-identical to before.
+    const dispositionCapture = await captureDispositionSpecSnapshot({ id: taskId, type: contractCheck.type, stageId: contractCheck.stageId,
+      povId: contractCheck.povId, agentRole: contractCheck.agentRole });
+    if (dispositionCapture && 'refuse' in dispositionCapture) {
+      throw new CanNeverRunError(taskId, 'invalid-disposition-spec',
+        `DISPOSITION_SPEC_INVALID: task ${taskId} belongs to a report pipeline whose brief carries a DISPOSITION SPEC the platform ` +
+        `cannot use (${refusalDetail(dispositionCapture.refuse)}) — refused before any model call. Fix the spec in the pipeline's brief ` +
+        `and start a new run.`);
+    }
+    const dispositionSnapshot = dispositionCapture ? dispositionCapture.snapshot : null;
+    const dispositionPlanted = DISPOSITION_SPEC_SNAPSHOT_KEY in taskMeta;
+    if (dispositionPlanted) {
+      log.warn({ taskId, securityEvent: true, errorCode: 'DISPOSITION_SPEC_SNAPSHOT_REMOVED' },
+        'a dispositionSpecSnapshot was present before the first stamp — overwritten by the stamp (the platform did not take it)');
+    }
+    // SBPW v1 (2026-12-16): the source-data opt-in, snapshotted in the SAME statement. Never throws; out of scope or no opt-in line ⇒ null
+    // ⇒ byte-identical. A copy already on the row was planted (only this stamp writes it): overwritten, logged as a security event.
+    let sourceDataSnapshot: Awaited<ReturnType<typeof captureSourceDataSnapshot>> = null;
+    try {
+      sourceDataSnapshot = await captureSourceDataSnapshot({ id: taskId, type: contractCheck.type, stageId: contractCheck.stageId, povId: contractCheck.povId });
+    } catch {
+      sourceDataSnapshot = null;
+    }
+    const sourceDataPlanted = SOURCE_DATA_SNAPSHOT_KEY in taskMeta;
+    if (sourceDataPlanted) {
+      log.warn({ taskId, securityEvent: true, errorCode: 'SOURCE_DATA_SNAPSHOT_REMOVED' },
+        'a sourceDataSnapshot was present before the first stamp — overwritten by the stamp (the platform did not take it)');
+    }
     const briefRulesPlanted = BRIEF_RULES_SNAPSHOT_KEY in taskMeta;
     if (briefRulesPlanted) {
       log.warn({ taskId, securityEvent: true, errorCode: 'BRIEF_RULES_SNAPSHOT_REMOVED' },
@@ -394,6 +431,8 @@ export async function prepareTaskForExecutionWithRecord(
       ...(snapshot ? { [DEVICE_SOURCES_SNAPSHOT_KEY]: snapshot } : {}),
       ...(configSnapshot ? { [CONFIG_SOURCES_SNAPSHOT_KEY]: configSnapshot } : {}),
       ...(briefRulesSnapshot ? { [BRIEF_RULES_SNAPSHOT_KEY]: briefRulesSnapshot } : briefRulesPlanted ? { [BRIEF_RULES_SNAPSHOT_KEY]: null } : {}),
+      ...(dispositionSnapshot ? { [DISPOSITION_SPEC_SNAPSHOT_KEY]: dispositionSnapshot } : dispositionPlanted ? { [DISPOSITION_SPEC_SNAPSHOT_KEY]: null } : {}),
+      ...(sourceDataSnapshot ? { [SOURCE_DATA_SNAPSHOT_KEY]: sourceDataSnapshot } : sourceDataPlanted ? { [SOURCE_DATA_SNAPSHOT_KEY]: null } : {}),
     });
     if (configSnapshot) {
       log.info({ taskId, state: configSnapshot.resolution.state, entries: configSnapshot.resolution.state === 'parsed' ? configSnapshot.resolution.entries.length : 0,
@@ -521,7 +560,8 @@ export async function prepareTaskForExecutionWithRecord(
     // dep-free child — that is the C4 arm, and the injected-only context takes the normal path.)
     if (!chained) return { context: inheritedContext, record: { status: 'not-chained', reason: 'no-deps' } };
     const context = await applyChainedContext(taskId, chained);
-    return { context, record: recordFromChained(chained) };
+    const sourceDataShown = chained.pipelineMetadata.sourceData;
+    return { context, record: recordFromChained(chained), ...(sourceDataShown ? { sourceDataShown } : {}) };
   } catch (err) {
     log.warn(
       { err, taskId, errorCode: 'CONTEXT_CHAINING_FAILED' },

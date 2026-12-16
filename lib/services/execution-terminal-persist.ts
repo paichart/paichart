@@ -62,6 +62,8 @@ import { selectAuthoritativeExecution } from './execution-selection';
 import { buildTokenUsageColumns, rollUpAndDeleteExecutions, sanitizeLLMForMarkdown, orderResultJsonForPersist } from './execution-artifacts';
 import { appendReviewerWarningsSection, appendApplyBlockPlaceholderSection, appendHeldEditOutcomeSection } from './report-warnings-section';
 import { placeProgramApplyGuideSection } from '@/lib/agents/harness/program-apply-guide';
+import { precomputeDispositionPlacement, type DispositionPre } from '@/lib/agents/harness/disposition-placement-pre';
+import { decidePlacement, type PlacementFact } from '@/lib/agents/harness/disposition-report';
 import { selectExecutionsToDelete, PRUNE_ON_COMPLETE_RETENTION } from './execution-retention';
 import { markForwardConeBlocked } from './mark-forward-cone';
 import { sliceSurrogateSafe, stringifyWellFormed } from '@/lib/utils/surrogate-safe';
@@ -73,6 +75,7 @@ import {
 import { childTasksDispatchedBy, maybeSelfCheckLostWakeup } from './harness-dispatch-fact';
 import { errorFacts, insertHeldPackageRows, type HeldCaptureBatch, type HeldPackageRefRow, type HeldRefWrite } from './held-bytes-store';
 import { REPORT_MEASURES_ARTIFACT_NAME } from '@/lib/agents/harness/report-measures';
+import { reportReleaseBinding } from '@/lib/agents/harness/report-gate-carrier';
 
 // BC38: truncate artifact content to prevent database bloat (5MB per artifact).
 // Formerly duplicated as an inline const in BOTH paths.
@@ -196,6 +199,8 @@ export interface TerminalTaskSnapshot {
 }
 
 export interface TerminalSuccessInput {
+  /** DISPOSITIONS-AT-SOURCE X3: the placement's reads, done by `persistTerminalSuccess` BEFORE the transaction. Absent ⇒ none. */
+  dispositionPre?: DispositionPre;
   executionId: string;
   task: TerminalTaskSnapshot;
   /** The FINAL deliverable — the loop's text, or the adopted form correction / #90 reflection that replaced it
@@ -345,6 +350,26 @@ export interface TerminalSuccessResult extends TerminalSuccessTxResult {
  * removing it would destroy the artifact to enforce a formatting rule). Never strips when the heading
  * is already first — the common case costs one regex and no allocation.
  */
+/**
+ * DISPOSITIONS-AT-SOURCE (audit re-check): the upstream deliverable text exactly as the extraction below produces it — the same checks
+ * (truncation marker, JSON, a non-empty finalResponse) and the same transforms (sanitize → strip preamble). The disposition pre-step runs
+ * it BEFORE the transaction so its placement (parsed in a worker) applies to these very bytes; the transaction compares and reuses.
+ */
+/** The ONE transform both the transaction's extraction and the disposition pre-step apply (audit: never two copies). */
+export function prepareUpstreamCandidate(candidate: string): { text: string; stripped: string | null } {
+  return stripPreHeadingPreamble(sanitizeLLMForMarkdown(candidate));
+}
+
+export function extractUpstreamDeliverableText(content: string): string | null {
+  if (content.endsWith('[TRUNCATED: exceeded 5MB limit]')) return null;
+  try {
+    const candidate = (JSON.parse(content) as { finalResponse?: unknown }).finalResponse;
+    return typeof candidate === 'string' && candidate.length > 0 ? prepareUpstreamCandidate(candidate).text : null;
+  } catch {
+    return null;
+  }
+}
+
 export function stripPreHeadingPreamble(text: string): { text: string; stripped: string | null } {
   if (!text) return { text, stripped: null };
   const m = /^#{1,6}[ \t]+\S/m.exec(text);
@@ -468,7 +493,7 @@ export async function runTerminalSuccessTx(
   const jsonArtifactName = task.type === 'PIPELINE' ? 'pipeline-index.json' : 'result.json';
 
   let reportMdContent: string | null = null;
-  let reportMdSource: { mode: 'self' | 'upstream'; sourceTaskId?: string; extractFailureReason?: string; preambleStripped?: number; reviewerWarnings?: 'not-stamped'; reviewerWarningsAppended?: number; applyBlockPlaceholderAppended?: number; heldEditOutcomeAppended?: number; applyGuideAppended?: boolean; applyGuideOmittedReason?: string } | null = null;
+  let reportMdSource: { mode: 'self' | 'upstream'; sourceTaskId?: string; extractFailureReason?: string; preambleStripped?: number; reviewerWarnings?: 'not-stamped'; reviewerWarningsAppended?: number; applyBlockPlaceholderAppended?: number; heldEditOutcomeAppended?: number; applyGuideAppended?: boolean; applyGuideOmittedReason?: string; dispositionPlacement?: PlacementFact } | null = null;
   // The upstream source's own `applyBlockPlaceholder` stamp, read off the SAME parsed artifact the extraction reads
   // (no extra query inside the transaction). Undefined for a self-sourced report or a source that carries no stamp.
   let sourceApplyBlockPlaceholder: unknown = undefined;
@@ -546,7 +571,7 @@ export async function runTerminalSuccessTx(
               // produce:false and its finalResponse never passed sanitizeLLMForMarkdown (WARNINGS-INVISIBLE panel AE F7 /
               // MA F2). Measured before applying (X26 once rewrote valid config): 0 of 509 stored harness report.md bodies
               // contain anything this sanitiser changes (<script>, <iframe>, an event handler inside a tag).
-              const upStrip = stripPreHeadingPreamble(sanitizeLLMForMarkdown(candidate));
+              const upStrip = prepareUpstreamCandidate(candidate);
               extractedPreambleChars = upStrip.stripped ? upStrip.stripped.length : 0;
               extracted = upStrip.text;
               if (upStrip.stripped) {
@@ -605,6 +630,42 @@ export async function runTerminalSuccessTx(
       // On extraction failure, prepend an error header so the customer
       // immediately sees the failure indicator instead of reading
       // misleading content.
+      // DISPOSITIONS-AT-SOURCE (2026-12-13): the platform's own three sections, ONLY when the deliverable's source task (a report
+      // pipeline's Writer) carries a disposition spec snapshot — every other report.md is byte-identical. Same bytes the Writer and
+      // Reviewer were shown (sectionsFromFact), walked from the source's AUTHORITATIVE execution through the recorded chain.
+      // X3/X4 (code review): the reads ran BEFORE this transaction (disposition-placement-pre.ts); here only the pure strip-and-place.
+      // When the source carries a spec, the sections are ALWAYS placed — computed, or saying why they could not be attached — and the
+      // Writer's own sections under the reserved headings are removed either way (sec-ops F3(i)). The outcome is a stored fact.
+      let dispositionPlacement: PlacementFact | null = null;
+      if (extracted) {
+        const d = decidePlacement(extracted, input.dispositionPre, decision.sourceTaskId, sourceArtifact?.executionId ?? null);
+        if (d) {
+          extracted = d.text;
+          dispositionPlacement = d.fact;
+          logger.info({ executionId, sourceTaskId: decision.sourceTaskId, ...d.fact, errorCode: 'DISPOSITION_SECTIONS_PLACED' },
+            'platform disposition sections: placement decided');
+          if (d.fact.position === 'parse-guarded' || d.fact.position === 'parse-failed' || d.fact.position === 'parse-timeout' || d.fact.position === 'source-changed-top' || (d.fact.lookalikes ?? 0) > 0) {
+            logger.warn({ executionId, sourceTaskId: decision.sourceTaskId, position: d.fact.position, lookalikes: d.fact.lookalikes ?? 0,
+              securityEvent: true, errorCode: 'DISPOSITION_SECTIONS_SUSPICIOUS_DRAFT' },
+              'the draft was outside the parse guard, failed to parse, or carried look-alike reserved headings — sections placed at the top');
+          }
+          if ((d.fact.reservedLeft ?? 0) > 0) {
+            logger.warn({ executionId, sourceTaskId: decision.sourceTaskId, reservedLeft: d.fact.reservedLeft, securityEvent: true,
+              errorCode: 'DISPOSITION_SECTIONS_RESERVED_LEFT' }, 'a platform-reserved heading survived placement in report.md');
+          }
+          if (d.fact.removed > 0) {
+            logger.warn({ executionId, sourceTaskId: decision.sourceTaskId, removed: d.fact.removed, securityEvent: true,
+              errorCode: 'DISPOSITION_SECTIONS_WRITER_REMOVED' }, 'the draft wrote under a platform-reserved heading — removed from report.md');
+          }
+          // SBPW v1: an agent's own "Source totals" / "SOURCE BLOCK" section on an opted-in report is removed (the platform writes it);
+          // a look-alike heading is a security event (the DAS shape). Counts only, never text.
+          if (d.fact.sourceData && (d.fact.sourceData.removed > 0 || d.fact.sourceData.lookalikes > 0)) {
+            logger.warn({ executionId, sourceTaskId: decision.sourceTaskId, removed: d.fact.sourceData.removed, lookalikes: d.fact.sourceData.lookalikes,
+              securityEvent: d.fact.sourceData.lookalikes > 0, errorCode: 'SOURCE_DATA_SECTION_AGENT_COPY_REMOVED' },
+              'an agent source section was removed from report.md — the platform writes it');
+          }
+        }
+      }
       if (extracted) {
         // ── VERDICT BANNER (2026-08-18) — FACT TRANSCRIPTION, NOT A DECISION ─────────────────
         // A needs-revision/escalated pipeline still produces its composed draft as report.md,
@@ -623,21 +684,38 @@ export async function runTerminalSuccessTx(
         // verdict. (Until 2026-09-16 this site did its own `findUnique` for exactly that reason,
         // ~150 lines below a sibling read of the same row that was stale for want of the same
         // insight. One read now serves both; see the freshness-class note at the hoist.)
-        const gate = (freshMeta?.qualityGate ?? null) as { outcome?: string } | null;
+        const gate = (freshMeta?.qualityGate ?? null) as { outcome?: string; reportGate?: { reviewerExecutionId?: unknown } } | null;
         const releasable = freshMeta?.programReleasable;
-        if (gate?.outcome && gate.outcome !== 'approved') {
+        // REPORT-GATE C3 (P0 sec-ops review B3): on a report root, an `approved` stands for THIS document only when the released source
+        // execution is the one the gate's reviewer judged. `deliverableSourceTaskId` is harness-written and can change after the stamp, so
+        // the binding is read here, at the moment the document is made. Unbound ⇒ the banner, with the reason (fail closed).
+        // SBPW lane 2: the placed source-data section (opted-in reports only) is bound to what each role was shown — tighten-only.
+        const releaseBinding = await reportReleaseBinding(tx, { id: task.id, type: task.type, title: (task as { title?: string | null }).title ?? null,
+          metadata: freshMeta }, gate, { taskId: decision.sourceTaskId, executionId: sourceArtifact?.executionId ?? null }, {
+          sourceData: dispositionPlacement?.sourceData ?? null,
+          onSourceDataFailure: (f) => logger.warn({ executionId, taskId: task.id, sourceTaskId: decision.sourceTaskId, role: f.role, how: f.how,
+            errorCode: 'SOURCE_DATA_NOT_BOUND' }, 'report gate: the placed source data is not what every role was shown — NOT-RELEASED banner'),
+        });
+        if ((gate?.outcome && gate.outcome !== 'approved') || releaseBinding) {
           const releasableClause = releasable !== undefined ? ` · \`programReleasable: ${String(releasable)}\`` : '';
+          const gateWords = releaseBinding
+            ? `approved, but this document is not the draft the reviewer judged (\`${releaseBinding}\`)`
+            : gate?.outcome;
+          if (releaseBinding) {
+            logger.warn({ executionId, taskId: task.id, sourceTaskId: decision.sourceTaskId, releaseBinding },
+              'report gate: approved report not bound to its reviewed draft — NOT-RELEASED banner added');
+          }
           extracted =
-            `> ⚠ **NOT RELEASED — quality gate: ${gate.outcome}**${releasableClause}\n` +
+            `> ⚠ **NOT RELEASED — quality gate: ${gateWords}**${releasableClause}\n` +
             `> This document is the composed draft deliverable exactly as produced; the run's release ` +
             `gate did not clear it. The verdict and its blocking reasons are stamped on the pipeline ` +
             `task (quality-gate metadata and final comment).\n\n` +
             extracted;
-          logger.info({ executionId, outcome: gate.outcome, releasable: releasable ?? null },
+          logger.info({ executionId, outcome: gate?.outcome ?? null, releaseBinding, releasable: releasable ?? null },
             'report.md verdict banner prepended (non-approved quality gate)');
         }
         reportMdContent = extracted;
-        reportMdSource = { mode: 'upstream', sourceTaskId: decision.sourceTaskId,
+        reportMdSource = { mode: 'upstream', sourceTaskId: decision.sourceTaskId, ...(dispositionPlacement ? { dispositionPlacement } : {}),
           ...(extractedPreambleChars ? { preambleStripped: extractedPreambleChars } : {}) };
       } else {
         const errorHeader = `# ⚠️ Report Extraction Failed\n\nThe pipeline harness was configured to extract its customer deliverable from task \`${decision.sourceTaskId}\`, but extraction failed: \`${extractFailureReason}\`.\n\n**Recovery**: Fetch the source task's result.json directly via \`fetch(id: "artifact-<source result.json id>")\`.\n\n---\n\n`;
@@ -1442,8 +1520,10 @@ export async function persistTerminalSuccess(
   input: TerminalSuccessInput,
 ): Promise<TerminalSuccessResult> {
   let txResult!: TerminalSuccessTxResult;
+  // DISPOSITIONS-AT-SOURCE X3: the placement's reads happen HERE, before the transaction (never throws; `none` for every non-report run).
+  const dispositionPre = input.dispositionPre ?? await precomputeDispositionPlacement(db, input.task, undefined, extractUpstreamDeliverableText);
   await db.$transaction(async (tx) => {
-    txResult = await runTerminalSuccessTx(tx, input);
+    txResult = await runTerminalSuccessTx(tx, { ...input, dispositionPre });
   });
 
   const { queuedMs, executionMs } = deriveTimingFacts(input.endTime, input.executionStartTime, input.executionCreatedAt);

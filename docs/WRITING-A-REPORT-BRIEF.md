@@ -60,10 +60,11 @@ Why this works, and what the platform checks after a run: [HOW-REPORTS-STAY-ACCU
        pattern, ranking or comparison. Say so in the brief.
      - **Repeats over time.** Never let agents describe a rhythm ("daily", "weekly") from the dates; return it from the code (for
        example the days between hits, or "every N days" when the gap is constant) or have them list the dates.
-     - **Decision tables.** If the brief gives rules for a suggested action, end the table with a catch-all row ("no rule matched:
-       investigate") and say which rule wins when two match ("first match wins, in this order"). Otherwise agents decide alone.
-       Put the table in its own `DISPOSITION RULES (applies to every role): …` paragraph, so the Writer and the Reviewer both
-       receive its thresholds word for word (see the skeleton).
+     - **Decision tables.** If the brief gives rules for a suggested action per IP address, write the table as data: a
+       `DISPOSITION SPEC (…)` label followed by a JSON block (see the skeleton and "Sections the platform writes" below). The platform
+       then works out each IP's first matching rule from the services' recorded results and writes the dispositions, the containment
+       candidates and the email summary itself; no agent applies the table or counts its own selections. End the table with a default
+       rule, and list the rules in the order they should win.
 3. **Have someone else read your domain notes before the first run.** The notes are the one part of the brief nothing checks: the
    rules below compare the report with its sources, not with the truth, so a wrong note goes straight into the report.
 4. **Write the brief from the skeleton below.** Its rules exist for one reason each: the numbers rule stops counting, the source
@@ -141,22 +142,55 @@ DOMAIN NOTES (applies to every role; read before interpreting):
 - <what each status or source value means; "say its meaning was not looked up" for anything else>
 - <what the data cannot show, so no one claims it>
 
-DISPOSITION RULES (applies to every role; the first rule that matches wins, in the order listed): a SUGGESTED action per item,
-labelled as a suggestion for a person to decide; state the rule id and quote the values it rests on.
-  - R1 — <condition on returned values> → <action>
-  - R2 — <condition> → <action>
-  - R9 — none of the above → investigate; write "no rule matched".
+PLATFORM-WRITTEN SECTIONS (applies to every role): the platform works out each IP's suggested disposition — the first matching rule
+of the DISPOSITION SPEC in this pipeline's brief (read only by the platform; its rules are printed in the platform's own section), from
+the services' recorded results — and writes three sections of the report itself: "Suggested disposition per IP", "Containment
+candidates" and "Email-ready summary". No role works out, lists or counts dispositions, and the Writer does not write those three
+sections. Where another section mentions an IP's suggestion, it names the rule id only. A Reviewer does not expect those sections in
+the draft.
+
+DISPOSITION SPEC (the platform computes each IP's rule from this; first match wins, in the order listed):
+```json
+{"version":1,
+ "subjects":{"service":"<service that returns the IP list>","tool":"<tool>","from":"<path to the list>"},
+ "sources":{"svc":{"service":"<enrichment service>","tool":"<tool>","from":"results","key":"ip"}},
+ "rules":[
+  {"id":"R1","suggest":"contain","when":{"all":[{"field":"svc.<field>","op":"eq","value":"<value>"}]}},
+  {"id":"R9","suggest":"investigate","default":true}],
+ "containRules":["R1"]}
+```
 
 DELIVERABLE (markdown):
 - Summary: restating returned totals only.
 - <one finding per item: the source's facts quoted, then each enrichment source on its own labelled line>
 - <correlations, stated as facts from the returned groups>
-- SUGGESTED actions per item, following the DISPOSITION RULES paragraph above: the rule id and the quoted values it rests on.
-- A 3–5 line summary ready for email, restating facts given above only.
+- Not written by the Writer: "Suggested disposition per IP", "Containment candidates" and "Email-ready summary" — the platform writes
+  and places them (PLATFORM-WRITTEN SECTIONS).
 - LAST SECTION, "Source totals (as returned)": the SOURCE BLOCK. The reviewer checks every number and every claim against it.
 Never invent items or values; say plainly what could not be read. <Read-only statement: any change is a person's action after
 approval.>
 ````
+
+## Sections the platform writes
+
+When a brief carries a `DISPOSITION SPEC`, the platform — not an agent — writes three sections of the report: each IP's first matching
+rule with the values it rests on and your rule table printed in full, the containment candidates (the rules you list in `containRules`;
+`blockedRules` lists IPs already blocked this period), and the email summary. Each line says who wrote what: the match is the platform's,
+the suggestion word is your table's, and the decision is the reader's.
+
+- **What the spec can say.** Rules compare one returned field with a fixed value (`eq`, `ne`, `in`, `notIn`, `gte`, `lte`, `gt`, `lt`,
+  `contains`, `exists`, `missing`) or test whether a service answered for the IP (`coverage`: `checked`, `not-checked`, `not-returned`,
+  `errored`), combined with `all`/`any`. The last rule must be the default. At most 20 rules, 4 KB; services must be the platform's own
+  active services. A spec the platform cannot use stops the run before any model call, saying which part is wrong.
+- **When it cannot compute.** If a service's answer is missing, cut off or an error, the platform does not guess: the IP, or the whole
+  table, reads "not computed" with the reason. A service answer is stored up to 50 KB, so a week with **more than about 15 IP
+  addresses** (with the triage brief's Cloudflare query) reads "not computed" — the report says so instead of giving dispositions.
+- **Who checks the platform's sections.** The platform's code does, and its tests; the report reviewer checks the rest of the report and is
+  only a weak second check on these sections (it accepts most platform-written lines as given). A wrong disposition here means a fault in
+  the platform or in your spec, so check the spec's rules against a few IPs you know when you first write it.
+- **What the Writer must not do.** Any section the Writer writes under one of these three headings is removed from the report. If the
+  platform could not fully check a draft, it withholds any line that looks like one of these headings (including a prose line that starts
+  with one of the phrases) and says so at the top of the report.
 
 ## A worked example
 

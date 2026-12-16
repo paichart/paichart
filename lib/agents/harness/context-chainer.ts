@@ -12,6 +12,9 @@
  * @see cline_docs/vision-distributed-harness-2026-04-03.md
  */
 
+import { carrySourceData, shownRecord, SOURCE_DATA_READER_PREDECESSOR, SOURCE_DATA_READERS, type CarriedSourceData, type SourceDataShown } from './source-data-chain';
+import { readSourceDataSnapshot } from './source-data';
+import { carryReportDispositions, consumerSpecOf, DISPOSITION_PREDECESSOR_ROLES, DISPOSITION_READER_PREDECESSOR, DISPOSITION_READERS, type CarriedDispositions } from './disposition-chain';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/logger';
 import { mergeTaskInputContext } from '@/lib/tasks/services/inputContext';
@@ -185,6 +188,15 @@ export interface ChainedContext {
      * must see. Rendered in §6; the Reviewer never gates on the entry — the held-edit carrier reads the Author's result.json.
      */
     planWitness?: Record<string, unknown>;
+    /**
+     * DISPOSITIONS-AT-SOURCE (2026-12-13): the Acquirer's `reportDispositions`, walked back through the RECORDED chain
+     * (disposition-chain.ts). Present ONLY on an entry consumed by the Writer or the Reviewer of a report pipeline whose brief
+     * carries a DISPOSITION SPEC (the consumer's own snapshot), so every other entry is byte-identical.
+     */
+    reportDispositions?: CarriedDispositions;
+    /** SBPW v1 (2026-12-16): the platform-written source section, on the opted-in reader's DIRECT predecessor's entry only (source-data-chain.ts).
+     *  Rendered inside that entry's `<prior_output>`, after its text. Absent on every other entry and every non-opted chain. */
+    sourceData?: CarriedSourceData;
     finalResponse: string;
     executionId: string;
     // A1 truncation facts (Protocol-10 fact; pre-wires deferred D1 coverage signal)
@@ -299,6 +311,8 @@ export interface ChainedContext {
     /** Every leg entry NOT injected, with its reason. ⚠️ NEVER folded into `notChained` — the program
      *  gate treats notChained.length > 0 as BLOCKING, and a fail-open here must not fail closed. */
     inheritedSkipped: Array<{ taskId: string; reason: string }>;
+    /** SBPW v1: on an OPTED-IN reader only — what its §6 shows of the platform-written source data (lane 2 stamps it as `sourceDataShown`). */
+    sourceData?: SourceDataShown;
   };
 }
 
@@ -476,7 +490,14 @@ export async function chainDependencyContext(
   let degradedPredecessors = 0;
   // V-6: the held-view budget is spent across the whole chain, in dependency (and then handle) order.
   const heldState: HeldChainState = { budgetUsed: 0 };
+  // SBPW v1: decided once, and only when a dependency is a report role (so no other chain gains a query). null = not an opted-in reader.
+  let sdOptIn: { optedIn: boolean; reason?: string } | null = null;
+  let sdShown: SourceDataShown | null = null;
+  const SD_PRED_ROLES = new Set(Object.values(SOURCE_DATA_READER_PREDECESSOR));
 
+  // SBPW v1: a report-predecessor dependency seen at all (chained or not) — so an opted-in reader whose predecessor never chained still
+  // gets its not-carried record (the frame on EVERY opted-in run), at no cost to any other chain.
+  const sdPredSeen = dependencies.some((d) => SD_PRED_ROLES.has(d.dependsOn?.agentRole ?? ''));
   for (const dep of dependencies) {
     const depTask = dep.dependsOn;
 
@@ -708,6 +729,47 @@ export async function chainDependencyContext(
       const planWitness = !isPipelinePredecessor && stampedWitness && typeof stampedWitness === 'object' && !Array.isArray(stampedWitness)
         && PLAN_WITNESS_READERS.has((consumerRole ??= await consumerRoleOf(db, taskId)) ?? '')
         ? (stampedWitness as Record<string, unknown>) : null;
+      // DISPOSITIONS-AT-SOURCE: only for the Writer/Reviewer, and only when the consumer carries its own spec snapshot.
+      let reportDispositions: CarriedDispositions | null = null;
+      // X18: only the reader's OWN predecessor (Writer←Harvester, Reviewer←Writer), so a Reviewer depending on both renders it once.
+      if (!isPipelinePredecessor && DISPOSITION_PREDECESSOR_ROLES.has(depTask.agentRole ?? '') && DISPOSITION_READERS.has((consumerRole ??= await consumerRoleOf(db, taskId)) ?? '')
+        && DISPOSITION_READER_PREDECESSOR[consumerRole ?? ''] === depTask.agentRole) {
+        // X13: a failed read of the consumer's own metadata is a named reason, never silence.
+        let consumerMeta: unknown = undefined;
+        let metaReadFailed = false;
+        try { consumerMeta = (await db.task.findUnique({ where: { id: taskId }, select: { metadata: true } }))?.metadata; } catch { metaReadFailed = true; }
+        const cs = metaReadFailed ? null : consumerSpecOf(consumerMeta);
+        if (metaReadFailed) reportDispositions = { notCarried: 'read-failed' };
+        else if (cs) reportDispositions = 'invalid' in cs ? { notCarried: cs.reason }
+          : await carryReportDispositions(db as never, cs.spec, latestExec.id);
+        if (reportDispositions && 'notCarried' in reportDispositions) {
+          log.info({ taskId, dependencyTaskId: depTask.id, notCarried: reportDispositions.notCarried, errorCode: 'DISPOSITION_NOT_CARRIED' },
+            'platform disposition sections not carried to this reader');
+        }
+      }
+      // SBPW v1 (2026-12-16): the platform-written source section, to an OPTED-IN Harvester / Writer / Reviewer, on its direct
+      // predecessor's entry only. The reader's own snapshot decides opt-in; the ACQUIRER's snapshot and stored record decide the bytes.
+      let sourceData: CarriedSourceData | null = null;
+      if (!isPipelinePredecessor && SD_PRED_ROLES.has(depTask.agentRole ?? '')) {
+        if (sdOptIn === null) {
+          const role = (consumerRole ??= await consumerRoleOf(db, taskId)) ?? '';
+          if (!SOURCE_DATA_READERS.has(role)) sdOptIn = { optedIn: false };
+          else {
+            let meta: unknown; let failed = false;
+            try { meta = (await db.task.findUnique({ where: { id: taskId }, select: { metadata: true } }))?.metadata; } catch { failed = true; }
+            const snap = failed ? null : readSourceDataSnapshot(meta);
+            sdOptIn = failed ? { optedIn: true, reason: 'read-failed' } : !snap ? { optedIn: false } : snap.ok ? { optedIn: true } : { optedIn: true, reason: snap.reason };
+          }
+        }
+        if (sdOptIn.optedIn && SOURCE_DATA_READER_PREDECESSOR[consumerRole ?? ''] === depTask.agentRole && !sdShown) {
+          sourceData = sdOptIn.reason ? { notCarried: sdOptIn.reason as never } : await carrySourceData(db as never, latestExec.id);
+          sdShown = shownRecord(sourceData, latestExec.id);
+          if ('notCarried' in sourceData) {
+            log.info({ taskId, dependencyTaskId: depTask.id, notCarried: sourceData.notCarried, errorCode: 'SOURCE_DATA_NOT_CARRIED' },
+              'platform source data section not carried to this reader');
+          }
+        }
+      }
       // PLATFORM-HELD-BYTES Stage B V-6: only a dependency carrying a variant stamp reaches any read here; {} otherwise.
       const heldFields = await heldEntryFields(db, {
         consumerTaskId: taskId, depExecutionId: latestExec.id, parsed: parsed as Record<string, unknown>,
@@ -756,6 +818,8 @@ export async function chainDependencyContext(
         ...(liveEvidence ? { liveEvidence } : {}),
         ...(gitLiveDrift ? { gitLiveDrift } : {}),
         ...(planWitness ? { planWitness } : {}),
+        ...(reportDispositions ? { reportDispositions } : {}),
+        ...(sourceData ? { sourceData } : {}),
         finalResponse,
         executionId: latestExec.id,
         truncated,
@@ -931,6 +995,15 @@ export async function chainDependencyContext(
     );
   }
 
+  if (sdOptIn === null && sdPredSeen) {
+    const role = (consumerRole ??= await consumerRoleOf(db, taskId)) ?? '';
+    if (SOURCE_DATA_READERS.has(role)) {
+      let meta: unknown; let failed = false;
+      try { meta = (await db.task.findUnique({ where: { id: taskId }, select: { metadata: true } }))?.metadata; } catch { failed = true; }
+      const snap = failed ? null : readSourceDataSnapshot(meta);
+      sdOptIn = failed ? { optedIn: true, reason: 'read-failed' } : !snap ? { optedIn: false } : snap.ok ? { optedIn: true } : { optedIn: true, reason: snap.reason };
+    }
+  }
   return {
     chainedFrom,
     pipelineMetadata: {
@@ -950,6 +1023,9 @@ export async function chainDependencyContext(
       // "inherited 0 of 3", with inheritedSkipped CONFIRMING why — not "0 of 0, nothing on offer".
       legCrossPipelineEntries: injection.candidates.length + injection.skipped.length,
       inheritedSkipped,
+      // SBPW v1: on an opted-in reader ONLY — what it was shown (agent-execution stamps it as the `sourceDataShown` context key; the
+      // release binding compares its sha with report.md's). An opted-in reader whose predecessor carried nothing still gets a record.
+      ...(sdOptIn?.optedIn ? { sourceData: sdShown ?? shownRecord(null, null, sdOptIn.reason ?? 'no-carrying-predecessor') } : {}),
     },
   };
 }

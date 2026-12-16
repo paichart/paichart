@@ -3,7 +3,12 @@
 #
 #   scripts/run-gates-clean.sh            # gates for HEAD
 #   scripts/run-gates-clean.sh <commit>   # gates for another commit
-#   KEEP=1 scripts/run-gates-clean.sh     # keep the temporary copy and logs afterwards
+#   KEEP=1 scripts/run-gates-clean.sh     # keep the LOGS afterwards (the ~1.6G clean copy is always removed)
+#   KEEP=tree scripts/run-gates-clean.sh  # keep the whole clean copy too (debugging only — remove it yourself)
+#
+# Disk: each clean copy is ~1.6G (mostly .next). On start the script removes the clean copies other runs left behind (killed runs,
+# KEEP=tree) once their logs have been quiet for 3 hours and no process is inside them, keeps their logs, and deletes gates-* folders
+# untouched for 7 days. (2026-12-16: KEEP=1 runs had left 15 copies, 19G, in /tmp.)
 #
 # Why a clean copy: the main checkout is shared (other sessions edit it), so a gate run there can pass on someone else's
 # uncommitted edit, or fail on it. A detached worktree at the commit runs exactly what will be pushed.
@@ -14,7 +19,7 @@
 # The battery is ONE `&&` chain, so it stops at its first failing suite and everything after it is UNVERIFIED. When it fails, this
 # script names the failing suite and lists every suite after it — re-run those after the fix (they are not "passed").
 #
-# Exit 0 only if every gate passed. Logs: printed paths (kept with KEEP=1, else removed with the copy).
+# Exit 0 only if every gate passed. Logs: printed paths (kept with KEEP=1 or KEEP=tree, else removed with the copy).
 set -u
 ROOT="$(git rev-parse --show-toplevel)"
 REV="${1:-HEAD}"
@@ -22,12 +27,28 @@ SHA="$(git -C "$ROOT" rev-parse --short "$REV")" || { echo "unknown commit: $REV
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/gates-${SHA}-XXXX")"
 TREE="$WORK/tree"; LOGS="$WORK/logs"; mkdir -p "$LOGS"
 
+
+# Remove clean copies left by earlier runs: logs quiet for 3h and no process with its cwd inside. Their logs are kept.
+for OLD in "${TMPDIR:-/tmp}"/gates-*/; do
+  OLD="${OLD%/}"
+  [ "$OLD" = "$WORK" ] && continue
+  [ -d "$OLD/tree" ] || continue
+  [ -n "$(find "$OLD" -maxdepth 2 -path "$OLD/logs*" -newermt '-3 hours' -print -quit 2>/dev/null)" ] && continue
+  ls -l /proc/[0-9]*/cwd 2>/dev/null | grep -qF -- "-> $OLD/" && continue
+  git -C "$ROOT" worktree remove --force "$OLD/tree" >/dev/null 2>&1 || rm -rf "$OLD/tree"
+  echo "removed a left-over clean copy: $OLD/tree (logs kept)"
+done
+find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'gates-*' ! -path "$WORK" -mtime +7 -exec rm -rf {} + 2>/dev/null
+git -C "$ROOT" worktree prune
+
 cleanup() {
-  if [ "${KEEP:-0}" = "1" ]; then echo "kept: $WORK"; return; fi
-  git -C "$ROOT" worktree remove --force "$TREE" >/dev/null 2>&1 || true
+  if [ "${KEEP:-0}" = "tree" ]; then echo "kept (whole copy): $WORK"; return; fi
+  git -C "$ROOT" worktree remove --force "$TREE" >/dev/null 2>&1 || rm -rf "$TREE"
+  if [ "${KEEP:-0}" = "1" ]; then echo "kept logs: $LOGS"; return; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
 
 git -C "$ROOT" worktree add -q --detach "$TREE" "$SHA" || { echo "could not create the clean copy"; exit 2; }
 ln -s "$ROOT/node_modules" "$TREE/node_modules"

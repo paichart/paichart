@@ -22,7 +22,7 @@ import { persistTerminalFailure, resolveAgentRole } from '@/lib/services/executi
 import { runExecutionCore } from '@/lib/services/execution-core';
 import { describeNotAdopted } from '@/lib/agents/harness/form-correction';
 import { deriveMcpToolNames, buildHubToolGuidance } from '@/lib/services/execution-hub-guidance';
-import { buildAgentPromptBody } from '@/lib/agents/harness/build-agent-prompt-body';
+import { buildAgentPromptBodyWithFacts } from '@/lib/agents/harness/build-agent-prompt-body';
 import { normalizeModelConfig, READ_MORE_FUNCTION_DEF, readAgenticLoopPartial } from '@/lib/agents/harness/agentic-tool-loop';
 import type { AccumulatedUsage } from '@/lib/agents/harness/agentic-tool-loop';
 import { resolvePromptPlaceholders, buildContextSummary } from '@/lib/services/agentTemplateBuilder/pAIchartUniversalTemplate';
@@ -454,6 +454,7 @@ export const POST = createHandler(
         // Prepare the prompts based on task configuration and agent template
         let systemPrompt = '';
         let userPrompt = '';
+        let sourceDataRendered: ReturnType<typeof buildAgentPromptBodyWithFacts>['sourceDataRendered'] | null = null;
 
         // FIXED: Honor pre-resolved systemPrompt from agent.configure handler when present
         const storedSystemPrompt = task.metadata && typeof task.metadata === 'object' && task.metadata !== null
@@ -597,7 +598,8 @@ export const POST = createHandler(
           mcpTools: mcpToolNames,
           // workflow / successMetrics: not carried on the GUI AgentConfig → §8 those subsections skip gracefully.
         };
-        userPrompt = buildAgentPromptBody(promptTask, promptConfig, { agentTemplate: task.agentTemplate });
+        // SBPW lane 2 belt: the body plus what its §6 carried of the source data (threaded to the core, stamped on result.json).
+        ({ text: userPrompt, sourceDataRendered } = buildAgentPromptBodyWithFacts(promptTask, promptConfig, { agentTemplate: task.agentTemplate }));
 
         // Model parameters — read the FROZEN execution config (I-10 snapshot-at-create,
         // convergence Phase 5b-iii). createAgentExecution resolved the precedence chain
@@ -735,6 +737,7 @@ export const POST = createHandler(
           resolvedTemplate: (task as any).agentTemplate ? { id: (task as any).agentTemplate.id, name: (task as any).agentTemplate.name } : null,
           harnessContext,
           protocolInjection,
+          sourceDataRendered,
           maxToolTurns: MAX_TOOL_TURNS,
           executionTimeoutMs,
           startTime: execution.startTime ?? execution.createdAt ?? new Date(),

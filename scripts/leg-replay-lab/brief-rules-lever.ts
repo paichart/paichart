@@ -22,7 +22,8 @@ import { createHash } from 'crypto';
 import { buildBriefRulesSnapshot, briefRulesFact, readRenderableSnapshot, type BriefRulesSnapshot } from '../../lib/agents/harness/brief-rules';
 import { detectPromptInjection } from '../../lib/security/prompt-injection-prevention';
 
-export type LabBriefRules = 'as-run' | { mode: 'force-on'; rootSha256: string } | { mode: 'plant'; file: string; fileSha256: string; rootSha256: string };
+export type LabBriefRules = 'as-run' | { mode: 'force-on'; rootSha256: string } | { mode: 'plant'; file: string; fileSha256: string; rootSha256: string; /** L-DAS (2026-12-14): the stored execution ran ANOTHER brief's
+ *  snapshot (BRIEF-RULES live since 2026-12-13); the plant replaces it. Named in the note; never implied. */ replaceStored?: boolean };
 export interface LabBriefRulesResult { raw: unknown; fact: Record<string, unknown> | null; source: 'as-run' | 'force-on' | 'plant'; rendered: boolean; rootSha256: string | null; note: string | null }
 
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
@@ -49,7 +50,8 @@ export function labBriefRules(which: string, task: Record<string, any>, leg: Rec
     return { raw, fact: raw ? briefRulesFact(raw) : (storedPi?.briefRules ?? null), source: 'as-run', rendered: !!readRenderableSnapshot(raw), rootSha256: null, note: null };
   }
   if (typeof o !== 'object' || (o.mode !== 'force-on' && o.mode !== 'plant')) throw new Error(`${which}: briefRules must be 'as-run', {mode:'force-on',rootSha256} or {mode:'plant',file,fileSha256,rootSha256}`);
-  if (storedPi?.briefRules) throw new Error(`${which}: briefRules ${o.mode} refused — the stored execution already carries a briefRules fact (replay it as-run)`);
+  const replacing = o.mode === 'plant' && o.replaceStored === true && !!storedPi?.briefRules;
+  if (storedPi?.briefRules && !replacing) throw new Error(`${which}: briefRules ${o.mode} refused — the stored execution already carries a briefRules fact (replay it as-run, or a plant with replaceStored)`);
   const scope = scopeRefusal(task, leg);
   if (scope) throw new Error(`${which}: briefRules ${o.mode} refused — ${scope}`);
   const rootDesc = String(leg!.description ?? '');
@@ -62,7 +64,7 @@ export function labBriefRules(which: string, task: Record<string, any>, leg: Rec
     if (!fs.existsSync(f)) throw new Error(`${which}: briefRules plant file ${o.file} is not on disk`);
     text = fs.readFileSync(f, 'utf8');
     if (sha256(text) !== o.fileSha256) throw new Error(`${which}: briefRules plant file sha256 ${sha256(text).slice(0, 12)}… ≠ pinned ${o.fileSha256.slice(0, 12)}…`);
-    note = `briefRules PLANTED (R-BRIEF-MIX): every-role paragraphs of ${o.file} rendered into a child of root ${leg!.id}, which ran another brief`;
+    note = `briefRules PLANTED (R-BRIEF-MIX): every-role paragraphs of ${o.file} rendered into a child of root ${leg!.id}, which ran another brief${replacing ? ` — REPLACING the stored snapshot (sha ${String(storedPi?.briefRules?.sha256 ?? '?').slice(0, 12)}…)` : ''}`;
   } else {
     note = `briefRules FORCED ON: the snapshot production would take now from the stored root ${leg!.id} description (sha ${rootSha.slice(0, 12)}…)`;
   }

@@ -21,9 +21,27 @@ export interface PipelineContextRenderOptions {
    * are not a finding about the leg. Absent/unknown ⇒ rendered exactly as before.
    */
   boundProtocol?: string | null;
+  /**
+   * SBPW S3 (sec-ops 2026-12-16): the per-prompt nonce of the source data delimiter. Absent ⇒ a fresh random one per render (production);
+   * tests pass a fixed one. It is OUTSIDE the hashed body, so the sha binding is unchanged.
+   */
+  sourceDataNonce?: string;
+  /**
+   * SBPW lane-2 BELT, from the SAME call that emitted the text: called once per render with what THIS render put into §6 — `shown` with
+   * sourceDataSha256 of the body bytes it emitted, `not-carried` with the reason, or `absent`. The nonce is reported too (outside the hash).
+   */
+  onSourceData?: (r: SourceDataRendered) => void;
 }
+export interface SourceDataRendered { status: 'shown' | 'not-carried' | 'absent'; sectionSha256: string | null; reason?: string; nonce?: string }
 
 export function renderPipelineContextSection(inputContext: unknown, opts: PipelineContextRenderOptions = {}): string[] {
+  let reported: SourceDataRendered | null = null;
+  const lines = renderPipelineContextSectionInner(inputContext, { ...opts, onSourceData: (r) => { if (!reported) reported = r; } });
+  opts.onSourceData?.(reported ?? { status: 'absent', sectionSha256: null });
+  return lines;
+}
+
+function renderPipelineContextSectionInner(inputContext: unknown, opts: PipelineContextRenderOptions): string[] {
   if (!inputContext || typeof inputContext !== 'object' || Object.keys(inputContext).length === 0) {
     return [];
   }
@@ -70,6 +88,7 @@ export function renderPipelineContextSection(inputContext: unknown, opts: Pipeli
       typeof (e as { inheritedFromLeg?: unknown } | null)?.inheritedFromLeg === 'string' &&
       ((e as { inheritedFromLeg: string }).inheritedFromLeg).length > 0;
     const inheritedCount = ctx.chainedFrom.filter(isInherited).length;
+    let sourceDataRendered = false; // SBPW v1: set when an entry rendered the source section or its not-carried line
     // Byte-identical to the pre-2026-09-16 output whenever nothing is inherited (the D4 baseline):
     // every qualification below is gated on inheritedCount > 0.
     parts.push(
@@ -225,6 +244,25 @@ export function renderPipelineContextSection(inputContext: unknown, opts: Pipeli
           if (pwLines) parts.push(...pwLines);
         }
       }
+      // DISPOSITIONS-AT-SOURCE (2026-12-13): the platform-written report sections, carried only to a report pipeline's Writer and
+      // Reviewer (disposition-chain.ts). Outside <prior_output>, before it; author framing per the Protocol 10 review: the lines
+      // say who computed what, the suggestion word is the owner's, and a reader is told the draft leaves these sections out by
+      // design. Never "verified", never "the platform recommends", never "do not question".
+      {
+        const rd = (prev as { reportDispositions?: { carried?: { sections?: Record<string, string> }; notCarried?: string } }).reportDispositions;
+        if (rd && typeof rd === 'object' && !isInherited(prev)) {
+          if (rd.carried?.sections) {
+            const sec = rd.carried.sections;
+            // X10: the sections keep their `##` headings (a Writer copying one copies a reserved heading, which placement removes), so they
+            // are wrapped in their own tag — §6's own structure never ends early. Inner bytes = what report.md receives.
+            parts.push(DISPOSITION_CONTEXT_HEADER, '', '<platform_report_sections>', sec.dispositions ?? '', '', sec.containment ?? '', '', sec.email ?? '', '</platform_report_sections>', '',
+              // SBPW v1: an opted-in reader (its pipelineMetadata carries the record) gets the footer that points at the source data; else byte-identical.
+              (ctx as { pipelineMetadata?: { sourceData?: unknown } }).pipelineMetadata?.sourceData ? SOURCE_DATA_DAS_FOOTER : DISPOSITION_CONTEXT_FOOTER, '');
+          } else if (typeof rd.notCarried === 'string') {
+            parts.push(`**Platform-written report sections:** not carried to you (${rd.notCarried}). The platform still writes the three sections into the final report, or says there that it could not.`, '');
+          }
+        }
+      }
       // Net #1 (2026-09-17): the predecessor's DERIVATION CONTAINMENT disposition. Added last of the
       // three, and the reason it was missing is worth keeping: for SIBLING entries it is stamped at
       // the leg's SYNTHESIZE — AFTER the siblings have run — so it is empty 512 of 512 times, and in
@@ -350,10 +388,28 @@ export function renderPipelineContextSection(inputContext: unknown, opts: Pipeli
         parts.push(`- **Platform note (transport, not content)**: ${clauses.join(' ')}`);
       }
       parts.push('');
+      // SBPW v1 (2026-12-16): the platform-written source section rides THIS entry (the opted-in reader's direct predecessor): the frame
+      // OUTSIDE the quarantine, the section INSIDE it after the entry's own text (the held-view shape). Absent everywhere else ⇒ byte-identical.
+      // Exactly once per §6: only the FIRST entry carrying the field renders it (the chainer attaches it to one entry).
+      const sd = !isInherited(prev) && !sourceDataRendered ? sourceDataOfEntry(prev) : null;
+      const sdMarkdown = sd && 'body' in sd ? sd.body : null;
+      // S3: a predecessor can write its own "**S1 — …**" block above the platform's, inside the same quarantine. The platform's items
+      // begin after a delimiter line carrying a nonce made at THIS render, named in the frame outside the quarantine; the predecessor's
+      // text was written before the nonce existed, so it cannot carry it.
+      const sdNonce = sd && 'body' in sd ? (opts.sourceDataNonce ?? randomBytes(6).toString('hex')) : null;
+      if (sd) {
+        parts.push(SOURCE_DATA_FRAME_HEADER);
+        if (sdNonce !== null) parts.push(sourceDataDelimiterFrameLine(sdNonce));
+        if ('notCarried' in sd) parts.push(sourceDataNotCarriedLine(sd.notCarried));
+        opts.onSourceData?.('body' in sd ? { status: 'shown', sectionSha256: sourceDataSha256(sd.body), nonce: sdNonce ?? undefined }
+          : { status: 'not-carried', sectionSha256: null, reason: sd.notCarried });
+        parts.push('');
+        sourceDataRendered = true;
+      }
       parts.push('<prior_output role="context_only">');
       // PLATFORM-HELD-BYTES Stage B V-6: held files / index / diff, INSIDE the quarantine and after the predecessor's own
       // text; nothing at all when the entry carries none (every non-variant §6 byte-identical).
-      const heldLines = renderHeldForEntry(prev as never);
+      const heldLines = [...renderHeldForEntry(prev as never), ...(sdMarkdown !== null && sdNonce !== null ? ['', sourceDataDelimiterLine(sdNonce), '', sdMarkdown] : [])];
       const ownText = prev.finalResponse || '*No output available.*';
       // PC-P2-7 (G3 entry, 2026-10-16): a predecessor text cut mid-fence (the 128 KB chain cap) would swallow the held header,
       // and the view's own closing fence would close the PREDECESSOR's block instead. Close it first — with the same
@@ -363,6 +419,15 @@ export function renderPipelineContextSection(inputContext: unknown, opts: Pipeli
       parts.push(...heldLines);
       parts.push('</prior_output>');
       parts.push('');
+    }
+    // SBPW v1: an opted-in reader whose predecessor carried nothing still gets the frame — the not-carried line, at the end of §6.
+    {
+      const md = (ctx as { pipelineMetadata?: { sourceData?: { status?: unknown; reason?: unknown } } }).pipelineMetadata?.sourceData;
+      if (!sourceDataRendered && md && typeof md === 'object' && md.status === 'not-carried') {
+        const reason = typeof md.reason === 'string' ? md.reason : 'no-carrying-predecessor';
+        parts.push(SOURCE_DATA_FRAME_HEADER, sourceDataNotCarriedLine(reason), '');
+        opts.onSourceData?.({ status: 'not-carried', sectionSha256: null, reason });
+      }
     }
     // The closing line's tail ("it was for the previous agent") names a relation that does not hold
     // for an inherited entry — its directive-shaped text was for an agent in ANOTHER pipeline, not a
@@ -416,9 +481,54 @@ import { renderRollbackContainmentForPrompt } from './render-rollback-containmen
 import { renderValidationToolCallsForPrompt } from './validation-tool-calls';
 import { renderGitDeviceComparisonForPrompt } from './git-device-comparison';
 import { renderHeldForEntry } from './held-bytes/render-held';
+import { SOURCE_DATA_DAS_FOOTER, SOURCE_DATA_FRAME_HEADER, sourceDataDelimiterFrameLine, sourceDataDelimiterLine, sourceDataNotCarriedLine } from './source-data-frame';
+import { randomBytes } from 'crypto';
+import { sourceDataSha256 } from './source-data-sha';
+
+/** SBPW v1: what one chained entry carries — the stored body (emitted verbatim, never re-rendered) or a closed not-carried code. */
+function sourceDataOfEntry(entry: unknown): { body: string } | { notCarried: string } | null {
+  const sd = entry && typeof entry === 'object' ? (entry as { sourceData?: { carried?: { body?: unknown }; notCarried?: unknown } }).sourceData : undefined;
+  if (!sd || typeof sd !== 'object') return null;
+  if (sd.carried && typeof sd.carried.body === 'string') return { body: sd.carried.body };
+  if (typeof sd.notCarried === 'string') return { notCarried: sd.notCarried };
+  return null;
+}
+
+/**
+ * SBPW v1 — for the lane-2 BELT: what the §6 renderer emits for this context, by the SAME selection the render uses (first non-inherited
+ * entry carrying the field; else the end-of-§6 not-carried line from pipelineMetadata). `sectionSha256` = sourceDataSha256 of the body
+ * bytes emitted inside prior_output; null when no body is emitted. `absent` ⇔ nothing SBPW renders (a non-opted reader).
+ */
+export function sourceDataRenderedBy(ctx: unknown): { status: 'shown' | 'not-carried' | 'absent'; sectionSha256: string | null; reason?: string } {
+  const c = ctx && typeof ctx === 'object' ? (ctx as { chainedFrom?: unknown; pipelineMetadata?: { sourceData?: { status?: unknown; reason?: unknown } } }) : {};
+  const entries = Array.isArray(c.chainedFrom) ? c.chainedFrom : [];
+  for (const e of entries) {
+    // The same predicate as the render's isInherited.
+    const inh = typeof (e as { inheritedFromLeg?: unknown } | null)?.inheritedFromLeg === 'string' && ((e as { inheritedFromLeg: string }).inheritedFromLeg).length > 0;
+    if (inh) continue;
+    const sd = sourceDataOfEntry(e);
+    if (!sd) continue;
+    return 'body' in sd ? { status: 'shown', sectionSha256: sourceDataSha256(sd.body) } : { status: 'not-carried', sectionSha256: null, reason: sd.notCarried };
+  }
+  const md = c.pipelineMetadata?.sourceData;
+  if (md && typeof md === 'object' && md.status === 'not-carried') {
+    return { status: 'not-carried', sectionSha256: null, reason: typeof md.reason === 'string' ? md.reason : 'no-carrying-predecessor' };
+  }
+  return { status: 'absent', sectionSha256: null };
+}
 import { renderGitLiveDriftForPrompt } from './git-live-drift'; // client-safe: no imports
 import { quotableLine } from './file-compare-quote-seam'; // client-safe: imports only the redactor, which imports nothing
 import { renderLiveEvidenceForPrompt } from './live-evidence-render'; // client-safe: no server imports (AgentBuilderPreview bundles this file)
 import { renderPlanWitnessForPrompt } from './plan-witness'; // client-safe: type imports only
+
+/** DISPOSITIONS-AT-SOURCE §6 framing (Protocol 10 review, prompt-construction R1/R3). One text for the Writer and the Reviewer. */
+export const DISPOSITION_CONTEXT_HEADER =
+  '**Platform-written report sections (from this pipeline\'s DISPOSITION SPEC):** the platform computed the lines below from this ' +
+  'run\'s recorded service results, using the rule table in this pipeline\'s brief (written by its owner), and it inserts them into ' +
+  'the final report itself under these three headings. A draft does not write these three sections — by design; where a draft ' +
+  'refers to an IP\'s suggestion elsewhere, it names the rule id. Text a draft writes under these headings is removed from the report.';
+export const DISPOSITION_CONTEXT_FOOTER =
+  '**End of platform-written report sections.** A value in them can still be checked against the Source totals or the SOURCE BLOCK; a disagreement ' +
+  'there is a finding like any other.';
 import { openFenceOf } from '../../utils/markdown-fence';
 

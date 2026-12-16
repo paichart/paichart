@@ -24,7 +24,7 @@ import { persistTerminalFailure, buildErrorJson, resolveAgentRole, writeTerminat
 import { applySystemPromptInjectionsWithFact, type ProtocolInjectionFact } from './execution-system-prompt';
 import { resolveTaskProtocol } from '../agents/harness/program-protocol';
 import { EXECUTION_TASK_CONTEXT_INCLUDE, EXECUTION_TEMPLATE_SELECT } from './execution-hydration';
-import { buildAgentPromptBody } from '@/lib/agents/harness/build-agent-prompt-body';
+import { buildAgentPromptBodyWithFacts } from '@/lib/agents/harness/build-agent-prompt-body';
 import { normalizeModelConfig, READ_MORE_FUNCTION_DEF, readAgenticLoopPartial } from '@/lib/agents/harness/agentic-tool-loop';
 import type { AccumulatedUsage } from '@/lib/agents/harness/agentic-tool-loop';
 
@@ -684,7 +684,8 @@ export class AgentExecutionEngine extends EventEmitter {
       const systemTask = withBriefRulesTask(promptTask, briefRulesRaw);
 
       // Build the prompt using enhanced config
-      const prompt = this.buildAgentPrompt(promptTask, enhancedConfig, enhancedContext);
+      // SBPW lane 2 belt: the body plus what its §6 carried of the source data (threaded to the core, stamped on result.json).
+      const { text: prompt, sourceDataRendered } = this.buildAgentPrompt(promptTask, enhancedConfig, enhancedContext);
       await this.streamExecutionProgress(execution.id, 'prompt_generated', 50, { 
         promptLength: prompt.length,
         preview: prompt.substring(0, 100) + '...'
@@ -914,6 +915,7 @@ export class AgentExecutionEngine extends EventEmitter {
         resolvedTemplate: resolvedTemplate ? { id: resolvedTemplate.id, name: resolvedTemplate.name } : null,
         harnessContext,
         protocolInjection,
+        sourceDataRendered,
         maxToolTurns: MAX_TOOL_TURNS,
         executionTimeoutMs,
         startTime,
@@ -1026,11 +1028,12 @@ export class AgentExecutionEngine extends EventEmitter {
    * NOTE: agentTemplate.promptTemplate is the SYSTEM prompt (via buildSystemPrompt).
    * It is never injected here to avoid duplication and unresolved placeholders.
    */
-  private buildAgentPrompt(task: any, config: any, context: any): string {
+  private buildAgentPrompt(task: any, config: any, context: any): ReturnType<typeof buildAgentPromptBodyWithFacts> {
     // Body EXTRACTED to lib/agents/harness/build-agent-prompt-body.ts:buildAgentPromptBody (B1 Stage 2,
     // 2026-06-09). Verbatim delegation — SINGLE SOURCE OF TRUTH shared with the SSE stream route. Byte-equivalence
     // proven across 33 branches (scripts/test-build-agent-prompt-parity.ts) BEFORE this edit; the gate stays green.
-    return buildAgentPromptBody(task, config, context);
+    // SBPW lane 2 (2026-12-16): `.text` is that same body, byte for byte; the belt fact rides beside it.
+    return buildAgentPromptBodyWithFacts(task, config, context);
   }
 
   /**

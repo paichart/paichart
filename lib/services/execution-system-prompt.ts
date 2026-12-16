@@ -136,6 +136,28 @@ export interface ProtocolInjectionFact {
   configSourcesReadRule?: true;
   /** BRIEF-RULES: present ONLY on a report-pipeline child that holds a snapshot (rendered or not, with its reason). Absent everywhere else. */
   briefRules?: Record<string, unknown>;
+  /** SBPW lane 2 belt: what this execution's user-prompt §6 carried of the platform-written source data (observed at prompt build, the
+   *  sha re-hashed from the emitted body). Present ONLY when §6 rendered something for it; absent everywhere else. */
+  sourceDataRendered?: SourceDataRenderedFact;
+}
+
+/** SBPW lane 2 belt — the observed §6 source-data fact (the shape `sourceDataRenderedBy` returns). Content-free: a status, a sha, a code. */
+export interface SourceDataRenderedFact {
+  status: 'shown' | 'not-carried' | 'absent';
+  sectionSha256: string | null;
+  reason?: string;
+}
+
+/**
+ * SBPW lane 2 belt: the protocol-injection fact with `sourceDataRendered` added — ONLY when §6 rendered something (shown / not-carried).
+ * `absent`, null or omitted ⇒ the SAME object back (no key, no copy), so a non-opted execution's result.json cannot move. A missing
+ * protocol-injection fact with a rendered value yields `{ sourceDataRendered }` alone — never dropped silently (the binding reads it).
+ */
+export function withSourceDataRendered<T extends object>(pi: T | null | undefined, rendered: SourceDataRenderedFact | null | undefined): T | { sourceDataRendered: SourceDataRenderedFact } | null | undefined {
+  if (!rendered || rendered.status === 'absent') return pi;
+  const fact: SourceDataRenderedFact = { status: rendered.status, sectionSha256: rendered.sectionSha256 ?? null,
+    ...(typeof rendered.reason === 'string' ? { reason: rendered.reason } : {}) };
+  return pi ? { ...pi, sourceDataRendered: fact } : { sourceDataRendered: fact };
 }
 
 /**
