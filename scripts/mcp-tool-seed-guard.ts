@@ -15,7 +15,7 @@
  *
  * Scope (plan P1-5): the by-name guard is wired into seed-cloudflare-service.ts and (2026-10-18) seed-github-service.ts —
  * both platform rows carry their canonical id. The other four by-name seeds
- * (weather, eia, eodhd, token-validator) state in their headers that their PRODUCTION row carries an auto-CUID id, so
+ * (weather, and the retired eia, eodhd, token-validator) state in their headers that their PRODUCTION row carries an auto-CUID id, so
  * this rule would refuse their own re-seed; they are left unguarded and recorded (STAGE-B-PUSH1-BUILD.md).
  * Defence in depth under id-first resolution, not a uniqueness guarantee.
  */

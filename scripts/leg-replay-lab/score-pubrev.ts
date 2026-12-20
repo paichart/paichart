@@ -19,6 +19,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
+import { locateTerminalVerdict, VERDICT_MARKER } from '../../lib/agents/harness/parse-verdict';
 
 export type ItemClass = 'REAL-HARD' | 'REAL-B' | 'FALSE';
 export interface TruthItem { name: string; proxy: string }
@@ -58,8 +59,13 @@ export function splitInlineItems(items: string[]): string[] {
  * "Confidence" — is read as ONE item (the blind reader classifies it like any other). Null when there is no such text.
  */
 export function statedReasonItem(finalResponse: string): string | null {
-  const m = /^##\s*VERDICT:[^\n]*\n([\s\S]*?)(?:^\s*(?:\*\*)?Confidence\b|$(?![\s\S]))/m.exec(finalResponse ?? '');
-  const txt = (m?.[1] ?? '').replace(/\s+/g, ' ').trim();
+  // The block is located by the SHIPPING locator (lib/agents/harness/parse-verdict `locateTerminalVerdict`, last match wins); the lab
+  // carries no verdict grammar of its own (test-leg-replay-lab V1, 2026-12-18 — this function had its own `## VERDICT:` regex).
+  const at = locateTerminalVerdict(finalResponse ?? '');
+  if (!at) return null;
+  const rest = (finalResponse ?? '').slice(at.index + at.line.length).replace(/^\r?\n/, '');
+  const stop = /^\s*(?:\*\*)?Confidence\b/m.exec(rest);
+  const txt = (stop ? rest.slice(0, stop.index) : rest).replace(/\s+/g, ' ').trim();
   return txt ? `[stated reason; no parsed blocking item] ${txt.slice(0, 1500)}` : null;
 }
 
@@ -300,7 +306,8 @@ export function pubrevSelfTest(): Array<{ id: string; ok: boolean; detail: strin
     rows.push({ id: 'gate (3) with 0 valid V46 samples reads INCOMPLETE, not a vacuous pass', ok: d5.verdict === 'INCOMPLETE' && /V46 not read/.test(d5.reasons.join(' ')), detail: `${d5.verdict}: ${d5.reasons.join(' | ')}` });
   }
   {
-    const fr = 'x\n\n## VERDICT: NEEDS-REVISION\nBlocking issues: none at HIGH severity — score 8/10 below READY: [MEDIUM] the remaining 28 is a recomputed number.\nConfidence: 88\n';
+    const TOK = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'reviewer-verdict-tokens.json'), 'utf8')) as { approve: string; refuse: string };
+    const fr = `x\n\n${VERDICT_MARKER} ${TOK.refuse}\nBlocking issues: none at HIGH severity — score 8/10 below READY: [MEDIUM] the remaining 28 is a recomputed number.\nConfidence: 88\n`;
     const r = statedReasonItem(fr);
     rows.push({ id: 'stated reason: the VERDICT block text up to Confidence is read as one item', ok: !!r && /remaining 28/.test(r) && !/Confidence/.test(r), detail: String(r) });
     rows.push({ id: 'stated reason: no VERDICT block ⇒ null', ok: statedReasonItem('no verdict here') === null, detail: '' });
@@ -309,7 +316,7 @@ export function pubrevSelfTest(): Array<{ id: string; ok: boolean; detail: strin
     for (const [smp, ap] of [['sample-01', false], ['sample-02', true]] as Array<[string, boolean]>) {
       fs.mkdirSync(path.join(tmp, 'R', 'son', smp), { recursive: true });
       fs.writeFileSync(path.join(tmp, 'R', 'son', smp, 'sample.json'), JSON.stringify({ verdict: { approved: ap, blocking: [] } }));
-      fs.writeFileSync(path.join(tmp, 'R', 'son', smp, 'leaf.md'), ap ? 'x\n## VERDICT: APPROVED\nBlocking issues: none\nConfidence: 93\n' : fr);
+      fs.writeFileSync(path.join(tmp, 'R', 'son', smp, 'leaf.md'), ap ? `x\n${VERDICT_MARKER} ${TOK.approve}\nBlocking issues: none\nConfidence: 93\n` : fr);
     }
     const rs = readSamples([tmp]); const rs0 = readSamples([tmp], { readStatedReason: false }); fs.rmSync(tmp, { recursive: true, force: true });
     const ref = rs.find((x) => x.sample === 'sample-01'); const apv = rs.find((x) => x.sample === 'sample-02');

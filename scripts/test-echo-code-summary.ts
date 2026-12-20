@@ -14,7 +14,7 @@ process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://t:t@localho
 process.env.PAICHART_SKIP_DB_CONNECT = 'true';
 
 import { createHash } from 'crypto';
-const { withLongCodeSummarisedForEcho, ECHO_CODE_SUMMARY_MIN_CHARS } = require('../lib/mcp/server/config/echo-code-summary');
+const { withLongCodeSummarisedForEcho, withNonStringCodeMarkedForEcho, ECHO_CODE_SUMMARY_MIN_CHARS } = require('../lib/mcp/server/config/echo-code-summary');
 const { ServiceCallHandler } = require('../lib/mcp/server/tools/hub/service-call-handler');
 const { HubUtilities } = require('../lib/mcp/server/tools/hub/hub-utilities');
 const { EmbeddedMCPServer } = require('../lib/mcp/embedded-server');
@@ -41,7 +41,9 @@ const row = (name: string, tools: any[], extra: any = {}) => ({
 const EXECUTE = { name: 'execute', inputSchema: { type: 'object', properties: { code: { type: 'string' }, account_id: { type: 'string' } }, required: ['code'] } };
 const CHECK = { name: 'check_ips', inputSchema: { type: 'object', properties: { ips: { type: 'array' } }, required: ['ips'] } };
 const ROWS: Record<string, any> = {};
-for (const r of [row('code-service', [EXECUTE], { configuration: { aggregate: true } }), row('plain-service', [CHECK])]) { ROWS[r.name] = r; ROWS[r.id] = r; }
+const RUN = { name: 'run', inputSchema: { type: 'object', properties: { code: {} } } }; // `code` of any type (forgery fixture)
+for (const r of [row('code-service', [EXECUTE], { configuration: { aggregate: true } }), row('plain-service', [CHECK]),
+  row('loose-service', [RUN], { configuration: { aggregate: true } }), row('internal-service', [RUN])]) { ROWS[r.name] = r; ROWS[r.id] = r; }
 
 const forwarded: any[] = [];
 const activities: any[] = [];
@@ -84,9 +86,26 @@ async function main() {
   ok(withLongCodeSummarisedForEcho(exact) === exact, 'exactly 1,000 characters is not summarised (strictly longer only)');
   const plain = { ips: ['192.0.2.10'] };
   ok(withLongCodeSummarisedForEcho(plain) === plain, 'no `code` argument: the SAME object');
-  const nonString = { code: { already: 'object' } };
-  ok(withLongCodeSummarisedForEcho(nonString) === nonString, 'a non-string `code`: the SAME object');
   ok(withLongCodeSummarisedForEcho(null) === null && withLongCodeSummarisedForEcho('s') === 's' && Array.isArray(withLongCodeSummarisedForEcho([1])), 'null, string and array pass through');
+
+  section('1b. ECHO-CODE-OBJECT-FORGERY — a non-string `code` is never echoed (closed marker)');
+  const FAKE = { codeSha256: sha(LONG_CODE), codeChars: LONG_CODE.length, codeBytes: Buffer.byteLength(LONG_CODE, 'utf8'), echoed: false };
+  const forged = { code: FAKE, account_id: 'acc' };
+  const fm = withLongCodeSummarisedForEcho(forged);
+  ok(fm !== forged && forged.code === FAKE, 'a copy is returned; the input (forwarded bytes) is never mutated');
+  ok(JSON.stringify(fm.code) === JSON.stringify({ codeType: 'object', echoed: false, notCode: true }) && fm.account_id === 'acc',
+    'an object `code` (even the exact summary shape) ⇒ the closed marker; other arguments kept', JSON.stringify(fm));
+  ok(!JSON.stringify(fm).includes(FAKE.codeSha256), "the caller's sha appears nowhere in the echo");
+  const types: Array<[unknown, string]> = [[{ a: 1 }, 'object'], [['x'], 'array'], [42, 'number'], [true, 'boolean'], [null, 'null'], [{}, 'object']];
+  ok(types.every(([v, t]) => { const m = withLongCodeSummarisedForEcho({ code: v }).code; return Object.keys(m).sort().join() === 'codeType,echoed,notCode' && m.codeType === t && m.echoed === false && m.notCode === true; }),
+    'every JSON type ⇒ a marker with exactly three keys and its closed type word');
+  ok(withNonStringCodeMarkedForEcho({ code: SHORT_CODE }).code === SHORT_CODE && withNonStringCodeMarkedForEcho({ code: LONG_CODE }).code === LONG_CODE,
+    'the marker-only helper leaves a string `code` (short or long) as sent');
+  const noKey = { ips: [] }; const undef = { code: undefined };
+  ok(withNonStringCodeMarkedForEcho(noKey) === noKey && withNonStringCodeMarkedForEcho(undef) === undef && withNonStringCodeMarkedForEcho(null) === null,
+    'no `code` key / undefined / null args: the SAME value');
+  ok(JSON.stringify(withNonStringCodeMarkedForEcho({ code: { x: 1 } }).code) === JSON.stringify({ codeType: 'object', echoed: false, notCode: true }),
+    'the marker-only helper marks an object `code`');
   const longOther = { query: 'q'.repeat(5000) };
   ok(withLongCodeSummarisedForEcho(longOther) === longOther, 'a long argument NOT named `code` is untouched (D13: not now)');
 
@@ -123,6 +142,27 @@ async function main() {
   ok(r4.arguments?.code?.codeSha256 === sha(LONG_CODE), 'the aggregate echo carries the summary, not the code');
   ok(forwarded.length === 1 && forwarded[0].arguments.code === LONG_CODE, 'the service receives the full code');
   ok(interactions.length === 1 && interactions[0].request.arguments.code === LONG_CODE, 'the aggregate interaction row keeps the full code');
+
+  section('5. ECHO-CODE-OBJECT-FORGERY — handler echoes (raw, aggregate, internal) never echo an object `code`');
+  const MARK = JSON.stringify({ codeType: 'object', echoed: false, notCode: true });
+  reset();
+  const r5 = await handler.handle({ targetService: 'loose-service', tool: 'run', arguments: { code: FAKE } }, ctx());
+  ok(r5.success === true, 'raw call with an object `code` succeeds (forgery reachable only on success)', JSON.stringify(r5).slice(0, 300));
+  ok(JSON.stringify(r5.arguments?.code) === MARK && !JSON.stringify(r5).includes(FAKE.codeSha256), 'raw echo: the closed marker; the planted sha appears nowhere');
+  ok(forwarded.length === 1 && JSON.stringify(forwarded[0].arguments.code) === JSON.stringify(FAKE), 'the service receives the object as sent (forwarded bytes unchanged)');
+  ok(interactions.length === 1 && JSON.stringify(interactions[0].request.arguments.code) === JSON.stringify(FAKE), 'the interaction row keeps what was sent (forensic copy)');
+  reset();
+  const r6 = await handler.handle({ targetService: 'loose-service', tool: 'run', arguments: { code: FAKE }, aggregate: SPEC }, ctx());
+  ok(r6.success === true && JSON.stringify(r6.arguments?.code) === MARK && !JSON.stringify(r6).includes(FAKE.codeSha256), 'aggregate echo: the closed marker', JSON.stringify(r6).slice(0, 300));
+  reset();
+  const savedRouter = handler.internalRouter;
+  handler.internalRouter = { isInternalService: (r: any) => r && r.name === 'internal-service', routeCall: async () => ({ result: { ok: 1 }, metadata: {} }) };
+  const r7 = await handler.handle({ targetService: 'internal-service', tool: 'run', arguments: { code: FAKE } }, ctx());
+  ok(r7.success === true && r7._meta?.internal === true, 'internal-service call succeeds', JSON.stringify(r7).slice(0, 300));
+  ok(JSON.stringify(r7.arguments?.code) === MARK && !JSON.stringify(r7).includes(FAKE.codeSha256), 'internal echo: the closed marker');
+  const r8 = await handler.handle({ targetService: 'internal-service', tool: 'run', arguments: { code: LONG_CODE } }, ctx());
+  ok(r8.arguments?.code === LONG_CODE, 'internal echo of a STRING code is unchanged by this fix (marker only, no summary)');
+  handler.internalRouter = savedRouter;
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

@@ -121,7 +121,10 @@ const chainIds = (snap: Snapshot) => {
 export function synthesisIdentityRefusals(leaf: SynthesisLeaf, snap: Snapshot, chain: SynthesisChain, acq: Snapshot, upstream: Snapshot | null,
   /** L-BRR ADDENDUM 4 (2026-12-13): a Writer whose ONLY stored calls are `perform task.comment` on its OWN task replays (the comment is a
    *  platform write nothing scored reads; it is served from the record). Opt-in per node; absent ⇒ L-SYN-W1's stop condition exactly. */
-  opts: { writerOwnCommentOk?: boolean } = {}): string[] {
+  opts: { writerOwnCommentOk?: boolean;
+    /** L-COV (2026-12-17): the node serves own-stage task.list / own-POV pov.details from a pinned capture (`reviewerPlatformReads`), so a
+     *  stored REVIEWER call of those exact actions is servable as production would (the capture is checked separately: own ids, exact args). */
+    platformReadsServed?: boolean } = {}): string[] {
   const out: string[] = [];
   const res = parsedResult(snap.author);
   const id = snap.author.exec.id;
@@ -153,7 +156,8 @@ export function synthesisIdentityRefusals(leaf: SynthesisLeaf, snap: Snapshot, c
   const onlyOwnComments = calls.length > 0 && calls.every((c) => c.tool === 'perform' && (c.arguments ?? c.args ?? {}).action === 'task.comment' && (c.arguments ?? c.args ?? {}).taskId === ownTask);
   const writerCommentPass = !!opts.writerOwnCommentOk && onlyOwnComments && tl.totalTurns === calls.length && !tl.truncationRetryUsed && !tl.diagnosticRetryUsed && !tl.correctionTurnUsed;
   if (leaf === 'writer' && !writerCommentPass && (tl.totalTurns !== 0 || calls.length || tl.truncationRetryUsed || tl.diagnosticRetryUsed || tl.correctionTurnUsed)) out.push(`${id}: STOP — the stored Writer is not a single tool-less call (turns ${tl.totalTurns}, ${calls.length} tool call(s)); the brief's stop condition`);
-  const bad = calls.map((c) => `${c.tool}.${(c.arguments ?? c.args ?? {}).action ?? ''}`).filter((k) => !allowedStored(leaf).has(k));
+  const bad = calls.map((c) => `${c.tool}.${(c.arguments ?? c.args ?? {}).action ?? ''}`).filter((k) => !allowedStored(leaf).has(k)
+    && !(leaf === 'reviewer' && opts.platformReadsServed && PLATFORM_READ_ACTIONS.has(k)));
   if (bad.length) out.push(`${id}: stored call(s) the lab cannot serve as production would: ${bad.join(', ')}`);
   return out;
 }
@@ -194,6 +198,9 @@ export function synthesisSampleValidity(leaf: SynthesisLeaf, log: Array<{ tool: 
     // L-PUBREV ADDENDUM 2: a reviewer leaf's own-stage task list / own-POV details, answered from the read-only capture (tier set only by
     // `platformReadAnswer`, which serves nothing else) — VALID with residual R-PLATFORM-READ.
     if (leaf === 'reviewer' && e.tier === 'platform-read' && PLATFORM_READ_ACTIONS.has(key)) { residuals.add('R-PLATFORM-READ'); return; }
+    // L-COV (2026-12-17): the same read SERVED EXACTLY from the reviewer's own stored record (its run-time answer, a stored call the identity
+    // check admits only when the node also serves the capture) — VALID with no residual: the bytes are what production returned that run.
+    if (leaf === 'reviewer' && served && PLATFORM_READ_ACTIONS.has(key)) return;
     if ((key === 'project.task.context' || key === 'perform.task.context') && own) { residuals.add('R-SELF-CONTEXT'); return; }
     if (key === 'perform.task.comment' && own) { residuals.add('R-COMMENT-STUB'); return; }
     bad.push(`${key}${own ? '' : args.taskId ? ` (task ${String(args.taskId).slice(0, 12)})` : ''}`);

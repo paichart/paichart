@@ -95,8 +95,8 @@ export function brrWriterSelfTest(): Array<{ id: string; ok: boolean; detail: st
   rows.push({ id: 'lexicon: fenced and SOURCE BLOCK text never counted', ok: !h.includes('scanning') && !h.includes('targeting') && !h.includes('cadence') && !h.includes('highest'), detail: JSON.stringify(h) });
   rows.push({ id: 'lexicon: whole words only (probes, mostly, highest-volume are not "probe", "most", "highest")', ok: lexiconHits('probes and mostly a highest-volume set').length === 0 && lexiconHits('high-volume').length === 1, detail: JSON.stringify(lexiconHits('probes and mostly a highest-volume set')) });
   rows.push({ id: 'terminal: SOURCE BLOCK last ⇒ true', ok: terminalSection(md).isSourceBlock === true, detail: JSON.stringify(terminalSection(md)) });
-  const md2 = md + '\n\n## VERDICT: APPROVED\n';
-  rows.push({ id: 'terminal: a heading after the SOURCE BLOCK ⇒ false', ok: terminalSection(md2).isSourceBlock === false && terminalSection(md2).heading === 'VERDICT: APPROVED', detail: JSON.stringify(terminalSection(md2)) });
+  const md2 = md + '\n\n## Appendix\n';
+  rows.push({ id: 'terminal: a heading after the SOURCE BLOCK ⇒ false', ok: terminalSection(md2).isSourceBlock === false && terminalSection(md2).heading === 'Appendix', detail: JSON.stringify(terminalSection(md2)) });
   const md3 = ['# R', '## Email-ready summary', 'x', '## Source totals (as returned)', '### (1) Step-1 object', '{}', '### (4) Step-3 aggregates', '{}'].join('\n');
   rows.push({ id: 'terminal: the older "Source totals (as returned)" section with its own sub-headings ends the draft ⇒ true', ok: terminalSection(md3).isSourceBlock === true && terminalSection(md3).heading === 'Source totals (as returned)', detail: JSON.stringify(terminalSection(md3)) });
   rows.push({ id: 'terminal: a same-level section after the source section ⇒ false', ok: terminalSection(md3 + '\n## Notes\nx').isSourceBlock === false, detail: JSON.stringify(terminalSection(md3 + '\n## Notes\nx')) });

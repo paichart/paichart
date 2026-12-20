@@ -35,7 +35,9 @@ export const SOURCE_DATA_SNAPSHOT_KEY = 'sourceDataSnapshot';
 /** The opt-in marker (prompt-construction, BRIEF-TRIAGE-v4.16-DRAFT.md): its own whole line, case-sensitive, on the root brief. Exactly one
  *  occurrence opts in; two or more give an UNAVAILABLE snapshot (named, fail closed — the launch check refuses it before spend). */
 export const SOURCE_DATA_OPT_IN_LINE = 'SOURCE DATA: platform-written';
-export const SOURCE_DATA_RENDER_VERSION = 1;
+/** 2 (2026-12-17, COVERAGE-COUNT-AT-SOURCE): the coverage table's rows start from `enrichIpList` (else `allIpList`) and one count line per
+ *  column follows it. Stored on the `sourceData` fact and every shown record, so the series is keyed on a stored field. */
+export const SOURCE_DATA_RENDER_VERSION = 2;
 /** The R9 transport screen in effect at render — the body's bytes depend on it, so every shape that records a sha records it too. */
 export const SOURCE_DATA_R9_VERSION = R9_VERSION;
 /** The ONE hash of a section body: lowercase hex sha256 of its UTF-8 bytes. The renderer, the chainer, placement and the lane-2 belt all
@@ -317,8 +319,38 @@ export function sourceDataIp(s: unknown): string | null {
   return typeof s === 'string' && s.length <= 45 && isIP(s) !== 0 ? s : null;
 }
 
+/** The step-1 answer's list of IPs to enrich, by field name: `enrichIpList` (triage v4.16+), else the older `allIpList`. The name is printed
+ *  in the coverage lines, so it must be one of these two fixed words, never a key read from the answer. */
+export const SOURCE_DATA_IP_LIST_FIELDS = ['enrichIpList', 'allIpList'] as const;
+export type SourceDataIpListField = (typeof SOURCE_DATA_IP_LIST_FIELDS)[number];
+
+/** COVERAGE-COUNT-AT-SOURCE (2026-12-17): ONE facts-only line per coverage column, after the table, so a reader can quote the count instead
+ *  of forming it. Same row set (the step-1 IP list) and the SAME `cell` classification as the table: `returned`, `not returned (…)` (any
+ *  reason), `not sent`. sent = returned + not returned; sent + not sent = the list's distinct IPs. IPs print only through `sourceDataIp`.
+ *  Exported for the tests; the renderer is the only production caller. */
+export function coverageCountLine(handle: string, service: string | null, listField: SourceDataIpListField | null, listIps: readonly string[],
+  sentIps: readonly unknown[], cellOf: (ip: string) => string): string {
+  const cap = SOURCE_DATA_LIMITS.COVERAGE_IPS;
+  const named = (ips: string[]) => (ips.length ? `: ${ips.slice(0, cap).join(', ')}${ips.length > cap ? ` (+${ips.length - cap} not listed)` : ''}` : '');
+  const head = `- ${handle} ${svcName(service)} coverage`;
+  const sentDistinctIps = [...new Set(sentIps.map(sourceDataIp).filter((x): x is string => x !== null))];
+  const returned: string[] = []; const notReturned: string[] = []; const notSent: string[] = [];
+  const classify = (ip: string) => { const c = cellOf(ip); (c === 'returned' ? returned : c === 'not sent' ? notSent : notReturned).push(ip); };
+  if (listField === null) {
+    sentDistinctIps.forEach(classify);
+    return `${head}: sent ${sentDistinctIps.length} (no enrichIpList in the recorded step-1 answer); returned ${returned.length}${named(returned)}; not returned ${notReturned.length}${named(notReturned)}`;
+  }
+  listIps.forEach(classify);
+  const inList = new Set(listIps);
+  const outside = sentDistinctIps.filter((ip) => !inList.has(ip));
+  return `${head}: sent ${returned.length + notReturned.length} of ${listField} ${listIps.length}; returned ${returned.length}${named(returned)}`
+    + `; not returned ${notReturned.length}${named(notReturned)}; not sent ${notSent.length}${named(notSent)}`
+    + (outside.length ? `; sent outside ${listField} ${outside.length}${named(outside)}` : '');
+}
+
 /** Facts-only coverage: per IP sent to an enrichment call, what that call's answer shows. */
-function coverageTable(rows: Array<{ handle: string; r: RecordedServiceAnswer; value: unknown }>, ipList: string[], notIp: { n: number }): string[] {
+function coverageTable(rows: Array<{ handle: string; r: RecordedServiceAnswer; value: unknown }>, ipList: string[], notIp: { n: number },
+  list: { field: SourceDataIpListField; items: unknown[] } | null = null): string[] {
   const cols = rows.filter(({ r }) => !r.aggregate && Array.isArray(r.sentIps) && r.sentIps.length > 0);
   if (!cols.length) return [];
   // S2: rows are IPs from the ANSWERS first (the step-1 allIpList, then each answer's result rows), then the sent lists — and only what
@@ -339,12 +371,18 @@ function coverageTable(rows: Array<{ handle: string; r: RecordedServiceAnswer; v
     if (hit.ok === false) return 'not returned (ok: false)';
     return 'returned';
   };
+  // The coverage lines' row set: the step-1 list's distinct IPs (its non-IP items counted below, never printed).
+  const listIps = list ? [...new Set(list.items.map(sourceDataIp).filter((x): x is string => x !== null))] : [];
+  const listNotIp = list ? new Set(list.items.filter((x) => sourceDataIp(x) === null).map((x) => (typeof x === 'string' ? x : JSON.stringify(x) ?? 'null'))).size : 0;
   return [
     '', '**Coverage (platform-written from the recorded calls):**', '',
     `| IP | ${cols.map(({ handle, r }) => `${handle} ${svcName(r.service)}`).join(' | ')} |`,
     `|---|${cols.map(() => '---').join('|')}|`,
     ...ips.map((ip) => `| ${ip} | ${cols.map((c) => cell(c, ip)).join(' | ')} |`),
-    ...(notIp.n ? ['', `- ${notIp.n} item(s) sent to these calls are not IPs; they are counted here and not shown.`] : []),
+    '',
+    ...cols.map((c) => coverageCountLine(c.handle, c.r.service, list ? list.field : null, listIps, c.r.sentIps ?? [], (ip) => cell(c, ip))),
+    ...(listNotIp ? [`- ${listNotIp} item(s) in ${list!.field} are not IPs; they are counted here and not shown.`] : []),
+    ...(notIp.n ? [`- ${notIp.n} item(s) sent to these calls are not IPs; they are counted here and not shown.`] : []),
   ];
 }
 
@@ -373,6 +411,7 @@ export function renderSourceData(snapshot: SourceDataSnapshot, toolCalls: unknow
     const blocks: string[] = [];
     const covRows: Array<{ handle: string; r: RecordedServiceAnswer; value: unknown }> = [];
     let stepIps: string[] = [];
+    let stepList: { field: SourceDataIpListField; items: unknown[] } | null = null;
     recorded.forEach((r, n) => {
       const handle = `S${n + 1}`;
       const k = keyOf(r);
@@ -406,7 +445,7 @@ export function renderSourceData(snapshot: SourceDataSnapshot, toolCalls: unknow
         f.codeSha256 = r.codeSha256;
         f.codeEqualsBrief = snapshot.step1CodeSha256 === null ? 'brief-has-no-step1-code' : r.codeSha256 === snapshot.step1CodeSha256 ? 'equal' : 'differs';
       }
-      const codeBullet = f.codeEqualsBrief ? [`- code sha256 ${f.codeSha256!.slice(0, 12)} · ${f.codeEqualsBrief === 'equal' ? 'equal to' : f.codeEqualsBrief === 'differs' ? 'differs from' : 'not compared: the brief has no'} the brief's step-1 code`] : [];
+      const codeBullet = f.codeEqualsBrief ? [`- code sha256 ${f.codeSha256!.slice(0, 12)} · ${f.codeEqualsBrief === 'equal' ? "equal to the brief's step-1 code" : f.codeEqualsBrief === 'differs' ? "differs from the brief's step-1 code" : 'not compared: the brief has no step-1 code'}`] : [];
       if (r.state !== 'ok' && r.reason === 'unparseable' && typeof r.plainText === 'string') {
         // A plain-text answer (not JSON): shown as returned, R9-sanitised, with a fact bullet.
         const v = sanitizeChainedOutput(r.plainText);
@@ -445,8 +484,14 @@ export function renderSourceData(snapshot: SourceDataSnapshot, toolCalls: unknow
         if (raw.ok && parsed.ok) f.rewrittenStrings = diffJv(raw.value, parsed.value, false).leaves;
       }
       const value = parsed.ok ? (() => { try { return JSON.parse(view); } catch { return null; } })() : null;
-      if (r.tool === 'execute' && value && typeof value === 'object' && Array.isArray((value as Record<string, unknown>).allIpList)) {
-        stepIps = ((value as Record<string, unknown>).allIpList as unknown[]).filter((x): x is string => typeof x === 'string');
+      if (r.tool === 'execute' && value && typeof value === 'object' && !Array.isArray(value)) {
+        // The step-1 list of IPs to enrich: the FIRST field of SOURCE_DATA_IP_LIST_FIELDS the answer carries as an array.
+        const field = SOURCE_DATA_IP_LIST_FIELDS.find((k) => Array.isArray((value as Record<string, unknown>)[k]));
+        if (field) {
+          const items = (value as Record<string, unknown>)[field] as unknown[];
+          stepList = { field, items };
+          stepIps = items.filter((x): x is string => typeof x === 'string');
+        }
       }
       f.formatted = formatted;
       f.state = 'shown';
@@ -462,7 +507,7 @@ export function renderSourceData(snapshot: SourceDataSnapshot, toolCalls: unknow
     const counts = { shown: 0, 'not-shown': 0, 'not-rendered': 0, 'not-returned': 0 } as Record<SourceCallState, number>;
     for (const c of calls) counts[c.state]++;
     const notIp = { n: 0 };
-    const coverage = coverageTable(covRows, stepIps, notIp);
+    const coverage = coverageTable(covRows, stepIps, notIp, stepList);
     // Items first (call order), then the coverage table; no heading; no leading blank line.
     const raw = [...blocks, ...coverage].join('\n').replace(/^\n+/, '');
     // S2 belt and braces: the prior_output defang over the WHOLE body once, before hashing — any future line outside a view is safe by

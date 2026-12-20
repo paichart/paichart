@@ -395,6 +395,29 @@ export interface RecordedServiceAnswer {
   plainText?: string;
 }
 
+const HUB_CODE_SUMMARY_KEYS = 'codeBytes,codeChars,codeSha256,echoed';
+
+/**
+ * ECHO-CODE-OBJECT-FORGERY (2026-12-18, sec-ops; C2 part 1): `codeSha256` is a platform fact only when the echoed `code` is EXACTLY
+ * the hub's own summary (echo-code-summary.js): the four keys `codeSha256` (64 lowercase hex), `codeChars` (a positive integer),
+ * `codeBytes` (an integer ≥ codeChars — UTF-8 never takes fewer bytes than UTF-16 units), `echoed: false` — and nothing else.
+ * (The hub's 1,000-char threshold is deliberately NOT re-checked here: it is a size rule, not an identity rule.) The hub's closed marker for a non-string `code` (`notCode: true`, no sha) is never accepted, nor is any other
+ * object. Since the fix the hub never echoes a caller's object `code`, so the shape check is the second lock, not the only one.
+ * Returns the sha or null. Never throws.
+ */
+export function hubCodeSummarySha(code: unknown): string | null {
+  if (!code || typeof code !== 'object' || Array.isArray(code)) return null;
+  const c = code as Record<string, unknown>;
+  if (Object.keys(c).sort().join(',') !== HUB_CODE_SUMMARY_KEYS) return null;
+  if (c.echoed !== false) return null;
+  if (typeof c.codeSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(c.codeSha256)) return null;
+  const chars = c.codeChars;
+  const bytes = c.codeBytes;
+  if (typeof chars !== 'number' || !Number.isInteger(chars) || chars < 1) return null;
+  if (typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < chars) return null;
+  return c.codeSha256;
+}
+
 /**
  * Every `services` `call` an execution made, as the platform recorded it — aggregates included and NO allow list (move 1b D1: the
  * question is "does a copy equal what this call returned", not "may this service's values decide something"). A call is keyed by its
@@ -419,8 +442,8 @@ export function recordedServiceAnswers(toolCalls: unknown): RecordedServiceAnswe
     const { d } = env;
     row.service = typeof d.targetService === 'string' ? d.targetService : null;
     const echoed = d.arguments && typeof d.arguments === 'object' && !Array.isArray(d.arguments) ? (d.arguments as Record<string, unknown>) : null;
-    const code = echoed?.code && typeof echoed.code === 'object' ? (echoed.code as Record<string, unknown>) : null;
-    if (code && typeof code.codeSha256 === 'string' && /^[0-9a-f]{64}$/.test(code.codeSha256)) row.codeSha256 = code.codeSha256;
+    const sha = hubCodeSummarySha(echoed?.code);
+    if (sha) row.codeSha256 = sha;
     if (Array.isArray(echoed?.ips) && echoed!.ips.every((x) => typeof x === 'string')) row.sentIps = (echoed!.ips as string[]).slice(0, 256);
     row.serviceId = env.id ? env.id : null;
     if (typeof d.tool !== 'string') { row.reason = 'no-tool'; return; }

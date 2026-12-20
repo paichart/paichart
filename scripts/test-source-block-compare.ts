@@ -493,7 +493,7 @@ async function main() {
 
   // ── L. Registration, whitelist, platform-only, logs ──────────────────────────────────────────────────────────────────────────
   const net = MECHANICAL_NETS.find((n) => n.name === 'sourceBlockCompare');
-  check('L1 registered once, leaf-persist, appended after every earlier entry (only the SBPW facts follow)', !!net && net.point === 'leaf-persist' && JSON.stringify(MECHANICAL_NETS.slice(MECHANICAL_NETS.indexOf(net) + 1).map((n) => n.name)) === JSON.stringify(['sourceData', 'sourceDataCopies'])
+  check('L1 registered once, leaf-persist, appended after every earlier entry (only the SBPW facts follow)', !!net && net.point === 'leaf-persist' && JSON.stringify(MECHANICAL_NETS.slice(MECHANICAL_NETS.indexOf(net) + 1).map((n) => n.name)) === JSON.stringify(['sourceData', 'sourceDataCopies', 'markedStringQuotes'])
     && MECHANICAL_NETS.filter((n) => n.name === 'sourceBlockCompare').length === 1);
   const ctx = (role: string | null, type = 'AGENT') => ({ task: { id: 't', type, metadata: {}, inputContext: null }, agentRole: role } as never);
   check('L2 applies to the three report roles only, never a PIPELINE task, never the Reviewer', !!net
@@ -502,7 +502,7 @@ async function main() {
   check('L3 renders nowhere in this slice, with a reason naming the later slice', !!net && net.renderCard === null && net.renderPrompt === null && /D11/.test(net.renderNullReason ?? ''));
   check('L4 errorFact: checked:false, enrichment-error', !!net && JSON.stringify(net.errorFact()) === JSON.stringify({ version: SOURCE_BLOCK_COMPARE_VERSION, checked: false, reason: 'enrichment-error' }));
   check('L5 operator tail (appended last), OFF the summary (E3b: the summary drops it)',
-    JSON.stringify(RESULT_JSON_OPERATOR_TAIL_KEYS.slice(-3)) === JSON.stringify(['sourceBlockCompare', 'sourceData', 'sourceDataCopies']) && !(RESULT_JSON_SUMMARY_KEYS as readonly string[]).includes('sourceBlockCompare')
+    JSON.stringify(RESULT_JSON_OPERATOR_TAIL_KEYS.slice(-4)) === JSON.stringify(['sourceBlockCompare', 'sourceData', 'sourceDataCopies', 'markedStringQuotes']) && !(RESULT_JSON_SUMMARY_KEYS as readonly string[]).includes('sourceBlockCompare')
     && !('sourceBlockCompare' in pickResultJsonSummary({ sourceBlockCompare: good, toolLoop: {} })));
   const ROOT = join(__dirname, '..');
   const card = readFileSync(join(ROOT, 'lib/mcp/server/tools/advanced/lean-card-facts.js'), 'utf8');

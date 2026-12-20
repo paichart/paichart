@@ -58,7 +58,7 @@ check('CRLF normalised, bytes otherwise exact', extractRuleParagraphs('X RULE (e
 // ── the real briefs ──────────────────────────────────────────────────────────────────────────────
 const dir = 'cline_docs/reviews/detection-showcase-2026-12-08';
 for (const [f, labels] of [
-  ['BRIEF-TRIAGE.md', ['NUMBERS RULE', 'PLAIN WORDS', 'SUMMARY RULE', 'HANDOFF FORMAT', 'DOMAIN NOTES', 'PLATFORM-WRITTEN SECTIONS']], // v4.11 (DAS switch-on 2026-12-14)
+  ['BRIEF-TRIAGE.md', ['NUMBERS RULE', 'PLAIN WORDS', 'SUMMARY RULE', 'HANDOFF FORMAT', 'DOMAIN NOTES', 'PLATFORM-WRITTEN SECTIONS']], // v4.17 (coverage-line clause; promoted 2026-12-17 with COVERAGE-COUNT-AT-SOURCE)
   ['BRIEF-POSTURE.md', ['NUMBERS AND VALUES RULE', 'PLAIN WORDS', 'SUMMARY RULE', 'HANDOFF FORMAT', 'DOMAIN NOTES']],
   ['BRIEF-DIGEST.md', ['NUMBERS RULE', 'PLAIN WORDS', 'SUMMARY RULE', 'HANDOFF FORMAT', 'DOMAIN NOTES', 'DISPOSITION RULES']],
 ] as const) {
@@ -77,7 +77,8 @@ if (existsSync(dir)) {
   const r = parseDispositionSpec(readFileSync(`${dir}/BRIEF-TRIAGE.md`, 'utf8'));
   check('BRIEF-TRIAGE.md: DISPOSITION SPEC present and valid', r !== null && r.ok, r);
   const sha = r && r.ok ? createHash('sha256').update(canonicalJson(r.spec)).digest('hex') : '';
-  check('BRIEF-TRIAGE.md: spec sha256 = the v4.11 canary\'s (e66f5794…) — change this pin only with a new canary', sha.startsWith('e66f5794b6a5287b'), sha);
+  // Re-pinned 2026-12-17 at the v4.16 promotion: the spec the v4.16 canaries 1 + 2 ran on (roots cmxql4xx5…, cmxqrm0w4…).
+  check('BRIEF-TRIAGE.md: spec sha256 = the v4.16 canaries\' (397044c8…) — change this pin only with a new canary', sha.startsWith('397044c890a3892b'), sha);
 }
 
 // ── the user guide's skeleton must yield every labelled rule (the doc and the grammar stay in step) ─────────────────────

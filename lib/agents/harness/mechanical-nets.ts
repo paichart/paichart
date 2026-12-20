@@ -70,6 +70,8 @@ import { computeSourceBlockCompare } from './source-block-compare-enrichment';
 import { SOURCE_BLOCK_COMPARE_VERSION, SOURCE_BLOCK_ROLES } from './source-block-compare';
 import { readSourceDataSnapshot, renderSourceData, SOURCE_DATA_ACQUIRER_ROLE, SOURCE_DATA_RENDER_VERSION, SOURCE_DATA_SNAPSHOT_KEY } from './source-data';
 import { computeSourceDataCopies, SOURCE_DATA_COPIES_VERSION } from './source-data-copies';
+import { computeMarkedStringQuotesFact, isReportProtocolInjection } from './marked-string-quotes-enrichment';
+import { MARKED_STRING_QUOTES_ROLES, markedStringQuotesErrorFact } from './marked-string-quotes';
 
 /** quoteFidelity's Harvester point. Matches every harvest role (infra_state_harvester, artifact_harvester). */
 export const HARVEST_LEAF_ROLE_RE = /harvest/i;
@@ -839,5 +841,30 @@ export const MECHANICAL_NETS: readonly MechanicalNet[] = [
     renderPrompt: null,
     renderNullReason: 'SBPW v1 R3: measure-only in v1 (owner decision 6) — operator-only, read by the lab and the canary audit; no agent reads it.',
     summaryExcludedReason: 'operator-only and measure-only; kept off the summary and the card. Persisted in the operator tail.',
+  },
+  // PATH-QUOTE-FIDELITY (2026-12-19, owner go 2026-12-18; cline_docs/reviews/path-quote-fidelity-2026-12-18/DESIGN-v0.md): every
+  // `...[+N chars]` marker in a report Harvester's or Writer's own text must end a string the Acquirer's recorded calls returned.
+  // Appended LAST. CONDITIONAL: NOT_STAMPED unless the execution's own protocolInjection names the artifact-synthesis protocol, so no
+  // other task stores anything. Its one reader is the report gate (v2): an `approved` stands only over a judged Writer draft with 0
+  // mismatches (report-gate-carrier.ts). Operator tail; renders nowhere.
+  {
+    name: 'markedStringQuotes',
+    point: 'leaf-persist',
+    conditionalStampReason: 'not-report-run',
+    appliesTo: (ctx) => ctx.task.type !== 'PIPELINE' && ctx.agentRole !== null && MARKED_STRING_QUOTES_ROLES.has(ctx.agentRole),
+    enrich: async (ctx) => {
+      if (!isReportProtocolInjection(ctx.protocolInjection)) return NOT_STAMPED;
+      return await computeMarkedStringQuotesFact(ctx.prisma as never, { executionId: ctx.executionId ?? null, finalResponse: ctx.finalResponse }) as unknown as Fact;
+    },
+    errorFact: () => markedStringQuotesErrorFact() as unknown as Fact,
+    renderCard: null,
+    renderPrompt: null,
+    renderNullReason:
+      'PATH-QUOTE-FIDELITY v0: no agent reads it (owner Q4 — rendering a mismatch to the Reviewer or a Writer correction turn changes what '
+      + 'agents read and needs its own Protocol 16 lab). Its one reader is the report gate carrier, which reads the judged Writer\'s stored '
+      + 'result.json directly. Never the lean card (report-run cards print `not checked`).',
+    summaryExcludedReason:
+      'operator-only: kept off the agent.results summary and the lean card; the report gate reads the raw result.json. Persisted in the '
+      + 'operator tail (RESULT_JSON_OPERATOR_TAIL_KEYS). It carries counts, line numbers and the fixed-grammar marker — never agent text.',
   },
 ];

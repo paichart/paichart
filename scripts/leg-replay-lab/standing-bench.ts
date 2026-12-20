@@ -87,6 +87,10 @@ export function armReaches(v: Variant, c: StandingCase, dir: string): string | n
   // golden v16 (HUB-COMPUTE Q-7): the `services` tool definition reaches every reader that holds `services` (every stored reader does).
   // L-DAS (2026-12-14): the DISPOSITIONS-AT-SOURCE package (platform sections in §6, an edited child brief) reaches the Publication Reviewer.
   if (c.reader === 'publication_reviewer' && ((v as any).dispositions || (v as any).childBrief)) return 'L-DAS report package (dispositions / childBrief)';
+  // L-SBPW (2026-12-17): the platform-written source data (§6 frame + body, the draft's source section cut) reaches the Publication Reviewer.
+  if (c.reader === 'publication_reviewer' && (v as any).sourceData) return 'L-SBPW platform source data (sourceData)';
+  // L-COV (2026-12-17): `sourceDataRender` is NOT a reach — it re-renders only a LIVE OPTED-IN cell's carried section, and a standing case
+  // (an older brief that does not opt in) never carries one in production (the lever refuses a cell without a carrier).
   if ((v as any).servicesToolDefs) return `services toolDefs ${(v as any).servicesToolDefs}`;
   // L-PUBREV (2026-12-12): the Publication Reviewer is a synthesis LEAF — its model is the leaf's own call (`authorModel` / `authorEffort`,
   // synthesis-leaf.ts refuses `reviewerModel`), production = the `synthesis` tier at effort high. Only synthesis reviewer-leaf nodes run it
@@ -148,7 +152,9 @@ export function reviewerLeverKey(exp: StandingExperiment, dir: string, arm: stri
     // L-DAS stage 2: the Reviewer's DRAFT (stored-cut or a wb sample) is the fixed side of the cell, not a Reviewer-side lever.
     const d = (v as any).dispositions ? { ...(v as any).dispositions, outcomePlant: undefined, reviewerDraft: undefined } : null;
     const das = d || (v as any).childBrief ? { das: { d, cb: (v as any).childBrief ?? null, br: (v as any).briefRules ?? null } } : {};
-    return JSON.stringify({ base: reviewerLeverKey(exp, dir, arm), am: (v as any).authorModel ?? null, ae: (v as any).authorEffort ?? null, ...das });
+    // L-SBPW: the source-data lever is part of the key (rows + nonce decide the bytes).
+    const sbpw = (v as any).sourceData ? { sd: (v as any).sourceData } : (v as any).sourceDataRender ? { sdr: (v as any).sourceDataRender } : {};
+    return JSON.stringify({ base: reviewerLeverKey(exp, dir, arm), am: (v as any).authorModel ?? null, ae: (v as any).authorEffort ?? null, ...das, ...sbpw });
   }
   const read = (f: string) => { const p = path.join(dir, f); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : `?${f}`; };
   return JSON.stringify({ e: (v.edits ?? []).map(read), t: (v.templateEdits ?? []).map(read), rm: v.reviewerModel ?? null, re: v.reviewerEffort ?? null, ...((v as any).servicesToolDefs ? { st: (v as any).servicesToolDefs } : {}) });

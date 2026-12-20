@@ -269,7 +269,7 @@ const CANARY_OPTS = {
     ok(!!net!.summaryExcludedReason && !!net!.renderNullReason, 'reasons recorded');
     // Appended last when built (2026-12-06); only later appends follow it — exact, so an insertion before it or a reorder still fails.
     const at = MECHANICAL_NETS.indexOf(net!);
-    eq(MECHANICAL_NETS.slice(at + 1).map((n) => `${n.name}@${n.point}`), ['reportDispositions@leaf-persist', 'sourceBlockCompare@leaf-persist', 'sourceData@leaf-persist', 'sourceDataCopies@leaf-persist'], 'only later appends follow it (key order is the equivalence contract)'); // + reportDispositions (DISPOSITIONS-AT-SOURCE slice 3a, 2026-12-13, appended last)
+    eq(MECHANICAL_NETS.slice(at + 1).map((n) => `${n.name}@${n.point}`), ['reportDispositions@leaf-persist', 'sourceBlockCompare@leaf-persist', 'sourceData@leaf-persist', 'sourceDataCopies@leaf-persist', 'markedStringQuotes@leaf-persist'], 'only later appends follow it (key order is the equivalence contract)'); // + reportDispositions (DISPOSITIONS-AT-SOURCE slice 3a, 2026-12-13, appended last)
     const ef = net!.errorFact();
     eq([ef.checked, ef.reason], [false, 'enrichment-error']);
     eq(renderProgramApplyGuide(ef), null, 'the error fact renders nothing');

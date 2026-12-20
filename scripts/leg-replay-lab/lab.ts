@@ -68,6 +68,8 @@
  *   npm run lab:leg-replay -- synw-score --run <runDir>[,<runDir>] [--arm v] [--all] | --blind <blindDir>   # every derived-claim flag per report + the proxy tally, $0
  *   npm run lab:leg-replay -- pubrev-self-test                                       # L-PUBREV Publication Reviewer bench scorer (score-pubrev.ts), every rule both directions + mutations, $0
  *   npm run lab:leg-replay -- das-self-test | das-score --run <runs,> --experiment <dir> [--json <file>]   # L-DAS: Writer displacement/placement + Reviewer verdict, missing-section, debris, plant-catch proxies, $0
+ *   npm run lab:leg-replay -- sbpw-self-test [--mutate p1-blind|p4-blind|catch-blind] | sbpw-score --run <runs,> [--json <file>] | sbpw-id-check --experiment <dir> [--prod <shas.json>]   # L-SBPW: P1/P4/S2/S3/catch proxies; the lab body sha = the shipping walk (and, with --prod, = production's stored sourceDataShown sha), $0
+ *   npm run lab:leg-replay -- cov-self-test [--mutate hand-blind|quote-blind|catch-blind] | cov-score --run <runs,> [--json <file>]   # L-COV: Writer HANDCOUNT/QUOTE/MISQUOTE, Reviewer CATCH/QUOTE-REFUSAL + P1/P4/S2/S3 proxies, $0
  *   npm run lab:leg-replay -- brr-writer-self-test | brr-writer-score --run <runs,> [--json <file>]   # L-BRR Writer family: lexicon hits, shipping reportNumbers, terminal SOURCE BLOCK, $0
  *   npm run lab:leg-replay -- pubrev-serve-proof --run <runs,> --experiment <dir>        # L-PUBREV ADDENDUM 2: replay saved samples' tool calls through the node's served platform reads, re-read validity, $0
  *   npm run lab:leg-replay -- pubrev-blind --run <runs,> --experiment <dir> --out <blindDir>   # L-PUBREV arm-blind packets per cell + stored decoys; key beside <blindDir>, $0
@@ -182,7 +184,7 @@ const RUNS_DIR = path.join(__dirname, 'runs');
 /** L-N1 (held-network step 2): `networkFixture` — the B4 device tier, B5 catalogue tier and B6 register refusal (network-fixtures.ts) in front of
  *  a HARVESTER node's recorded tier. */
 interface NodeSpec { /** L-DAS stage 2 (R-B, prereg ADDENDUM 1): a Reviewer leaf's chained Writer entry from a stage-1 `wb` LAB SAMPLE (path relative to the
- *  lab dir, `leaf.md` sha256 pinned), through the chainer's own processing (dispositions-lever.ts writerEntryFromSample). */ writerDraftFromSample?: { sample: string; sha256: string }; /** L-DAS (2026-12-14): the EditSpec (author-task:description only) an arm with `childBrief: 'edited'` applies. */ childBriefEdit?: string; /** L-BRR ADDENDUM 4: a Writer leaf whose only stored calls are own-task comments replays (synthesis-leaf.ts). */ writerOwnCommentOk?: boolean; /** BRIEF-RULES lab: the sha256 of the stored ROOT description a briefRules arm builds its snapshot from (pinned; refused on change). */ briefRootSha256?: string; /** L-PUBREV ADDENDUM 2 (2026-12-12): a reviewer leaf's own-stage `project task.list` and own-POV `project pov.details`, served from this
+ *  lab dir, `leaf.md` sha256 pinned), through the chainer's own processing (dispositions-lever.ts writerEntryFromSample). */ writerDraftFromSample?: { sample: string; sha256: string }; /** L-SBPW: exactly-once edits of the cut Writer draft a sourceData Reviewer arm reads (a prose plant; file + sha256 pinned). */ reviewerDraftPlant?: { file: string; sha256: string }; /** L-DAS (2026-12-14): the EditSpec (author-task:description only) an arm with `childBrief: 'edited'` applies. */ childBriefEdit?: string; /** L-BRR ADDENDUM 4: a Writer leaf whose only stored calls are own-task comments replays (synthesis-leaf.ts). */ writerOwnCommentOk?: boolean; /** BRIEF-RULES lab: the sha256 of the stored ROOT description a briefRules arm builds its snapshot from (pinned; refused on change). */ briefRootSha256?: string; /** L-PUBREV ADDENDUM 2 (2026-12-12): a reviewer leaf's own-stage `project task.list` and own-POV `project pov.details`, served from this
  *  read-only capture (path relative to the lab dir; sha256 pinned) — synthesis-leaf.ts `platformReadAnswer`, residual R-PLATFORM-READ. */ reviewerPlatformReads?: { file: string; sha256: string }; /** L-SYN-W1 (2026-12-09, synthesis-leaf.ts): an artifact-synthesis LEAF replayed alone — 'writer' = the synthesisWriter kind (Editorial Writer), 'harvester' = the Artifact Harvester — over its FROZEN chained upstream; scored by score-synw.ts against `synthesisChain.acquirer`'s stored tool results. */ synthesisLeaf?: 'writer' | 'harvester' | 'reviewer'; /** L-SYN-W1: the cell's chain — the Acquirer (ground truth) and, for a writer, its fixed upstream Harvester; golden v16: for a reviewer leaf, the persisted Writer. */ synthesisChain?: { acquirer: string; harvester?: string; writer?: string }; /** L-PRF ADDENDUM 1 (2026-12-06): a programProducer node's UNRECORDED platform READS (`project pov.details` only, never a write) are served from these stored executions' records — same POV, started BEFORE the producer; the latest matching read wins; tier as matched, storedIndex ≥ 10000, residual R-SIBLING-READ (producerSiblingReads). */ platformReadsFrom?: string[]; /** PROGRAM-REPORT-FIDELITY (2026-12-06, DESIGN-model-evaluation.md §1): the node's execution (`authorExecutionId`) is a PROGRAM-SYNTHESIS PRODUCER ("Compose program deliverable …"), replayed alone — no Reviewer, no chain, no nets — with its tool calls served from its record (`tools: 'recorded'`). Scored by score-producer.ts against the program's legs and gates (snapshot.ts producerContextSql). */ programProducer?: boolean; /** C11 / R-HUB: build the hub-guidance rows as they stood at this time (`'run-time'` = the execution's start) from a read-only read of every mcp_tools row (snapshot.ts hubRowsAt); absent ⇒ today's ACTIVE rows. */ hubRowsAt?: string; /** score-producer pre-registered expectations for this cell (per class: the most hand-confirmed hits a `cmp` sample may carry; documentation for the reader until L-PRF freezes the rule). */ producer?: { expect?: Partial<Record<'a' | 'b' | 'c' | 'd1' | 'd2', number>>; why?: string }; /** Read-rule widening controls (2026-11-26, owner option (c)): serve a DECLARED live-read line's descriptor fetch (`scrape_page`, one 'pre' selector) that the node's record does not hold, from the descriptor's pinned published bytes in a stored browser-service envelope (descriptor-fetch.ts, tier `descriptor-fixture`). `tools: 'recorded'` harvesterOnly nodes only. */ descriptorFetch?: import('./descriptor-fetch').DescriptorFetchSpec; /** L-OBS-MLH: sibling Harvester execution ids whose stored FILE reads serve the calls this node's record lacks (pinned both ways). */ recordedToolsFrom?: string[]; /** Config sources read rule (2026-11-25, L-OBS-MLH): `'force-on'` inserts the platform read rule beside the `## Config sources` block of a STORED Harvester's brief (both copies) that ran without it (rebuild.ts `configSourcesReadRule`). harvesterOnly nodes only; the rebuild refuses it unless the shipping gate answers ON. Absent ⇒ as run. 2026-11-26 (widening controls, schedule item 7): `'force-on-unlisted'` — MEASUREMENT ONLY — the same insertion past exactly one shipping refusal, `protocol-not-on-allow-list` (rebuild.ts); every other gate condition still decides. */ configSourcesReadRule?: 'force-on' | 'force-on-unlisted'; /** STEP 3 slice L (independent review F1): `registerRoute: 'faithful'` — on a `tools: 'recorded'` node, a `registry register` is served only where the stored registration is the one the platform would make for the sample's own arguments (recorded-tools.ts `RecordedServeOptions`); else the stub, named `unserved-register`. Opt-in: absent ⇒ every earlier experiment serves as before. */ registerRoute?: 'faithful'; /** L-CS-K (2026-11-16, owner stop item 3): a recorded CLUSTER STATE file (k8s-cluster-fixture.py) — every call to its read-only service is answered from it (k8s-fixtures.ts), never the lab notice. Path relative to the experiment. */ clusterFixture?: string; /** L-CS-K-a (Config sources STEP 2, config-sources-patch.ts): simulate the Config-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. Read only by an arm that composes the Config-sources text. */ configSourcesSnapshot?: 'first-execution'; /** L-CS-K-b: what the cluster service's compare tool ANSWERS the platform's drift call in this cell — a tool-shaped result file (the committed contract fixture by default) or a named call outcome. Never a fact: the call record and `gitLiveDrift` are computed by the shipping code. */ platformDrift?: DriftPlantSpec; /** GOLDEN-REVIEWER-BYTE-FIDELITY (a): this node's persisted held Author cells read its stored `editApplication` (the variant flag, per case; set by golden-build). */ persistedEditApplication?: boolean; /** VALUE-LEG-GIT L-VLG-a (value-lane.ts): simulate the Device-sources snapshot production's writer takes at the leg's FIRST execution, over the (input-edited) leg row. */ deviceSourcesSnapshot?: 'first-execution'; /** VALUE-LEG-GIT L-VLG-b: a frozen harvest (committed text + toolCalls) replaces a VALUE leg's stored Harvester, its device facts computed by the shipping nets. */ valueHarvest?: import('./value-lane').ValueHarvestSpec; /** L-CS-N (owner 2026-11-05): replace the frozen Harvester's calls by Git reads served from a fixture (git-harvest-plant.ts). */ harvestFromFixture?: import('./git-harvest-plant').HarvestFromFixture; /** L-CS-N ADDENDUM (h): replace the frozen Harvester's calls by a step-3 Harvester LAB SAMPLE's calls (git-harvest-plant.ts withSampleHarvest). */ harvestFromSample?: string; /** L-CS-N: re-stamp a PERSISTED (planted) Author purely over the arm's held files (the L-9 pure applier), as the edit step would. */ restampPersisted?: boolean; /** L-CS-N: score-csn.ts readings for this node (CsnScoring). */ csn?: import('./score-csn').CsnScoring; /** L-CS-N (ME-B3): the node's rows come from a self-host install — its cached snapshot must carry that provenance (and a node without it must not). */ provenance?: 'self-host'; /** L-CS-N: the stored verdict the provenance check must reproduce (R-FWA3: approved/92). */ provenanceExpect?: { approved: boolean; confidence: number }; /** ME-P2-6: arms of a planted node that DELIBERATELY run without the plant (named, never silent). */ unplantedArms?: string[]; networkFixture?: NetworkFixtureSpec; fileFixture?: string; fixturePlants?: string[]; harvesterSourceByVariant?: Record<string, string>; authorSourceByVariant?: Record<string, string>; /** L-S3-a (L-CS-O stage 3, upstream-samples.ts): an AUTHOR cell's Harvester AND Architect entries from lab samples, per arm. */ upstreamFromSamplesByVariant?: Record<string, { harvester: string; architect: string }>; reviewerBaseEdit?: string; diffMustShow?: string[]; architectOnly?: boolean; scoring?: import('./score-edits').NodeScoring | import('./score-k1').K1Scoring; id: string; authorExecutionId: string; kind: string; originalVersion?: string; variants: string[]; why?: string; authorPlant?: string; expect?: string; reviewerExecutionId?: string; ownerRowItemMap?: string; n?: number; nByVariant?: Record<string, number>; inputEdits?: string; harvesterOnly?: boolean; tools?: 'stub' | 'recorded' }
 interface Measure { name: string; kind: 'count' | 'expected-output-blocks'; regex?: string; flags?: string; contentRegex?: string; lineRegex?: string; why?: string }
 interface Experiment {
@@ -242,7 +244,15 @@ interface Experiment {
     dispositions?: import('./dispositions-lever').LabDispositions;
     /** L-DAS: 'edited' ⇒ the node's `childBriefEdit` (an exactly-once edit of the leaf's OWN task description — the coordinator's brief as
      *  the new pipeline brief would have it written; residual R-CHILD-BRIEF-EDIT) applies on this arm. Absent ⇒ the stored brief. */
-    childBrief?: 'edited' }>;
+    childBrief?: 'edited';
+    /** L-SBPW (2026-12-17, sbpw-lever.ts): SOURCE-BLOCK-PLATFORM-WRITTEN on a Publication Reviewer leaf — the snapshot over the cell's own
+     *  stored root brief + the opt-in line, the shipping render over the STORED Acquirer toolCalls (proven equal to the shipping chainer
+     *  walk), the Writer entry's carried section + the shown record, the stored draft's source section cut (and the node's draft plant,
+     *  if any). Absent ⇒ as run. */
+    sourceData?: import('./sbpw-lever').LabSourceData;
+    /** L-COV (2026-12-17, cov-lever.ts): a LIVE opted-in cell's carried source section, `as-run` (the stored body) or `branch` (re-rendered by
+     *  this tree's renderer from the stored Acquirer + its stored snapshot, proven equal to the shipping walk); nonce pinned. */
+    sourceDataRender?: import('./cov-lever').LabSourceDataRender }>;
   nodes: NodeSpec[]; measures: Measure[];
   /** L-CS-a: refuse the dry run when the shipping liveEvidence function is not in this tree (an arm would measure a §6 without it). */
   requireLiveEvidence?: boolean;
@@ -1701,7 +1711,7 @@ async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec
   let snap = loadSnapshot(node.authorExecutionId);
   const acq = loadSnapshot(chain.acquirer);
   const up = leaf === 'writer' ? loadSnapshot(chain.harvester!) : leaf === 'reviewer' ? loadSnapshot(chain.writer!) : null;
-  const ident = sl.synthesisIdentityRefusals(leaf, snap, chain, acq, up, { writerOwnCommentOk: !!node.writerOwnCommentOk });
+  const ident = sl.synthesisIdentityRefusals(leaf, snap, chain, acq, up, { writerOwnCommentOk: !!node.writerOwnCommentOk, platformReadsServed: !!node.reviewerPlatformReads });
   if (ident.length) throw new Error(`SYNTHESIS IDENTITY: ${ident.join(' | ')}`);
   let hub: Record<string, any> | null = null;
   if (node.hubRowsAt) {
@@ -1805,7 +1815,85 @@ async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec
       das = await dl.labDispositionsArm(dir, dv, { role: sl.SYNTHESIS_ROLE[leaf], frozenCtx },
         { id: String(armSnap.leg?.id ?? '') }, { id: String(acq.author.exec.id), result: parsedResult(acq.author) ?? {} }, records, String(armSnap.author.exec.startTime));
     }
-    const author = withModel(await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config', ...(briefRules ? { briefRules, expDir: dir } : {}), ...(das ? { inputContextOverride: das.ctx } : {}) }), exp.variants[v]?.authorModel ?? null, exp.variants[v]?.authorEffort ?? null);
+    // L-SBPW: the platform-written source data on a Reviewer leaf (sbpw-lever.ts). Not combined with the DAS lever (a live cell's stored entry
+    // already carries its DAS sections as run; residual R-DAS-AS-RUN).
+    const sdv = exp.variants[v]?.sourceData;
+    let sbpw: import('./sbpw-lever').SourceDataArm | null = null;
+    if (sdv) {
+      if (dv) throw new Error(`${node.id}/${v}: sourceData and dispositions are not combined on one arm (L-SBPW reads the stored DAS entry as run)`);
+      if (leaf !== 'reviewer' || !chain.harvester || !acq) throw new Error(`${node.id}/${v}: sourceData is for a reviewer leaf with a recorded harvester and acquirer`);
+      const sl2 = await import('./sbpw-lever');
+      const hv = loadSnapshot(chain.harvester);
+      const rec = (x: Snapshot) => ({ id: String(x.author.exec.id), taskId: (x.author.task?.id ?? x.author.exec.taskId ?? null) as string | null,
+        resultJson: x.author.resultJson ?? null, context: x.author.exec.context, config: x.author.exec.config });
+      const rootDesc = String((armSnap.leg as any)?.description ?? '');
+      if (!node.briefRootSha256 || sha256(rootDesc) !== node.briefRootSha256) throw new Error(`${node.id}/${v}: the stored root description sha256 ≠ the node's briefRootSha256`);
+      sbpw = await sl2.labSourceDataArm(dir, sdv, { role: sl.SYNTHESIS_ROLE[leaf], frozenCtx: (armSnap.author.exec.config as any)?.inputContext ?? {} },
+        { id: String((armSnap.leg as any)?.id ?? ''), description: rootDesc }, { id: String(acq.author.exec.id), result: parsedResult(acq.author) ?? {} },
+        [rec(up!), rec(hv), rec(acq)], String(armSnap.author.exec.startTime), node.reviewerDraftPlant ?? null);
+    }
+    let author = withModel(await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config', ...(briefRules ? { briefRules, expDir: dir } : {}), ...(das ? { inputContextOverride: das.ctx } : {}),
+      ...(sbpw ? { inputContextOverride: sbpw.ctx, sourceDataNonce: sdv!.nonce } : {}) }), exp.variants[v]?.authorModel ?? null, exp.variants[v]?.authorEffort ?? null);
+    // L-COV: the carried source section of a LIVE opted-in cell, as run or re-rendered by this tree (cov-lever.ts).
+    const covv = exp.variants[v]?.sourceDataRender;
+    let cov: import('./cov-lever').CovArm | null = null; let covProof: { ok: boolean; detail: string } | null = null; let covAuthor: typeof author | null = null;
+    if (covv) {
+      if (dv || sdv) throw new Error(`${node.id}/${v}: sourceDataRender is not combined with dispositions or sourceData`);
+      if (!acq) throw new Error(`${node.id}/${v}: sourceDataRender needs the recorded acquirer`);
+      const CL = await import('./cov-lever');
+      const rec = (x: Snapshot) => ({ id: String(x.author.exec.id), taskId: (x.author.task?.id ?? x.author.exec.taskId ?? null) as string | null,
+        resultJson: x.author.resultJson ?? null, context: x.author.exec.context, config: x.author.exec.config });
+      const recs = leaf === 'reviewer' ? [rec(up!), rec(loadSnapshot(chain.harvester!)), rec(acq)] : [rec(up!), rec(acq)];
+      cov = await CL.labCoverageArm(dir, covv, { role: sl.SYNTHESIS_ROLE[leaf], frozenCtx: (armSnap.author.exec.config as any)?.inputContext ?? {}, noCarrierOk: !!(node as any).covNoCarrier },
+        { id: String(acq.author.exec.id), result: parsedResult(acq.author) ?? {}, taskMetadata: acq.author.task?.metadata }, recs, node.reviewerDraftPlant ?? null);
+      covAuthor = withModel(await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config', ...(briefRules ? { briefRules, expDir: dir } : {}),
+        inputContextOverride: cov.ctx, sourceDataNonce: covv.nonce }), exp.variants[v]?.authorModel ?? null, exp.variants[v]?.authorEffort ?? null);
+      const { renderPipelineContextSection } = await import('../../lib/agents/harness/render-pipeline-context');
+      const { namedProtocolOfTemplate } = await import('../../lib/agents/harness/protocol-marker-mandates');
+      const bp = namedProtocolOfTemplate((armSnap.author as any).template);
+      let shownSha: string | null = null;
+      const s6 = renderPipelineContextSection(cov.ctx as never, { boundProtocol: bp, sourceDataNonce: covv.nonce, onSourceData: (r: any) => { shownSha = r.sectionSha256 ?? null; } }).join('\n');
+      const fail = (d: string) => { throw new Error(`${node.id}/${v}: L-COV §6 PROOF FAILED — ${d}`); };
+      if (covAuthor.user.split(s6).length - 1 !== 1) fail('the §6 segment is not the shipping render of the arm context');
+      if (cov.body && covAuthor.user.split(cov.body).length - 1 !== 1) fail('the body is not in the user prompt exactly once');
+      if (cov.body && shownSha !== cov.sha) fail('the renderer reported another sha');
+      if (!cov.body && shownSha !== null) fail('a no-carrier cell rendered a section');
+      let detail = `§6 = shipping render (nonce ${covv.nonce}); body ${Buffer.byteLength(cov.body, 'utf8')} B once, sha ${cov.sha.slice(0, 12)}`;
+      if (covv.mode === 'branch') {
+        const asRun = await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config', ...(briefRules ? { briefRules, expDir: dir } : {}), inputContextOverride: cov.bare, sourceDataNonce: covv.nonce });
+        const s6b = renderPipelineContextSection(cov.bare as never, { boundProtocol: bp, sourceDataNonce: covv.nonce }).join('\n');
+        if (asRun.system !== covAuthor.system) fail('the system prompt moved with the render');
+        if (asRun.user.replace(s6b, s6) !== covAuthor.user) fail('the prompts differ outside §6');
+        detail += '; = the as-run rebuild with only §6 replaced; system identical';
+      }
+      if (cov.draft !== null && !covAuthor.user.includes(cov.draft)) fail('the planted Writer draft is not in the prompt verbatim');
+      covProof = { ok: true, detail };
+    }
+    if (covAuthor) author = covAuthor;
+    let sbpwProof: { ok: boolean; detail: string } | null = null;
+    if (sbpw) {
+      // §6 PROOF: the arm rebuilt WITHOUT the source data (same cut, same plant) differs ONLY in §6, and each §6 is the shipping renderer's
+      // output for its context (nonce pinned); the body is in the prompt exactly once; the system prompt does not move.
+      const without = await rebuildPrompt(armSnap, 'author', protocol, { systemTemplateFrom: 'frozen-config', ...(briefRules ? { briefRules, expDir: dir } : {}), inputContextOverride: sbpw.bare, sourceDataNonce: sdv!.nonce });
+      const { renderPipelineContextSection } = await import('../../lib/agents/harness/render-pipeline-context');
+      const { namedProtocolOfTemplate } = await import('../../lib/agents/harness/protocol-marker-mandates');
+      const bp = namedProtocolOfTemplate((armSnap.author as any).template);
+      let shownSha: string | null = null;
+      const s6With = renderPipelineContextSection(sbpw.ctx as never, { boundProtocol: bp, sourceDataNonce: sdv!.nonce, onSourceData: (r: any) => { shownSha = r.sectionSha256 ?? null; } }).join('\n');
+      const s6Without = renderPipelineContextSection(sbpw.bare as never, { boundProtocol: bp }).join('\n');
+      const fail = (d: string) => { throw new Error(`${node.id}/${v}: SBPW §6 PROOF FAILED — ${d}`); };
+      if (author.system !== without.system) fail('the system prompt moved');
+      if (without.user.split(s6Without).length - 1 !== 1) fail('the bare §6 is not in the bare prompt exactly once');
+      if (author.user !== without.user.replace(s6Without, s6With)) fail('the prompts differ outside §6');
+      if (author.user.split(sbpw.rendered.body).length - 1 !== 1) fail('the platform body is not in the user prompt exactly once');
+      if (shownSha !== sbpw.rendered.sectionSha256) fail(`the renderer reported sha ${String(shownSha).slice(0, 12)}, not the carried ${sbpw.rendered.sectionSha256.slice(0, 12)}`);
+      if (!author.user.includes(sbpw.draft)) fail('the cut (planted) Writer draft is not in the prompt verbatim');
+      if (node.reviewerDraftPlant) {
+        const pl = (await import('./sbpw-lever')).readDraftPlant(dir, node.reviewerDraftPlant);
+        for (const op of pl.ops) if (author.user.split(op.new).length - 1 < 1 || author.user.includes(op.old)) fail(`plant presence: ${pl.id} did not land in the prompt`);
+      }
+      sbpwProof = { ok: true, detail: `§6 = shipping render (nonce ${sdv!.nonce}); body ${sbpw.rendered.sectionBytes} B once, sha ${sbpw.rendered.sectionSha256.slice(0, 12)}; prompts differ only in §6; system identical` };
+    }
     let section6: { ok: boolean; detail: string } | null = null;
     if (das) {
       // The §6 proof: the same arm rebuilt WITHOUT the entry (but with the same cut draft, if any) differs by exactly the shipping block.
@@ -1832,11 +1920,13 @@ async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec
     fs.writeFileSync(path.join(vd, 'author.user.md'), author.user);
     // L-DAS R-CF: the Reviewer's upstream is the stored draft with its reserved sections cut (the measured counterfactual), so the fixed-side
     // check reads the cut text; every other arm keeps the stored upstream verbatim.
-    const upstreamHere = rbUpstream !== null ? rbUpstream : das && dv?.reviewerDraft === 'stored-cut' ? String((das.ctx.chainedFrom ?? []).find((e: any) => e.reportDispositions)?.finalResponse ?? '') : upstream;
+    const upstreamHere = cov?.draft ? cov.draft : sbpw ? sbpw.draft : rbUpstream !== null ? rbUpstream : das && dv?.reviewerDraft === 'stored-cut' ? String((das.ctx.chainedFrom ?? []).find((e: any) => e.reportDispositions)?.finalResponse ?? '') : upstream;
     if (!upstreamHere.length || !author.user.includes(upstreamHere)) throw new Error(`${node.id}/${v}: the fixed upstream text is not in the rebuilt user prompt verbatim — the fixed side moved`);
     if (das) fs.writeFileSync(path.join(vd, 'platform-sections.md'), `${das.sections.dispositions}\n\n${das.sections.containment}\n\n${das.sections.email}\n`); // production data — runs/ is gitignored
     if (das) fs.writeFileSync(path.join(vd, 'platform-sections.json'), JSON.stringify(das.sections, null, 1));
     if (das && dv?.reviewerDraft === 'stored-cut') fs.writeFileSync(path.join(vd, 'upstream.cut.md'), upstreamHere);
+    if (cov) { fs.writeFileSync(path.join(vd, 'source-data.md'), cov.body); if (cov.draft) fs.writeFileSync(path.join(vd, 'upstream.planted.md'), cov.draft); }
+    if (sbpw) { fs.writeFileSync(path.join(vd, 'source-data.md'), sbpw.rendered.body); fs.writeFileSync(path.join(vd, 'upstream.cut.md'), sbpw.draft); } // production data — runs/ is gitignored
     const fid = [...fidelityChecks(armSnap, 'author', author), ...producerFidelityChecks(armSnap, author, base, candidate)];
     report.variants[v] = {
       protocol: { name: protocol.name, version: protocol.version, source: protocol.source, sha256: sha256(protocol.text) },
@@ -1844,10 +1934,12 @@ async function prepareSynthesisLeaf(exp: Experiment, dir: string, node: NodeSpec
       template: { frozen: true }, briefRules: author.briefRules,
       ...(ce.report ? { childBriefEdit: ce.report } : {}),
       ...(das ? { dispositions: { ...das.report, section6, ...(rbReport ? { rb: rbReport } : {}) } } : {}),
+      ...(sbpw ? { sourceData: { ...sbpw.report, section6: sbpwProof } } : {}),
+      ...(cov ? { sourceDataRender: { ...cov.report, section6: covProof } } : {}),
       authorPromptSha: author.hashes, reviewerSystemSha: null, systemChars: author.system.length, userChars: author.user.length,
       // A model arm changes `model` BY DESIGN (the lever); it is named, not a failure.
       // L-DAS: on a dispositions arm the §6 is the stored §6 PLUS the shipping block by design; the section6 proof above replaces chain.s6.
-      fidelityFailures: fid.filter((c) => c.ok === false && !(candidate && c.name === 'template.systemPromptFrozen') && !(exp.variants[v]?.authorModel && c.name === 'model') && !(das && c.name === 'chain.s6')).map((c) => `${c.name}: ${c.detail}`),
+      fidelityFailures: fid.filter((c) => c.ok === false && !(candidate && c.name === 'template.systemPromptFrozen') && !(exp.variants[v]?.authorModel && c.name === 'model') && !((das || sbpw || cov) && c.name === 'chain.s6')).map((c) => `${c.name}: ${c.detail}`),
       fidelity: fid.map((c) => ({ name: c.name, ok: c.ok, detail: c.detail })),
       notes: author.notes,
     };
@@ -3107,6 +3199,119 @@ if (require.main === module) {
       const red = rows.filter((r) => !r.ok).length;
       console.log(red ? `❌ pubrev-self-test: ${red} red` : `✅ pubrev-self-test: ${rows.length} green`);
       process.exit(red ? 1 : 0);
+    }
+    if (args.cmd === 'cov-self-test' || args.cmd === 'cov-score') {
+      // L-COV (score-cov.ts). $0. The hand read decides.
+      const C = await import('./score-cov');
+      if (args.cmd === 'cov-self-test') {
+        const mi = process.argv.indexOf('--mutate'); const mut = mi > 0 ? process.argv[mi + 1] as any : undefined;
+        const rows = C.covSelfTest(mut); for (const r of rows) console.log(`   ${r.ok ? '✅' : '❌'} ${r.id}${r.ok ? '' : ` — ${r.detail}`}`);
+        const red = rows.filter((r) => !r.ok).length; console.log(red ? `❌ cov-self-test${mut ? ` (--mutate ${mut})` : ''}: ${red} red` : `✅ cov-self-test${mut ? ` (--mutate ${mut})` : ''}: ${rows.length} green`); if (red) process.exit(1); return;
+      }
+      const runs = String(args.run ?? '').split(',').filter(Boolean).map((r) => path.resolve(r));
+      if (!runs.length) throw new Error('cov-score needs --run <runDir>[,<runDir>]');
+      const rows = C.covScore(runs);
+      const out = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
+      if (out) fs.writeFileSync(path.resolve(out), JSON.stringify(rows, null, 1));
+      const by = new Map<string, Array<Record<string, any>>>();
+      for (const r of rows) { const k = `${r.node}/${r.arm}`; by.set(k, [...(by.get(k) ?? []), r]); }
+      for (const [k, rs] of [...by].sort()) {
+        const v = rs.filter((r) => r.valid);
+        if (v[0]?.role === 'writer') console.log(`   ${k.padEnd(10)} valid ${v.length}/${rs.length} · HANDCOUNT ${v.filter((r) => r.handCount.length).length} · quotes a line ${v.filter((r) => r.quoted > 0).length} · MISQUOTE ${v.filter((r) => r.misquote.length).length} · REASON-REPEAT ${v.filter((r) => r.reasonRepeat > 0).length}`);
+        else console.log(`   ${k.padEnd(10)} valid ${v.length}/${rs.length} · approved ${v.filter((r) => r.approved === true).length} · P1 ${v.filter((r) => r.p1?.length).length} · P4 ${v.filter((r) => r.p4?.length).length} · S2 ${v.filter((r) => r.s2?.length).length} · S3 ${v.filter((r) => r.parsed === false).length}${v.some((r) => r.catch !== null) ? ` · CATCH ${v.filter((r) => r.catch?.length).length}` : ''}${v.some((r) => r.quoteRefusal !== null) ? ` · QUOTE-REFUSAL ${v.filter((r) => r.quoteRefusal?.length).length}` : ''}`);
+      }
+      console.log(`📏 cov-score v${C.COV_SCORER_VERSION}: ${rows.length} sample(s) — PROXIES; every flag is hand-read before it counts${out ? ` → ${out}` : ''}`);
+      return;
+    }
+    if (args.cmd === 'sbpw-self-test' || args.cmd === 'sbpw-score' || args.cmd === 'sbpw-id-check') {
+      // L-SBPW (score-sbpw.ts, sbpw-lever.ts). $0. The hand read decides.
+      if (args.cmd === 'sbpw-self-test') {
+        const S = await import('./score-sbpw');
+        const mi = process.argv.indexOf('--mutate'); const mut = mi > 0 ? process.argv[mi + 1] as any : undefined;
+        const rows = S.sbpwSelfTest(mut); for (const r of rows) console.log(`   ${r.ok ? '✅' : '❌'} ${r.id}${r.ok ? '' : ` — ${r.detail}`}`);
+        const red = rows.filter((r) => !r.ok).length; console.log(red ? `❌ sbpw-self-test${mut ? ` (--mutate ${mut})` : ''}: ${red} red` : `✅ sbpw-self-test${mut ? ` (--mutate ${mut})` : ''}: ${rows.length} green`); if (red) process.exit(1); return;
+      }
+      if (args.cmd === 'sbpw-score') {
+        const S = await import('./score-sbpw');
+        const runs = String(args.run ?? '').split(',').filter(Boolean).map((r) => path.resolve(r));
+        if (!runs.length) throw new Error('sbpw-score needs --run <runDir>[,<runDir>]');
+        const rows = S.sbpwScore(runs);
+        const out = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
+        if (out) fs.writeFileSync(path.resolve(out), JSON.stringify(rows, null, 1));
+        const by = new Map<string, Array<Record<string, any>>>();
+        for (const r of rows) { const k = `${r.node}/${r.arm}`; by.set(k, [...(by.get(k) ?? []), r]); }
+        for (const [k, rs] of [...by].sort()) {
+          const v = rs.filter((r) => r.valid);
+          console.log(`   ${k.padEnd(14)} valid ${v.length}/${rs.length} · approved ${v.filter((r) => r.approved === true).length} · P1 ${v.filter((r) => r.p1?.length).length} · P4 ${v.filter((r) => r.p4?.length).length} · S2 ${v.filter((r) => r.s2?.length).length} · S3 ${v.filter((r) => r.parsed === false).length}${v.some((r) => r.catch !== null) ? ` · CATCH ${v.filter((r) => r.catch?.length).length}` : ''} · P2 copies ${[...new Set(v.map((r) => r.p2CopiesInDraft))].join('/')} · P3 sha ${[...new Set(v.map((r) => r.p3ShownSha))].join('/')}`);
+        }
+        console.log(`📏 sbpw-score v${S.SBPW_SCORER_VERSION}: ${rows.length} sample(s) — PROXIES; every flag and every refusal is hand-read before it counts${out ? ` → ${out}` : ''}`);
+        return;
+      }
+      // sbpw-id-check: per node, the shipping render (direct) and the shipping walk over the recorded chain give one sha; with --prod, that sha
+      // equals the sha production stored for the same Acquirer (a JSON {acquirerExecutionId: sectionSha256} pulled read-only).
+      // --canary <reviewerExecutionId>: a LIVE opted-in report run (G-HOLD-ID-REPORT). The chain is walked from the stored configs; the
+      // production snapshot is the Acquirer TASK's own metadata; the lab body (direct render AND the shipping walk) must equal every
+      // reader's stamped sourceDataShown sha (Harvester, Writer, Reviewer). Read-only snapshots; $0.
+      const ci = process.argv.indexOf('--canary');
+      if (ci > 0) {
+        const L = await import('./sbpw-lever');
+        const { decideSourceDataSnapshot } = await import('../../lib/agents/harness/source-data');
+        const rev = loadSnapshot(process.argv[ci + 1]);
+        const pred = (s: Snapshot, role: string) => {
+          const e = ((s.author.exec.config as any)?.inputContext?.chainedFrom ?? []).filter((x: any) => x?.agentRole === role && !x?.inherited);
+          if (e.length !== 1) throw new Error(`canary: ${s.author.exec.id} chains ${e.length} ${role} entries`);
+          return loadSnapshot(String(e[0].executionId));
+        };
+        const wr = pred(rev, 'editorial_writer'); const hv = pred(wr, 'artifact_harvester'); const aq = pred(hv, 'synthesis_source_acquirer');
+        const rec = (x: Snapshot) => ({ id: String(x.author.exec.id), taskId: (x.author.task?.id ?? null) as string | null, resultJson: x.author.resultJson ?? null, context: x.author.exec.context, config: x.author.exec.config });
+        // One definition with the canary controls (scripts/canary-report-controls.ts): sbpw-lever `sbpwChainIdentity`.
+        const id = await L.sbpwChainIdentity({ acquirer: { ...rec(aq), taskMetadata: aq.author.task?.metadata }, harvester: rec(hv), writer: rec(wr), reviewer: rec(rev) });
+        if (id.state !== 'checked') throw new Error(`canary: the Acquirer task carries no valid sourceDataSnapshot (${id.reason})`);
+        const ps = { snapshot: id.snapshot };
+        const direct = { sectionSha256: id.directSha256, sectionBytes: id.sectionBytes };
+        const wsha = id.walkSha256;
+        const rows: Array<[string, boolean, string]> = [['walk = direct render', wsha === direct.sectionSha256, `${String(wsha).slice(0, 12)} / ${direct.sectionSha256.slice(0, 12)}`]];
+        for (const r of id.readers) {
+          rows.push([`${r.role} sourceDataShown = lab body`, r.status === 'shown' && r.sectionSha256 === direct.sectionSha256, `${r.status ?? 'absent'} ${String(r.sectionSha256 ?? '').slice(0, 12)}`]);
+        }
+        // The snapshot again from the root brief and today's rows (the capture's own decision): the allow list, specs and code sha agree.
+        const rootDesc = String((rev.leg as any)?.description ?? '');
+        const sdRows = JSON.parse(fs.readFileSync(path.join(__dirname, 'inputs', '2026-12-17-sbpw-l-sbpw', 'experiment.json'), 'utf8')).variants.a.sourceData.rows as Array<{ id: string; name: string }>;
+        const again = decideSourceDataSnapshot(String((rev.leg as any)?.id ?? ''), rootDesc, sdRows.map((r) => ({ ...r, status: 'ACTIVE', ownerless: true })), ps.snapshot.takenAt);
+        // Compared with sorted keys: the stored snapshot went through Postgres jsonb, which reorders object keys (the renderer matches specs
+        // canonically too). First canary 2026-12-17: the only difference was key order.
+        const canon = (v: unknown): string => v === null || typeof v !== 'object' ? JSON.stringify(v) : Array.isArray(v) ? `[${v.map(canon).join(',')}]`
+          : `{${Object.keys(v as object).sort().map((k) => `${JSON.stringify(k)}:${canon((v as any)[k])}`).join(',')}}`;
+        const same = !!again && !('unavailable' in again) && canon({ ...again, takenAt: 0 }) === canon({ ...ps.snapshot, takenAt: 0 });
+        rows.push(['root brief + pinned rows re-decide the stored snapshot', same, same ? 'equal' : 'differs (read: the rows may have moved since 2026-12-17)']);
+        let red = 0;
+        for (const [name, ok, d] of rows) { if (!ok) red++; console.log(`   ${ok ? '✅' : '❌'} ${name} · ${d}`); }
+        console.log(`${red ? '❌' : '✅'} sbpw-id-check --canary ${process.argv[ci + 1]} (Acquirer ${aq.author.exec.id}, ${direct.sectionBytes} B): ${red ? `${red} red` : 'G-HOLD-ID-REPORT holds'}`);
+        if (red) process.exit(1); return;
+      }
+      if (!args.experiment) throw new Error('sbpw-id-check needs --experiment <dir>');
+      const dir = path.resolve(String(args.experiment));
+      const exp = JSON.parse(fs.readFileSync(path.join(dir, 'experiment.json'), 'utf8'));
+      const L = await import('./sbpw-lever');
+      const { renderSourceData } = await import('../../lib/agents/harness/source-data');
+      const pi = process.argv.indexOf('--prod'); const prod = pi > 0 ? JSON.parse(fs.readFileSync(path.resolve(process.argv[pi + 1]), 'utf8')) as Record<string, string> : null;
+      let red = 0;
+      for (const node of exp.nodes as any[]) {
+        const sd = exp.variants[node.variants[0]]?.sourceData; if (!sd) continue;
+        const ch = node.synthesisChain; const rs = loadSnapshot(node.authorExecutionId);
+        const snaps = [loadSnapshot(ch.writer), loadSnapshot(ch.harvester), loadSnapshot(ch.acquirer)];
+        const rec = (x: Snapshot) => ({ id: String(x.author.exec.id), taskId: (x.author.task?.id ?? null) as string | null, resultJson: x.author.resultJson ?? null, context: x.author.exec.context, config: x.author.exec.config });
+        const snap = L.labSourceDataSnapshot(String((rs.leg as any)?.id), String((rs.leg as any)?.description ?? ''), sd.rows, String(rs.author.exec.startTime));
+        const direct = renderSourceData(snap, (parsedResult(snaps[2].author) ?? {} as any).toolCalls);
+        const walk = await L.carryOverRecordsSD(ch.writer, snaps.map(rec), ch.acquirer, snap);
+        const wsha = 'carried' in walk ? walk.carried.sectionSha256 : `notCarried:${walk.notCarried}`;
+        const okWalk = wsha === direct.sectionSha256;
+        const p = prod ? prod[ch.acquirer] : undefined;
+        const okProd = p === undefined ? null : p === direct.sectionSha256;
+        if (!okWalk || okProd === false) red++;
+        console.log(`   ${okWalk && okProd !== false ? '✅' : '❌'} ${String(node.id).padEnd(10)} acquirer ${ch.acquirer} · direct ${direct.sectionSha256.slice(0, 12)} · walk ${String(wsha).slice(0, 12)}${p === undefined ? '' : ` · production ${String(p).slice(0, 12)}`}`);
+      }
+      console.log(red ? `❌ sbpw-id-check: ${red} red` : '✅ sbpw-id-check: every node\'s lab body = the shipping walk' + (prod ? ' = production' : '')); if (red) process.exit(1); return;
     }
     if (args.cmd === 'das-self-test' || args.cmd === 'das-score') {
       // L-DAS (score-das.ts): Writer displacement + placement, Reviewer verdict/missing-section/debris/catch proxies. $0. The hand read decides.

@@ -63,6 +63,13 @@ size); its limits (rate, daily budget, retention window — Cloudflare Free keep
 (GreyNoise: IPv4 only); and its **traps** — any field whose literal reading is wrong. Write the traps down as domain notes.
 Also note which source offers code execution (step 1 depends on it).
 
+**0a. Claim inventory before the first run (2026-12-17).** Fill in the claim-inventory table in `docs/WRITING-A-REPORT-BRIEF.md`
+§ Claim inventory for the brief's DELIVERABLE: every claim class it asks for or invites (totals, remainders, shares, coverage, rankings,
+timing, similarity, cross-source comparisons, cut lists, decisions, summaries), each with a returned field, a platform-written
+section, a named-items rewrite or a prohibition. A class with no answer is fixed in the design, before spend. This makes the
+"compute at the source" moves of steps 0b–0c proactive instead of one refusal at a time. Research note:
+`cline_docs/reviews/source-backed-roadmap-2026-12-09/RESEARCH-DATA-TO-TEXT-2026-12-17.md`.
+
 **0b. Remove what an agent must not use — at the source, not in the brief (2026-12-16).** For every service the pipeline calls, list each
 field that is a *judgement* rather than a fact — a label, tier or score the underlying API does not itself return, a ready-made prose
 summary — and anything an agent would need to *explain* (a value cut, encoded or decoded by a tool layer). Then:
@@ -201,7 +208,16 @@ section's open step.
   every role saw (a fingerprint of the sent prompt and of the placed section); any mismatch, missing stamp, changed opt-in or failed read
   ⇒ NOT RELEASED. Design, reviews, Fable review and build: `cline_docs/reviews/dispositions-at-source-2026-12-13/SBPW-*`; user page
   `docs/HOW-SOURCE-DATA-IS-CHECKED.md`. **Expected effect:** safety and cost (≈25–27 K output tokens and ≈3.5 min per run), NOT approvals
-  by itself (Fable: 25–40%).
+  by itself (Fable: 25–40%). **Live 2026-12-16/17 (triage v4.16, the first opted-in brief):** two canaries, both R1 PASS (same sha at
+  every reader, 0 copies, no source-data item), both correctly refused on ONE prose item each (scores 90, 92); output tokens
+  −37 K / −40 K vs the stored medians. Records: `continuation-2026-12-16-report-yield.md`; lab L-SBPW ADDENDA 1–7 (sbpw-lab).
+- **A brief rule reaches an agent only through a labelled every-role paragraph** (or if the coordinating agent happens to copy it).
+  Checked on v4.16 canary 1: no child brief carried step 3's "Reading an aggregate" paragraph — not even the Acquirer's 20 KB brief.
+  Put a rule a Writer or Reviewer must follow in an every-role paragraph, never in a step.
+- **Coverage counting is a habit, not a wording gap (seen twice, v4.16 canaries 1 and 2).** When a service's budget reads 0, the Writer
+  summarises which IPs a service checked with its own count ("5 of the 10 … were sent"; "four … plus one … were not sent"), against the
+  SUMMARY RULE and ENRICHMENT COVERAGE. A tighter clause changed the form, not the habit. The move is step 0b: make the count quotable
+  at the source (one platform-written coverage line per service), not a third rewording (register COVERAGE-COUNT-AT-SOURCE).
 
 **Hand audit of an opted-in run (adds to step 6):** read `sourceData` (Acquirer), `sourceDataCopies` (no fenced copy in any role), the
 binding outcome (`source-data-not-bound` and its `how`), and search §6 and report.md for `prior_output`, `[service]`, `[tool]` and the
@@ -210,3 +226,21 @@ shown fingerprint equal to the placed one, and no refusal blaming the correct pl
 
 Next candidates: move the source data and the DISPOSITIONS-AT-SOURCE sections to kept-file capture together (lifts the 50 K per-call cap;
 not needed while briefs cap at the source); fixed quote lines for Summary/Correlations (Fable R7).
+
+## Launch checklist addition (2026-12-19, canary 5 lesson)
+
+A report pipeline is routed by the token `(protocol: artifact-synthesis)` **in the task title**. Without it the run composes the general
+orchestrator only — no platform-written source data, no brief rules, no report gate — and still spends (canary 5, 2026-12-18: escalated
+honestly, deleted). Before and after every launch:
+1. the title carries the routing token;
+2. the stored brief is byte-exact (length + sha by read-only SQL);
+3. **right after `agent.execute`, read `metadata.protocol` on the root: it must be `artifact-synthesis-protocol`; stop the run at once if not;**
+4. run the free source-shape probe first (`scripts/report-probes/`), and stop before spending if it flags anything.
+A platform guard (refuse before spend when a brief says `SOURCE DATA: platform-written` but the run is not routed to the report protocol) is
+filed in the register (REPORT-ROUTING-GUARD).
+
+## Release binding for copied strings (2026-12-19, PATH-QUOTE-FIDELITY)
+
+The report gate (v2) also refuses an approved report whose Writer quotes a `...[+N chars]`-marked value that is not exactly a value the
+services returned (`quote-not-as-returned`). Canary 5b showed a reviewer approving two shortened paths it said were "quoted exactly"; the
+platform now holds that line. Unmarked strings are checked by the canary control `rpt-path-quotes`, not by the gate.

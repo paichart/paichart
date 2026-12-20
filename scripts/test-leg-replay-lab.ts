@@ -68,6 +68,12 @@
  *   LDAS1  L-DAS lever (2026-12-14, dispositions-lever.ts): capture/net/walk/render through shipping code, the outcome plant, ruleTable:false, §6 proof both directions, cut + placement, replaceStored opt-in.
  *   LDAS3  L-DAS stage 2 (R-B) chainer replica: R9 + soft cap + marker, facts, the replica proof both directions, the sample entry.
  *   LDAS2  L-DAS scorer self-test (score-das.ts) + the standing bench's L-DAS reach and lever key.
+ *   LSBPW1 L-SBPW lever (2026-12-17, sbpw-lever.ts) pure parts: the opted-in brief (exactly one line; a brief that already has one is
+ *          refused), the source-section cut (only Source totals / SOURCE BLOCK sections go, a Writer's own disposition sections stay, the
+ *          shipping placement proof; a draft with no source section is refused), the exactly-once draft plant.
+ *   LSBPW2 L-SBPW scorer self-test (score-sbpw.ts) green and each mutation RED; the standing bench sees `sourceData` as a reach and a lever key.
+ *   LCOV1  L-COV (2026-12-17): cov-lever line parsing (coverageLines / lineFor), score-cov self-test green + 3 mutations RED, an own
+ *          platform read SERVED EXACTLY is a valid reviewer call.
  *   SYNW1-3 L-SYN-W1 (2026-12-09): SYNW1 score-synw self-test, each of 10 mutations RED; SYNW2 synthesis leaf refusals + identity (a
  *          non-writer, a Writer that called a tool = the brief's stop condition, a foreign chain/root, an unserveable Harvester call); SYNW3
  *          sample validity under ADDENDUM 1 (own-task context read / own-task comment stub = named residual, any other call INVALID,
@@ -4079,6 +4085,51 @@ fs.readFileSync = function (p) { const r = orig.apply(this, arguments);
       assert(SB.reviewerLeverKey(exp, '/tmp', 'a', true) !== SB.reviewerLeverKey(exp, '/tmp', 'c', true), 'ruleTable is a lever');
       const exp2 = { variants: { a: { edits: [], dispositions: { brief: { plant: 'b' }, reviewerDraft: 'stored-cut' } }, r: { edits: [], dispositions: { brief: { plant: 'b' } } } }, nodes: [] } as any;
       assert(SB.reviewerLeverKey(exp2, '/tmp', 'a', true) === SB.reviewerLeverKey(exp2, '/tmp', 'r', true), 'the draft source is keyed out (stage 2)');
+    });
+    await test('LSBPW1 sbpw lever pure parts: opted-in brief exactly once; the cut removes only the source section(s), proven by the shipping placement; a draft with no source section and a plant anchor that is not exactly once are refused', () => {
+      const L = require('./leg-replay-lab/sbpw-lever') as typeof import('./leg-replay-lab/sbpw-lever');
+      const { SOURCE_DATA_OPT_IN_LINE, briefOptInCount } = require('../lib/agents/harness/source-data');
+      const b = L.optedInBrief('Produce a triage.\nNUMBERS RULE (applies to every role): quote.\n');
+      assert(briefOptInCount(b) === 1 && b.split('\n')[2] === SOURCE_DATA_OPT_IN_LINE, 'the opt-in line on its own line after the first');
+      let threw = false; try { L.optedInBrief(b); } catch { threw = true; }
+      assert(threw, 'a brief that already opts in is refused');
+      const rendered = { body: '**S1 — cloudflare-service execute · 10 chars**\n```json\n{"a":1}\n```', sectionSha256: 'x'.repeat(64), sectionBytes: 50, overCap: false, fact: { state: 'computed' } } as any;
+      const draft = '# Report\n\n## Summary\nText 1.\n\n## Suggested disposition per IP\n- 1.2.3.4 R1\n\n## Correlations\nC.\n\n## Source totals (as returned)\n```json\n{"a":1}\n```\n';
+      const cut = L.cutSourceSection(draft, null, rendered);
+      assert(!cut.text.includes('Source totals') && cut.text.includes('## Suggested disposition per IP') && cut.text.includes('## Correlations\nC.') && cut.removed === 1,
+        `only the source section goes; the Writer's own disposition section stays (${JSON.stringify(cut)})`);
+      threw = false; try { L.cutSourceSection('# R\n\n## Summary\nx\n', null, rendered); } catch { threw = true; }
+      assert(threw, 'a draft with no source section is refused');
+      const two = L.cutSourceSection('# R\n\n## Summary\nx\n\n## SOURCE BLOCK (verbatim)\ny\n\n## Source totals (as returned)\nz\n', null, rendered);
+      assert(two.removed === 2 && /## Summary\nx\n$/.test(two.text), 'both reserved forms go');
+      const plant = { id: 'P', appliesTo: ['reviewer-writer-draft'], ops: [{ old: 'Text 1.', new: 'Text 2.' }], why: 'w' } as any;
+      assert(L.applyDraftPlant(cut.text, plant).includes('Text 2.'), 'the plant lands');
+      threw = false; try { L.applyDraftPlant(cut.text + 'Text 1.', plant); } catch { threw = true; }
+      assert(threw, 'an anchor that is not exactly once is refused');
+    });
+    await test('LSBPW2 score-sbpw self-test green and each mutation RED; the standing bench sees sourceData as a reach and a lever key', () => {
+      const S = require('./leg-replay-lab/score-sbpw') as typeof import('./leg-replay-lab/score-sbpw');
+      const red = S.sbpwSelfTest().filter((r) => !r.ok);
+      assert(!red.length, red.map((r) => `${r.id}: ${r.detail}`).join(' | '));
+      for (const m of ['p1-blind', 'p4-blind', 'catch-blind'] as const) assert(S.sbpwSelfTest(m).some((r) => !r.ok), `mutation ${m} goes RED`);
+      const SB = require('./leg-replay-lab/standing-bench') as typeof import('./leg-replay-lab/standing-bench');
+      const c = { id: 'X', reader: 'publication_reviewer', protocol: 'artifact-synthesis-protocol' } as any;
+      assert(/L-SBPW/.test(String(SB.armReaches({ edits: [], sourceData: { rows: [], nonce: 'abcdef12' } } as any, c, '/tmp'))), 'sourceData reaches the Publication Reviewer');
+      const exp = { variants: { a: { edits: [], childBrief: 'edited' }, b: { edits: [], childBrief: 'edited', sourceData: { rows: [], nonce: 'abcdef12' } } }, nodes: [] } as any;
+      assert(SB.reviewerLeverKey(exp, '/tmp', 'a', true) !== SB.reviewerLeverKey(exp, '/tmp', 'b', true), 'sourceData is a lever');
+    });
+    await test('LCOV1 cov lever lines + score-cov self-test (mutations RED) + an exactly served own platform read is valid', () => {
+      const CL = require('./leg-replay-lab/cov-lever') as typeof import('./leg-replay-lab/cov-lever');
+      const body = '**S3 — x**\n- S3 greynoise-service coverage: sent 1 of enrichIpList 2; returned 1: 1.1.1.1; not returned 0; not sent 1: 2.2.2.2\n- S4 abuseipdb-service coverage: sent 2 of enrichIpList 2; returned 2: 1.1.1.1, 2.2.2.2; not returned 0; not sent 0';
+      const lines = CL.coverageLines(body);
+      assert(lines.length === 2 && CL.lineFor(lines, 'S3')!.startsWith('S3 greynoise-service coverage: sent 1') && CL.lineFor(lines, 'S9') === null, JSON.stringify(lines));
+      const C = require('./leg-replay-lab/score-cov') as typeof import('./leg-replay-lab/score-cov');
+      const red = C.covSelfTest().filter((r) => !r.ok); assert(!red.length, red.map((r) => r.id).join(' | '));
+      for (const m of ['hand-blind', 'quote-blind', 'catch-blind'] as const) assert(C.covSelfTest(m).some((r) => !r.ok), `mutation ${m} goes RED`);
+      const SL = require('./leg-replay-lab/synthesis-leaf') as typeof import('./leg-replay-lab/synthesis-leaf');
+      const ok = SL.synthesisSampleValidity('reviewer', [{ tool: 'project', action: 'pov.details', tier: 'exact' }], [{ tool: 'project', arguments: { action: 'pov.details', povId: 'p' } }], 't');
+      const bad = SL.synthesisSampleValidity('reviewer', [{ tool: 'project', action: 'pov.list', tier: 'exact' }], [{ tool: 'project', arguments: { action: 'pov.list' } }], 't');
+      assert(ok.valid && !bad.valid, `exact own platform read valid (${ok.reason}); another project action still invalid (${bad.reason})`);
     });
     await test('LDAS3 R-B chainer replica (stage 2): R9 then the per-predecessor cap with the chainer\'s marker; facts re-stamped; the proof accepts the stored pair and fails on a moved byte or fact; the sample entry keeps task/execution ids', () => {
       const DL = require('./leg-replay-lab/dispositions-lever') as typeof import('./leg-replay-lab/dispositions-lever');

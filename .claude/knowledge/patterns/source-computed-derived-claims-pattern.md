@@ -105,3 +105,12 @@ when prevention fails, and it is measure-only today — never a gate:
 - The standing check stays a blind hand audit row in HAND-AUDIT.md for each new brief or prompt version.
 - What neither can catch: a wrong source (report freshness instead), and comparisons or trends with no single number (compute them as
   fields, e.g. `everyNDays`). User page: `docs/HOW-REPORTS-STAY-ACCURATE.md`.
+
+## Extension (2026-12-19): copied opaque strings are bound by an exact-match platform fact
+
+The same failure as numbers, for text: agents copy short meaningful values well and mangle long opaque ones (escaped request paths, user
+agents), and a reviewer reading by eye cannot catch it. Canary 5b (2026-12-18) released two paths a Harvester shortened while keeping the
+platform's `...[+N chars]` marker; the Reviewer wrote "quoted exactly as returned". Fix: the platform stamps `markedStringQuotes` (every marked
+value an agent writes must end a string a recorded call returned) and the report gate refuses on a mismatch. Evidence before ship: replay over
+54 stored report runs refused exactly one (5b, a true refusal), 0 false refusals; first live run (canary 6) 0 mismatches. Rule of thumb: when
+an agent must reproduce a string it cannot understand, do not instruct harder — bind it to the recorded answer.

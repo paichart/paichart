@@ -64,7 +64,7 @@ const ids = (f: ReportDispositionsFact) => f.outcomes.map((o) => (o.state === 'm
   if (!net) { console.log(`Report dispositions: ${passed} passed, ${failed} failed`); process.exit(1); }
   // Appended last at its build (2026-12-13); since MOVE 1b (2026-12-14) followed only by `sourceBlockCompare` — exact, so an insertion
   // before it or a reorder still fails (key order is the equivalence contract).
-  check('RD-REG appended last at its build; only later appends follow', JSON.stringify(MECHANICAL_NETS.slice(MECHANICAL_NETS.indexOf(net) + 1).map((n) => n.name)) === JSON.stringify(['sourceBlockCompare', 'sourceData', 'sourceDataCopies']));
+  check('RD-REG appended last at its build; only later appends follow', JSON.stringify(MECHANICAL_NETS.slice(MECHANICAL_NETS.indexOf(net) + 1).map((n) => n.name)) === JSON.stringify(['sourceBlockCompare', 'sourceData', 'sourceDataCopies', 'markedStringQuotes'])); // + markedStringQuotes (2026-12-19)
   check('RD-APPLIES the Acquirer only', net.appliesTo(ctx({}, [])));
   for (const role of ['artifact_harvester', 'editorial_writer', 'publication_reviewer', 'infra_state_harvester', null]) {
     check(`RD-APPLIES not ${role}`, !net.appliesTo(ctx({}, [], { agentRole: role })));

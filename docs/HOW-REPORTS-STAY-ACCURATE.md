@@ -20,10 +20,12 @@ agent then creates four agents, each starting when the one before it finishes:
 
 Two things hold the chain together:
 
-- **A verbatim source block.** A brief written with the report-brief method tells each agent to end its output with the data it was
-  given, copied unchanged, so the Writer quotes from what the services actually returned and the Reviewer checks against the same
-  text. In the finished report it is the last section, "Source totals (as returned)". This is an instruction in the brief, not a
-  platform rule: a brief without it gets no source block.
+- **A verbatim source block.** In the finished report it is the last section, "Source totals (as returned)", and every agent quotes
+  from it, so the Writer quotes what the services actually returned and the Reviewer checks against the same text. It arrives one of
+  two ways. A brief carrying the line `SOURCE DATA: platform-written` has the platform write it from the recorded service calls and
+  show the same copy to every agent; no agent copies anything (since December 2026 — [How source data is checked](HOW-SOURCE-DATA-IS-CHECKED.md)).
+  A brief without that line has to tell each agent to end its output with the data it was given, copied unchanged; that is an
+  instruction in the brief, not a platform rule, and a brief with neither gets no source block.
 - **Every-role rules, copied word for word.** A paragraph of the brief whose label says it applies to every role — for example
   `NUMBERS RULE (applies to every role): …` — is copied by the platform, unchanged, into each agent's system prompt, after the agent's
   own task brief there and under the line "Report Brief Rules (Platform-Copied)". The agent's message itself is left exactly as the
@@ -43,7 +45,8 @@ Two things hold the chain together:
 **A report pipeline has no approval gate.** The Reviewer's verdict is recorded on the pipeline task as its outcome (`approved` or
 `needs-revision`), but the report is written either way. **Check the outcome before you use a report**: a report whose outcome is
 `needs-revision` was refused, and its blocking items say why. The platform checks that outcome: `approved` is kept only when the Reviewer's own verdict
-says approved, that verdict is about the current draft, and the report is the draft the Reviewer judged. Otherwise the outcome is stored as
+says approved, that verdict is about the current draft, the report is the draft the Reviewer judged, and every shortened value the draft
+quotes (a value ending `...[+N chars]`, the mark the brief's code puts on a long value it cuts) is exactly a value the services returned. Otherwise the outcome is stored as
 `needs-revision`, the report opens with "NOT RELEASED", and the reason is recorded on the task (`qualityGate.reportGate`). A refusal can itself be wrong (see "The report reviewer, and when it is
 wrong" below); either way, nothing is released or acted on automatically. Any action a report suggests — containing an address,
 changing a setting — is a person's decision.
@@ -83,7 +86,10 @@ what a service returned was right.
 - **Each agent's copy of the source data is compared with what the services returned.** Where a copy differs (a value changed, a field
   dropped, text decoded or shortened), the platform records where, for the operator. Reviewers do not see this yet; an approved report can
   still carry an altered source section, so check this record before relying on one.
-- These checks are recorded for the operator; they are measurements today, and are being validated on more runs before anything relies
+- **Each shortened value a report quotes is checked against what the services returned.** A value marked `...[+N chars]` must be the
+  returned value exactly; if the Writer's draft quotes one the services did not return, the report is not released
+  (`quote-not-as-returned`). Re-run the report; a person decides.
+- The other checks are recorded for the operator; they are measurements today, and are being validated on more runs before anything relies
   on them.
 
 ## A person still checks

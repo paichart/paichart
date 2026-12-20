@@ -23,6 +23,7 @@ import { buildNetContext, type BuildNetContextInput } from '@/lib/agents/harness
 import { isProgramHarnessTask } from '@/lib/agents/harness/program-protocol';
 import { computeReportMeasures } from '@/lib/agents/harness/report-measures-enrichment';
 import { SOURCE_BLOCK_COMPARE_KEY } from '@/lib/agents/harness/source-block-compare';
+import { MARKED_STRING_QUOTES_KEY } from '@/lib/agents/harness/marked-string-quotes';
 
 /**
  * The ctx inputs the core computes ONCE and hands the nets, forwarded to `buildNetContext` UNCHANGED (one rest-spread below, never a
@@ -116,6 +117,14 @@ export async function stampExecutionNets(
       logger.warn({ executionId, key: k, securityEvent: true, errorCode: 'SOURCE_DATA_FACT_REMOVED' },
         'a platform-only source-data fact was present before the registry ran — removed (the platform did not write it)');
     }
+  }
+  // PATH-QUOTE-FIDELITY (2026-12-19): `markedStringQuotes` is platform-only and the report gate READS it — a copy present before the
+  // registry runs did not come from the platform; removed and logged as a security event (the key name only). Off report runs the net
+  // stamps nothing, so the key stays absent there.
+  if (Object.prototype.hasOwnProperty.call(resultJson, MARKED_STRING_QUOTES_KEY)) {
+    delete resultJson[MARKED_STRING_QUOTES_KEY];
+    logger.warn({ executionId, key: MARKED_STRING_QUOTES_KEY, securityEvent: true, errorCode: 'MARKED_STRING_QUOTES_REMOVED' },
+      'a markedStringQuotes key was present before the registry ran — removed (the platform did not write it)');
   }
   const stampNet = (name: string, fact: Record<string, unknown>) => { resultJson[name] = fact; };
   const netError = (name: string, err: unknown) =>

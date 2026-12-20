@@ -65,7 +65,7 @@ const operationalPrompts: OperationalPromptEntry[] = [
     status: AgentTemplateStatus.ACTIVE,
     isPublic: true,
     tags: ['mcp', 'interactive', 'domain:general'],
-    version: "1.0.0",
+    version: "1.0.1", // 2026-12-19: the first-party localhost list now matches SSRF_EXEMPT_SERVICES (weather/eia/eodhd retired; five services added since were missing)
     variables: {} as any,
     examples: {} as any,
     promptText: `# MCP Hub Security Policy
@@ -321,7 +321,7 @@ Tools pass if they appear in the static APPROVED_TOOLS whitelist OR are register
 | \`/.env\`, \`/.git\`, \`/.ssh\`, \`/.aws\` | Hidden config files | \`https://site.com/.env\` |
 | \`/debug\`, \`/_debug\`, \`/__debug\` | Debug endpoints | \`https://site.com/debug/\` |
 
-**Exception**: First-party services (browser-automation-service, notification-service, weather-service, eia-service, eodhd-service) can use localhost URLs because they're trusted internal Docker services.
+**Exception**: First-party services (browser-automation-service, notification-service, cloudflare-service, github-service, greynoise-service, internetdb-service, abuseipdb-service) can use localhost URLs because they're first-party Docker services on the same host.
 
 **Enforced at TWO boundaries**:
 - **\`services(action: 'call')\`**: \`service-call-policy.js\` scans arguments for blocked URLs
@@ -2146,7 +2146,7 @@ services(action: "call", {
     status: AgentTemplateStatus.ACTIVE,
     isPublic: true,
     tags: ['mcp', 'interactive', 'domain:general'],
-    version: "2.1.0", // 2026-07-08: added HOWTO-mcp-tools + HOWTO-run-an-agent to the "Go deeper" library list (were missing after they were seeded).
+    version: "2.2.0", // 2026-12-19: energy_operations_optimizer retired with the weather/EIA services — removed from the start list; service examples no longer name weather. 2.1.0: // 2026-07-08: added HOWTO-mcp-tools + HOWTO-run-an-agent to the "Go deeper" library list (were missing after they were seeded).
     variables: {} as any,
     examples: {} as any,
     promptText: `# Getting Started with pAIchart
@@ -2157,7 +2157,7 @@ services(action: "call", {
 
 ## What is pAIchart?
 
-pAIchart is an AI-native hub for **delivery management** (Proof-of-Value projects → phases → tasks) plus a **registry of external MCP services** (weather, energy, financial data, automation, and more). You drive it in plain language — it finds the right tools, composes the steps, and runs them for you.
+pAIchart is an AI-native hub for **delivery management** (Proof-of-Value projects → phases → tasks) plus a **registry of external MCP services** (security intelligence, financial data, automation, and more). You drive it in plain language — it finds the right tools, composes the steps, and runs them for you.
 
 Nothing to configure to begin. Just run a guided prompt or ask a question.
 
@@ -2173,13 +2173,7 @@ prompt_command(command: "/prompt task_audit_and_planning")
 \`\`\`
 Audits tasks across all your active POVs, flags bottlenecks and risks, and hands you a prioritized plan — in seconds.
 
-**2. Watch services orchestrate** — *MCP service orchestration*
-\`\`\`
-prompt_command(command: "/prompt energy_operations_optimizer")
-\`\`\`
-Composes weather + energy services into operational recommendations — a live look at multi-service orchestration.
-
-**3. The full tour** — *comprehensive; a few minutes, many steps*
+**2. The full tour** — *comprehensive; a few minutes, many steps*
 \`\`\`
 prompt_command(command: "/prompt DEMO-mcp-platform")
 \`\`\`
@@ -2192,7 +2186,7 @@ A guided showcase of the whole platform: identity, POV/task data, service discov
 No prompt required — pAIchart is built for natural language. Try:
 - "What POVs and services do I have?"
 - "Which of my POVs are at risk?"
-- "What can the weather service do?"
+- "What can the browser automation service do?"
 - "Summarize my highest-priority tasks."
 
 The AI client reads your intent, finds the right tools, and responds.
@@ -4703,12 +4697,12 @@ services(action: "workflow.execute", {
   },
   {
     name: 'energy_operations_optimizer',
-    description: "Correlate weather forecasts with energy infrastructure data to generate **operational recommendations** for existing energy businesses.",
+    description: "RETIRED 2026-12-19 with the weather and EIA services it calls (kept DEPRECATED for history).",
     category: AgentCategory.ANALYSIS,
     useCase: "Weather-driven operating alerts for one U.S. state: EIA generation mix and grid utilisation beside a 5-day forecast. Every figure is a field the services return (shares, utilisation, temperature extremes, hot/cold/wind days); patterns such as wind lulls, cloudy stretches for solar and heat or cold days are flagged with the facts they rest on. Suggestions only.",
     complexity: AgentComplexity.MEDIUM,
     estimatedTime: 300,
-    status: AgentTemplateStatus.ACTIVE,
+    status: AgentTemplateStatus.DEPRECATED,  // 2026-12-19: its weather-service and eia-service were retired (owner)
     isPublic: true,
     tags: ['mcp', 'interactive', 'domain:general'],
     version: "2.0.0", // 2026-12-10: every number from a returned field (eia-service derived, weather-service period); no invented business figures; patterns over returned fields only
@@ -5385,12 +5379,12 @@ Use this EXACT structure:
   },
   {
     name: 'weather_commodity_trading_signals',
-    description: "Correlate weather forecasts with commodity price movements to generate short-term trading signals.",
+    description: "RETIRED 2026-12-19 with the weather service it calls (kept DEPRECATED for history).",
     category: AgentCategory.ANALYSIS,
     useCase: "Correlate weather forecasts with commodity price movements to generate short-term trading signals.\n- Early warning for commodity price movements\n- Data-driven trading signals (not speculation)\n- Combines multiple data sources for edge in markets",
     complexity: AgentComplexity.MEDIUM,
     estimatedTime: 300,
-    status: AgentTemplateStatus.ACTIVE,
+    status: AgentTemplateStatus.DEPRECATED,  // 2026-12-19: its weather-service was retired (owner)
     isPublic: true,
     tags: ['mcp', 'interactive', 'domain:finance'],
     version: "2.2.0", // 2026-12-10: weather values from weather-service `period` (computed by the service); no hand-computed price changes; numbers rule; restate-only summary

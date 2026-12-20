@@ -984,6 +984,8 @@ lib/agents/harness/live-evidence-enrichment.ts
 lib/agents/harness/live-evidence-render.ts
 lib/agents/harness/live-evidence.ts
 lib/agents/harness/markdown-outline.ts
+lib/agents/harness/marked-string-quotes-enrichment.ts
+lib/agents/harness/marked-string-quotes.ts
 lib/agents/harness/marker-presence.ts
 lib/agents/harness/mechanical-nets.ts
 lib/agents/harness/net-context.ts
@@ -1603,6 +1605,7 @@ scripts/audit-role-guidance-coverage.ts
 scripts/backfill-protocol-stamps.ts
 scripts/canary-check.ts
 scripts/canary-plan.ts
+scripts/canary-report-controls.ts
 scripts/canary-req-sources.ts
 scripts/check-descriptor.ts
 scripts/check-field-limits-adoption.ts
@@ -1688,6 +1691,7 @@ scripts/fixtures/held-edits-golden.json
 scripts/fixtures/held-variant-control-expected.json
 scripts/fixtures/held-variant-golden.json
 scripts/fixtures/live-service-descriptions.json
+scripts/fixtures/marked-string-quotes/stored-cases.json
 scripts/fixtures/net-registry-equivalence/specimens.json
 scripts/fixtures/protocol-golden.json
 scripts/fixtures/quote-fidelity/align-oct17-author.json
@@ -1742,6 +1746,7 @@ scripts/leg-replay-lab/brief-rules-lever.ts
 scripts/leg-replay-lab/chain.ts
 scripts/leg-replay-lab/config-sources-arm.ts
 scripts/leg-replay-lab/config-sources-patch.ts
+scripts/leg-replay-lab/cov-lever.ts
 scripts/leg-replay-lab/derive-edits.py
 scripts/leg-replay-lab/descriptor-fetch.ts
 scripts/leg-replay-lab/device-comparison-patch.ts
@@ -1774,7 +1779,9 @@ scripts/leg-replay-lab/rebuild.ts
 scripts/leg-replay-lab/recorded-tools.ts
 scripts/leg-replay-lab/render-tree-protocols.ts
 scripts/leg-replay-lab/replay-prisma.ts
+scripts/leg-replay-lab/sbpw-lever.ts
 scripts/leg-replay-lab/score-brr-writer.ts
+scripts/leg-replay-lab/score-cov.ts
 scripts/leg-replay-lab/score-csk.ts
 scripts/leg-replay-lab/score-csn.ts
 scripts/leg-replay-lab/score-cso.ts
@@ -1791,6 +1798,7 @@ scripts/leg-replay-lab/score-producer.ts
 scripts/leg-replay-lab/score-pubrev.ts
 scripts/leg-replay-lab/score-quote.ts
 scripts/leg-replay-lab/score-reviewer-bench.ts
+scripts/leg-replay-lab/score-sbpw.ts
 scripts/leg-replay-lab/score-synw.ts
 scripts/leg-replay-lab/score-t1.ts
 scripts/leg-replay-lab/score-t2.ts
@@ -1865,6 +1873,8 @@ scripts/replay-source-data-placement.ts
 scripts/report-form-correction-kill-criteria.sh
 scripts/report-mechanism-inventory.sh
 scripts/report-number-invitations.ts
+scripts/report-probes/README.md
+scripts/report-probes/cloudflare-edge-shape.js
 scripts/report-run-cost.ts
 scripts/report-run-liveness.ts
 scripts/report-template-freshness.ts
@@ -1937,6 +1947,7 @@ scripts/test-build-agent-prompt-body.ts
 scripts/test-build-agent-prompt-parity.ts
 scripts/test-byok-fail-fast-parity.ts
 scripts/test-canary-prf.ts
+scripts/test-canary-report-controls.ts
 scripts/test-canary-req-sources.ts
 scripts/test-cc7-contract-guard-behavioral.ts
 scripts/test-cc7-contract-guard.ts
@@ -1987,6 +1998,7 @@ scripts/test-dual-path-timeout-parity.ts
 scripts/test-dual-representation.ts
 scripts/test-echo-code-summary.ts
 scripts/test-embedded-envelope.ts
+scripts/test-embedded-tool-arg-ceiling.ts
 scripts/test-ensure-object.ts
 scripts/test-enum-parity.ts
 scripts/test-execute-routes-dependency-gate.ts
@@ -2056,6 +2068,7 @@ scripts/test-leg-detection.ts
 scripts/test-leg-replay-lab.ts
 scripts/test-live-evidence.ts
 scripts/test-llm-call-options.ts
+scripts/test-marked-string-quotes.ts
 scripts/test-marker-contract-claims.ts
 scripts/test-marker-presence.ts
 scripts/test-mcp-action-security.ts

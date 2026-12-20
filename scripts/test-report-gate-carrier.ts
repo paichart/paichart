@@ -11,6 +11,10 @@
 import { applyReportGateCarrier, isReportGateTask, reportReleaseBinding, closedOutcome, REPORT_GATE_PROTOCOLS } from '../lib/agents/harness/report-gate-carrier';
 import { ARTIFACT_SYNTHESIS_PROTOCOL } from '../lib/agents/harness/report-measures';
 import { authoritativeReadStub, type StubExecution } from './fixtures/authoritative-read-stub';
+import * as fs from 'fs';
+import * as path from 'path';
+import { computeMarkedStringQuotes } from '../lib/agents/harness/marked-string-quotes';
+import { EMBEDDED_SERVER, recordedServiceAnswers } from '../lib/agents/harness/raw-tool-witness';
 
 let passed = 0, failed = 0;
 async function test(desc: string, fn: () => Promise<void>) {
@@ -26,6 +30,10 @@ const ROOT = { id: 'root-1', type: 'PIPELINE', title: 'Edge triage (protocol: ar
 const APPROVED = 'Review body.\n\n## VERDICT: APPROVED\nBlocking issues: none\nRationale: fine.\n\nConfidence: 90';
 const REFUSED = 'Review body.\n\n## VERDICT: NEEDS-REVISION\nBlocking issues:\n- line 4 states a count with no field\nRationale: x\n\nConfidence: 88';
 const T0 = 1_700_000_000_000;
+/** v2 (PATH-QUOTE-FIDELITY): a judged Writer draft's clean markedStringQuotes stamp — what every approved fixture below needs. */
+const MSQ = (o: Record<string, unknown> = {}) => ({ version: 1, checked: true, reason: 'checked', markers: 4, equal: 4, mismatches: 0, bareMarkers: 0,
+  shorthandRefs: 0, recordedAnswers: 10, acquirerExecutionId: 'a-1', locations: [], ...o });
+const CLEAN_WRITER = { finalResponse: 'draft', markedStringQuotes: MSQ() };
 const logs: Array<{ level: string; msg: string; data: Record<string, unknown> }> = [];
 const logger = {
   warn: (data: Record<string, unknown>, msg: string) => { logs.push({ level: 'warn', msg, data }); },
@@ -36,9 +44,9 @@ const logger = {
 function stage(opts: {
   reviewerText?: string | null; reviewerJudged?: string; writerExecs?: StubExecution[]; noReviewer?: boolean; noReviewerExec?: boolean;
   reviewerContext?: Record<string, unknown>; throwOnTask?: boolean;
-  decoy?: boolean; otherRootNamesStage?: boolean; childPov?: string; childAt?: Date;
+  decoy?: boolean; otherRootNamesStage?: boolean; childPov?: string; childAt?: Date; secondWriter?: boolean;
 }) {
-  const writerExecs = opts.writerExecs ?? [{ id: 'w-1', taskId: 'writer', createdAt: new Date(T0), result: { finalResponse: 'draft' } }];
+  const writerExecs = opts.writerExecs ?? [{ id: 'w-1', taskId: 'writer', createdAt: new Date(T0), result: CLEAN_WRITER }];
   const reviewerExecs: StubExecution[] = opts.noReviewer || opts.noReviewerExec ? [] : [{
     id: 'r-1', taskId: 'reviewer', createdAt: new Date(T0 + 1000),
     result: opts.reviewerText === null ? { agentRole: 'publication_reviewer' } : { agentRole: 'publication_reviewer', finalResponse: opts.reviewerText ?? APPROVED },
@@ -48,6 +56,7 @@ function stage(opts: {
   const children = [
     { id: 'writer', type: 'ACTION', agentRole: 'editorial_writer', povId: pov, createdAt: at, agentTemplate: { templateType: 'DOCUMENTER' } },
     ...(opts.noReviewer ? [] : [{ id: 'reviewer', type: 'ACTION', agentRole: 'publication_reviewer', povId: 'pov-1', createdAt: new Date(T0), agentTemplate: { templateType: 'REVIEWER' } }]),
+    ...(opts.secondWriter ? [{ id: 'writer-2', type: 'ACTION', agentRole: 'editorial_writer', povId: 'pov-1', createdAt: new Date(T0), agentTemplate: { templateType: 'DOCUMENTER' } }] : []),
     ...(opts.decoy ? [{ id: 'decoy', type: 'ACTION', agentRole: 'publication_reviewer', povId: 'pov-1', createdAt: new Date(T0 + 5000), agentTemplate: { templateType: 'REVIEWER' } }] : []),
   ];
   return {
@@ -323,12 +332,104 @@ async function run(outcome: string, db: any, task: any = ROOT, extra: Record<str
     const older: StubExecution = { id: 'r-0', taskId: 'reviewer', createdAt: new Date(T0 + 100), result: { agentRole: 'publication_reviewer', finalResponse: REFUSED },
       context: { chainedPredecessors: { status: 'chained', ids: { writer: 'w-1' } } } };
     const db2 = { ...db, ...authoritativeReadStub([
-      { id: 'w-1', taskId: 'writer', createdAt: new Date(T0), result: { finalResponse: 'draft' } }, older,
+      { id: 'w-1', taskId: 'writer', createdAt: new Date(T0), result: CLEAN_WRITER }, older,
       { id: 'r-1', taskId: 'reviewer', createdAt: new Date(T0 + 1000), result: { agentRole: 'publication_reviewer', finalResponse: APPROVED },
         context: { chainedPredecessors: { status: 'chained', ids: { writer: 'w-1' } } } },
     ]) };
     const { qg } = await run('approved', db2);
     assert(qg.outcome === 'approved' && qg.reportGate.reviewerExecutionId === 'r-1', JSON.stringify(qg.reportGate));
+  });
+
+  // ── REPORT GATE v2 — condition 8, PATH-QUOTE-FIDELITY (2026-12-19; DESIGN-v0 §2) ─────────────────────────────────────────────────
+  const w1 = (result: Record<string, unknown> | null): StubExecution[] => [{ id: 'w-1', taskId: 'writer', createdAt: new Date(T0), result }];
+
+  await test('RG-28 v2: approved over a judged Writer with 0 mismatches STANDS; the stamp is version 2 and records quoteMismatches 0', async () => {
+    const { qg } = await run('approved', stage({}));
+    assert(qg.outcome === 'approved' && qg.reportGate.version === 2 && qg.reportGate.quoteMismatches === 0 && qg.reportGate.reason === null, JSON.stringify(qg.reportGate));
+  });
+
+  await test('RG-29 v2: the judged Writer has 2 mismatches (canary 5b shape) ⇒ FORCED needs-revision, quote-not-as-returned, quoteMismatches 2', async () => {
+    const { qg, res } = await run('approved', stage({ writerExecs: w1({ finalResponse: 'draft', markedStringQuotes: MSQ({ equal: 2, mismatches: 2 }) }) }));
+    assert(qg.outcome === 'needs-revision' && res.forced && qg.reportGate.reason === 'quote-not-as-returned' && qg.reportGate.quoteMismatches === 2
+      && qg.reportGate.reviewerApproved === true, JSON.stringify(qg.reportGate));
+  });
+
+  await test('RG-30 v2 (owner Q6): the judged Writer has NO stamp (a run in flight across the deploy) ⇒ FORCED quote-fact-absent', async () => {
+    const { qg } = await run('approved', stage({ writerExecs: w1({ finalResponse: 'draft' }) }));
+    assert(qg.outcome === 'needs-revision' && qg.reportGate.reason === 'quote-fact-absent' && qg.reportGate.quoteMismatches === null, JSON.stringify(qg.reportGate));
+  });
+
+  await test('RG-31 v2: a stamp that could not check (chain-unreadable / over-budget / no-recorded-answers / enrichment-error) fails CLOSED', async () => {
+    for (const reason of ['chain-unreadable', 'over-budget', 'no-recorded-answers', 'enrichment-error']) {
+      const { qg } = await run('approved', stage({ writerExecs: w1({ finalResponse: 'draft', markedStringQuotes: MSQ({ checked: false, reason, mismatches: null }) }) }));
+      assert(qg.outcome === 'needs-revision' && qg.reportGate.reason === 'quote-fact-absent', `${reason}: ${JSON.stringify(qg.reportGate)}`);
+    }
+  });
+
+  await test('RG-32 v2: malformed / forged stamps fail closed (wrong version, checked:true with reason not checked, non-integer or negative count, non-object)', async () => {
+    for (const bad of [MSQ({ version: 99 }), MSQ({ reason: 'checked-ok' }), MSQ({ mismatches: 0.5 }), MSQ({ mismatches: -1 }), MSQ({ mismatches: '0' }), 'clean', [MSQ()], null]) {
+      const { qg } = await run('approved', stage({ writerExecs: w1({ finalResponse: 'draft', markedStringQuotes: bad }) }));
+      assert(qg.outcome === 'needs-revision' && qg.reportGate.reason === 'quote-fact-absent', `${JSON.stringify(bad)}: ${JSON.stringify(qg.reportGate)}`);
+    }
+  });
+
+  await test('RG-33 v2: no-markers stands; bare markers and shorthand references are COUNTED, never binding (owner Q2, Q3)', async () => {
+    const a = await run('approved', stage({ writerExecs: w1({ finalResponse: 'draft', markedStringQuotes: MSQ({ reason: 'no-markers', markers: 0, equal: 0 }) }) }));
+    const b = await run('approved', stage({ writerExecs: w1({ finalResponse: 'draft', markedStringQuotes: MSQ({ markers: 5, equal: 2, bareMarkers: 3, shorthandRefs: 7 }) }) }));
+    assert(a.qg.outcome === 'approved' && b.qg.outcome === 'approved' && b.qg.reportGate.quoteMismatches === 0, JSON.stringify([a.qg.reportGate, b.qg.reportGate]));
+  });
+
+  await test('RG-34 v2: needs-revision / escalated are NEVER changed and never read condition 8 (no quoteMismatches key)', async () => {
+    const bad = w1({ finalResponse: 'draft', markedStringQuotes: MSQ({ mismatches: 3 }) });
+    const a = await run('needs-revision', stage({ writerExecs: bad }));
+    const b = await run('escalated', stage({ writerExecs: bad }));
+    assert(a.qg.outcome === 'needs-revision' && a.qg.reportGate.forced === false && a.qg.reportGate.agreement === 'stamp-blocks-approved-verdict'
+      && !('quoteMismatches' in a.qg.reportGate), JSON.stringify(a.qg.reportGate));
+    assert(b.qg.outcome === 'escalated' && b.qg.reportGate.forced === false && !('quoteMismatches' in b.qg.reportGate), JSON.stringify(b.qg.reportGate));
+  });
+
+  await test('RG-35 v2: an earlier condition still decides first (a REFUSED verdict stays verdict-not-approved; condition 8 is not read)', async () => {
+    const { qg } = await run('approved', stage({ reviewerText: REFUSED, writerExecs: w1({ finalResponse: 'draft' }) }));
+    assert(qg.reportGate.reason === 'verdict-not-approved' && !('quoteMismatches' in qg.reportGate), JSON.stringify(qg.reportGate));
+  });
+
+  await test('RG-36 v2: only the JUDGED Writer counts — a second Writer task the reviewer did not chain is ignored; two judged Writers ⇒ absent', async () => {
+    const execs: StubExecution[] = [...w1(CLEAN_WRITER),
+      { id: 'w2-1', taskId: 'writer-2', createdAt: new Date(T0), result: { finalResponse: 'x', markedStringQuotes: MSQ({ mismatches: 9 }) } }];
+    const a = await run('approved', stage({ secondWriter: true, writerExecs: execs }));
+    assert(a.qg.outcome === 'approved' && a.qg.reportGate.quoteMismatches === 0, `unjudged writer ignored: ${JSON.stringify(a.qg.reportGate)}`);
+    const b = await run('approved', stage({ secondWriter: true, writerExecs: execs,
+      reviewerContext: { chainedPredecessors: { status: 'chained', ids: { writer: 'w-1', 'writer-2': 'w2-1' } } } }));
+    assert(b.qg.outcome === 'needs-revision' && b.qg.reportGate.reason === 'quote-fact-absent', `two judged: ${JSON.stringify(b.qg.reportGate)}`);
+  });
+
+  await test('RG-37 v2: the judged Writer result.json missing or unparseable ⇒ quote-fact-absent; a read error ⇒ could-not-check', async () => {
+    const db: any = stage({});
+    const ff = db.agentArtifact.findFirst;
+    // Only condition 8's read (name: 'result.json' exactly) is altered — the freshness check's own reads of w-1 stay real.
+    db.agentArtifact.findFirst = async (a: any) => (a.where.executionId === 'w-1' && a.where.name === 'result.json' ? { content: '{not json' } : ff(a));
+    const a = await run('approved', db);
+    assert(a.qg.reportGate.reason === 'quote-fact-absent', JSON.stringify(a.qg.reportGate));
+    const db2: any = stage({});
+    const ff2 = db2.agentArtifact.findFirst;
+    db2.agentArtifact.findFirst = async (x: any) => { if (x.where.executionId === 'w-1' && x.where.name === 'result.json') throw new Error('db down'); return ff2(x); };
+    const b = await run('approved', db2);
+    assert(b.qg.outcome === 'needs-revision' && b.qg.reportGate.reason === 'could-not-check', JSON.stringify(b.qg.reportGate));
+  });
+
+  await test('RG-38 v2 stored cases (fact → gate): canary 5b Writer (2 mismatches) ⇒ FORCED quote-not-as-returned; canaries 3 and 4 (0) ⇒ approved unchanged', async () => {
+    const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/marked-string-quotes/stored-cases.json'), 'utf8')) as
+      { cases: Array<{ label: string; returned: string[]; texts: Record<string, string> }> };
+    const outcome: Record<string, string> = {};
+    for (const c of fx.cases.filter((x) => ['canary-5b', 'canary-3', 'canary-4'].includes(x.label))) {
+      const answers = recordedServiceAnswers([{ tool: 'services', server: EMBEDDED_SERVER, success: true, arguments: { action: 'call' },
+        result: { content: [{ type: 'data', data: { success: true, targetService: 's', tool: 't', result: { content: [{ type: 'text', text: JSON.stringify({ v: c.returned }) }] } } }] } }]);
+      const fact = computeMarkedStringQuotes(c.texts.editorial_writer, { ok: true, answers, acquirerExecutionId: 'a-1' });
+      const { qg } = await run('approved', stage({ writerExecs: w1({ finalResponse: 'draft', markedStringQuotes: fact }) }));
+      outcome[c.label] = `${qg.outcome}/${qg.reportGate.reason}/${qg.reportGate.quoteMismatches}`;
+    }
+    assert(outcome['canary-5b'] === 'needs-revision/quote-not-as-returned/2' && outcome['canary-3'] === 'approved/null/0' && outcome['canary-4'] === 'approved/null/0',
+      JSON.stringify(outcome));
   });
 
   console.log(`\nreport-gate-carrier: ${passed} passed, ${failed} failed`);

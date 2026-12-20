@@ -21,7 +21,12 @@
  *          harness-made decoy reviewer can never be the one trusted);
  *       5. it has an AUTHORITATIVE execution (CHAIN_SELECTION_OPTIONS — what the chainer and the guard select);
  *       6. that execution is FRESH: computeVerdictFreshness `same` over at least one predecessor (C5: a zero-id record is unknown);
- *       7. the shipped parser reads its stored finalResponse as `approved === true` (unparseable forces — audit A3).
+ *       7. the shipped parser reads its stored finalResponse as `approved === true` (unparseable forces — audit A3);
+ *       8. REPORT GATE v2 (PATH-QUOTE-FIDELITY, owner go 2026-12-18; DESIGN-v0 §2): the Writer execution that reviewer JUDGED (its
+ *          chained record — the record C3 binds) carries a `markedStringQuotes` stamp that is checked (`checked` / `no-markers`) with
+ *          0 mismatches. A mismatch forces `quote-not-as-returned`; a missing, unchecked or unreadable stamp forces `quote-fact-absent`
+ *          (fails closed — also a run in flight across the deploy, owner Q6). Read only on an incoming `approved` whose seven
+ *          conditions passed; `needs-revision` / `escalated` never read it. The stamp records `quoteMismatches`.
  *     Otherwise the outcome is rewritten to `needs-revision` with a named reason. A read error forces (`could-not-check`).
  *   - An incoming `needs-revision` / `escalated` is never changed; a fresh APPROVED under it is recorded (`agreement`).
  *   - C3 lives at the report.md banner (`reportReleaseBinding`): an approved report whose extracted source execution is not the one the
@@ -37,7 +42,8 @@ import { resolveTaskProtocol } from './program-protocol';
 import { computeVerdictFreshness } from './chained-predecessors';
 import { readChainedRecord } from './chained-record';
 import { ARTIFACT_SYNTHESIS_PROTOCOL } from './report-measures';
-import { HARVESTER_ROLE } from './report-measures';
+import { HARVESTER_ROLE, WRITER_ROLE } from './report-measures';
+import { MARKED_STRING_QUOTES_KEY, quoteFactReading } from './marked-string-quotes';
 import { readSourceDataSnapshot, briefOptInCount } from './source-data';
 import type { SourceDataShown } from './source-data-chain';
 import type { SourceDataPlacementFact } from './disposition-report';
@@ -46,7 +52,8 @@ import { selectAuthoritativeExecution, CHAIN_SELECTION_OPTIONS } from '../../ser
 /** C6 pin 4: ONE protocol constant, shared with the report measures — a renamed report protocol cannot silently disable the carrier
  *  in one place and not the other. */
 export const REPORT_GATE_PROTOCOLS: readonly string[] = Object.freeze([ARTIFACT_SYNTHESIS_PROTOCOL]);
-export const REPORT_GATE_VERSION = 1;
+/** 2 (2026-12-19, PATH-QUOTE-FIDELITY): condition 8 — the judged Writer draft's marked-string quotes. 1: the P0 seven conditions. */
+export const REPORT_GATE_VERSION = 2;
 /** The most children a report stage may hold before the carrier refuses to judge it from a read (re-review R1). */
 export const STAGE_CHILDREN_CAP = 50;
 export const GATE_OUTCOMES: readonly string[] = Object.freeze(['approved', 'needs-revision', 'escalated']);
@@ -65,6 +72,8 @@ export type ReportGateReason =
   | 'verdict-freshness-unknown'
   | 'verdict-unparseable'
   | 'verdict-not-approved'
+  | 'quote-not-as-returned'
+  | 'quote-fact-absent'
   | 'could-not-check';
 
 export interface ReportGateStamp {
@@ -77,6 +86,9 @@ export interface ReportGateStamp {
   reviewerExecutionId: string | null;
   freshness: 'same' | 'different' | 'unknown' | null;
   reviewerApproved: boolean | null;
+  /** v2: the judged Writer draft's `markedStringQuotes.mismatches` (null when its stamp is absent or unchecked). Present only when
+   *  condition 8 was read (an incoming `approved` that passed the seven conditions). */
+  quoteMismatches?: number | null;
   agreement?: 'stamp-blocks-approved-verdict';
 }
 
@@ -111,6 +123,8 @@ export function closedOutcome(v: unknown): { word: string; chars?: number } {
 /** Read the stage's reviewer verdict facts, with the C2 run binding. Throws only on a database error (the caller: `could-not-check`). */
 export async function readStageReviewerVerdict(db: ReportGateDb, stageId: string, root: RootTask): Promise<{
   reason: ReportGateReason | null; reviewerExecutionId: string | null; freshness: ReportGateStamp['freshness']; approved: boolean | null;
+  /** v2: the stage's Writer task ids (exact role), for condition 8. Empty unless the stage was read. */
+  writerTaskIds?: string[];
 }> {
   const none = { reviewerExecutionId: null, freshness: null, approved: null } as const;
   // C2(c) needs the root's own facts: unknown POV or creation time cannot prove the stage is its own — force.
@@ -155,13 +169,39 @@ export async function readStageReviewerVerdict(db: ReportGateDb, stageId: string
   }
   const verdict = parseReviewerVerdict(finalResponse);
   const approved = verdict ? verdict.approved : null;
-  const base = { reviewerExecutionId: execution.id, freshness, approved };
+  const writerTaskIds = children.filter((c) => c.type !== 'PIPELINE' && c.agentRole === WRITER_ROLE).map((c) => c.id);
+  const base = { reviewerExecutionId: execution.id, freshness, approved, writerTaskIds };
   // Precedence: a stale or unknown verdict forces before its content is read as a release.
   if (freshness === 'different') return { reason: 'verdict-stale', ...base };
   if (freshness === 'unknown') return { reason: 'verdict-freshness-unknown', ...base };
   if (!verdict) return { reason: 'verdict-unparseable', ...base };
   if (!verdict.approved) return { reason: 'verdict-not-approved', ...base };
   return { reason: null, ...base };
+}
+
+/**
+ * REPORT GATE v2, condition 8 (PATH-QUOTE-FIDELITY). The Writer execution the gate's reviewer JUDGED — named by the reviewer
+ * execution's chained record, among the stage's Writer tasks (exactly one, else absent) — and its stored `markedStringQuotes` stamp.
+ * Facts only: the stamp is read, never recomputed. Throws only on a database error (the caller: `could-not-check`).
+ */
+export async function readJudgedWriterQuoteFact(db: ReportGateDb, reviewerExecutionId: string, writerTaskIds: readonly string[]): Promise<{
+  reason: 'quote-not-as-returned' | 'quote-fact-absent' | null; quoteMismatches: number | null; writerExecutionId: string | null;
+}> {
+  const absent = { reason: 'quote-fact-absent' as const, quoteMismatches: null, writerExecutionId: null };
+  const row = await db.agentExecution.findUnique({ where: { id: reviewerExecutionId }, select: { context: true, config: true } });
+  if (!row) return absent;
+  const { record } = readChainedRecord(row);
+  if (record?.status !== 'chained') return absent;
+  const judged = writerTaskIds.filter((id) => typeof record.ids[id] === 'string' && record.ids[id]);
+  if (judged.length !== 1) return absent;
+  const writerExecutionId = record.ids[judged[0]];
+  const art = await db.agentArtifact.findFirst({ where: { executionId: writerExecutionId, name: 'result.json' }, orderBy: { createdAt: 'desc' }, select: { content: true } });
+  let stamp: unknown;
+  try { stamp = art?.content ? (JSON.parse(art.content) as Record<string, unknown>)[MARKED_STRING_QUOTES_KEY] : undefined; } catch { stamp = undefined; }
+  const reading = quoteFactReading(stamp);
+  if (reading.state === 'clean') return { reason: null, quoteMismatches: 0, writerExecutionId };
+  if (reading.state === 'mismatch') return { reason: 'quote-not-as-returned', quoteMismatches: reading.mismatches, writerExecutionId };
+  return { ...absent, writerExecutionId };
 }
 
 /**
@@ -205,6 +245,12 @@ export async function applyReportGateCarrier(
       try {
         const r = await readStageReviewerVerdict(db, stageId, task!);
         reason = r.reason; stamp.reviewerExecutionId = r.reviewerExecutionId; stamp.freshness = r.freshness; stamp.reviewerApproved = r.approved;
+        // v2 condition 8 — tighten only: read only when an incoming `approved` passed the seven conditions.
+        if (reason === null && inbound === 'approved' && r.reviewerExecutionId) {
+          const q = await readJudgedWriterQuoteFact(db, r.reviewerExecutionId, r.writerTaskIds ?? []);
+          stamp.quoteMismatches = q.quoteMismatches;
+          reason = q.reason;
+        }
       } catch (error) {
         reason = 'could-not-check';
         logger.warn({ taskId: task!.id ?? null, errorName: error instanceof Error ? error.name : typeof error },

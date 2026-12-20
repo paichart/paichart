@@ -158,9 +158,9 @@ console.log('=====================================\n');
 // "a Docker service stopped inlining ensureObject" bugs show as a -1 not
 // a -10, so a pure floor at 5 would silently accept a drop from 7 to 5.
 const MIN_SHARED_IMPORTERS = 8;      // absolute floor
-const MIN_INLINED_SERVICES = 5;      // absolute floor
+const MIN_INLINED_SERVICES = 3;      // absolute floor (2026-12-19: was 5 — eia-service and eodhd-service retired)
 const BASELINE_SHARED_IMPORTERS = 20; // last updated 2026-06-09 (was 21 — lib/pov/services/metadata.ts ensureObject removed: updateMetadata converted to an atomic jsonb `||` UPDATE (BC19), so there is no app-side metadata read left to guard)
-const BASELINE_INLINED_SERVICES = 5; // 2026-12-01: was 7 — snowflake-service and test-auth-service (token-validator) were RETIRED (owner). greynoise-service and internetdb-service (added 2026-11-30) are Node packages WITHOUT an inlined ensureObject on purpose: they register tools via McpServer.registerTool with zod input schemas, so the SDK rejects a string-encoded argument with a typed error instead of a hand-written handler misreading it (the bug class this guard covers). Present packages = 7, inlined = 5.
+const BASELINE_INLINED_SERVICES = 3; // 2026-12-19: was 5 — eia-service and eodhd-service were RETIRED (owner; deploy memory headroom). 2026-12-01: was 7 — snowflake-service and test-auth-service (token-validator) were RETIRED (owner). greynoise-service and internetdb-service (added 2026-11-30) are Node packages WITHOUT an inlined ensureObject on purpose: they register tools via McpServer.registerTool with zod input schemas, so the SDK rejects a string-encoded argument with a typed error instead of a hand-written handler misreading it (the bug class this guard covers). Present packages = 7, inlined = 5.
 
 test('Pattern: TypeScript utility exists (lib/utils/ensure-object.ts)', () => {
   const filePath = path.resolve(REPO_ROOT, 'lib/utils/ensure-object.ts');

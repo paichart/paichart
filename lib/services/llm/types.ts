@@ -1076,7 +1076,17 @@ export const MCPTokenDefaults = {
    * Default maximum tokens for MCP workflows
    */
   MCP_WORKFLOW_MAX_TOKENS: 6000,
-  
+
+  /**
+   * Per-request ceiling on the ARGUMENT estimate of an embedded (platform) tool call — mcpService.callEmbeddedTool only.
+   * The estimate is JSON length / 4 + overhead, so 16,000 ≈ 63.5 KB of serialized arguments: above a 50,000-character
+   * task description (FIELD_LIMITS.CONTENT) at typical escape density, so that validator binds. A description dense in
+   * JSON-escaped characters (over ~13,000), or a task.create also carrying a large interfaceContract, can still be refused here.
+   * Raised from the shared 6,000 on 2026-12-16 after a report harness's task.create of a 24 KB Acquirer brief (carrying the
+   * brief's code block verbatim) was refused at 6,003 (v4.16 canary 2). External tool calls keep MCP_WORKFLOW_MAX_TOKENS.
+   */
+  MCP_EMBEDDED_TOOL_ARG_MAX_TOKENS: 16000,
+
   /**
    * Default maximum tokens for template analysis
    */
@@ -1140,7 +1150,8 @@ export const MCPTokenDefaults = {
     // ⚠️ DEAD CONFIG — zero consumers (verified 2026-08-20, maxtokens-sonnet-flip review):
     // only MAX_PER_HOUR/MAX_PER_DAY are read (mcpService.ts). NOT a generation ceiling and
     // unrelated to DEFAULT_MAX_TOKENS despite the coincidental old value; the live per-call
-    // MCP gate is MCP_WORKFLOW_MAX_TOKENS in mcpService.ts:399-413. Kept only to avoid type
+    // MCP gates are MCP_EMBEDDED_TOOL_ARG_MAX_TOKENS (embedded tools, mcpService.ts:427) and
+    // MCP_WORKFLOW_MAX_TOKENS (external tools, mcpService.ts:563). Kept only to avoid type
     // churn; delete on next BUDGET refactor.
     MAX_PER_REQUEST: 8000,
     MAX_PER_HOUR: 4000000,   // 4M/hr (doubled 2026-04-28 from 2M after Trial A 2026-04-27 budget exhaustion).

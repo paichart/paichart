@@ -787,14 +787,14 @@ test('C11 end to end on real fact objects: the plant shapes force by name, the c
 
 // ── P: pins ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 test('P1 the registry: `planWitness` — appended last at its build, and since Config sources STEP 3 P3 (2026-11-21) followed by `fileSourceCompare` and (2026-12-06) `programApplyGuide`: one leaf-persist point, conditional, with a §6 render and no card segment', () => {
-  eq(MECHANICAL_NETS.slice(-7).map((n) => n.name), ['planWitness', 'fileSourceCompare', 'programApplyGuide', 'reportDispositions', 'sourceBlockCompare', 'sourceData', 'sourceDataCopies']);   // + sourceBlockCompare (move 1b, 2026-12-14), appended after it   // + reportDispositions (DISPOSITIONS-AT-SOURCE slice 3a, 2026-12-13), appended after it   // + programApplyGuide (REPORT-HOW-TO-APPLY, 2026-12-06), appended after it
+  eq(MECHANICAL_NETS.slice(-8).map((n) => n.name), ['planWitness', 'fileSourceCompare', 'programApplyGuide', 'reportDispositions', 'sourceBlockCompare', 'sourceData', 'sourceDataCopies', 'markedStringQuotes']);   // + markedStringQuotes (PATH-QUOTE-FIDELITY, 2026-12-19)   // + sourceBlockCompare (move 1b, 2026-12-14), appended after it   // + reportDispositions (DISPOSITIONS-AT-SOURCE slice 3a, 2026-12-13), appended after it   // + programApplyGuide (REPORT-HOW-TO-APPLY, 2026-12-06), appended after it
   const last = MECHANICAL_NETS.find((n) => n.name === 'planWitness')!;   // found by name: later appends follow it
   eq([last.name, last.point, last.conditionalStampReason, last.renderCard, typeof last.renderPrompt, typeof last.summaryExcludedReason], ['planWitness', 'leaf-persist', 'not-plan-witness-version', null, 'function', 'string']);
   eq(MECHANICAL_NETS.filter((n) => n.name === 'planWitness').length, 1);
   eq(last.errorFact(), { version: 1, checked: false, reason: 'enrichment-error' });
 });
 test('P2 placement: the operator tail, appended last; NOT on the summary whitelist (nor nested under editApplication)', () => {
-  eq(RESULT_JSON_OPERATOR_TAIL_KEYS.slice(-6), ['planWitness', 'fileSourceCompare', 'reportDispositions', 'sourceBlockCompare', 'sourceData', 'sourceDataCopies']);   // + sourceBlockCompare (move 1b, 2026-12-14)   // + fileSourceCompare (STEP 3 P3), + reportDispositions (DAS slice 3a, 2026-12-13), appended after it
+  eq(RESULT_JSON_OPERATOR_TAIL_KEYS.slice(-7), ['planWitness', 'fileSourceCompare', 'reportDispositions', 'sourceBlockCompare', 'sourceData', 'sourceDataCopies', 'markedStringQuotes']);   // + markedStringQuotes (2026-12-19)   // + sourceBlockCompare (move 1b, 2026-12-14)   // + fileSourceCompare (STEP 3 P3), + reportDispositions (DAS slice 3a, 2026-12-13), appended after it
   ok(!(RESULT_JSON_SUMMARY_KEYS as readonly string[]).includes('planWitness'), 'planWitness on the summary whitelist');
   ok(!fs.readFileSync(path.join(__dirname, '..', 'lib/agents/harness/held-bytes/edit-fact.ts'), 'utf8').includes('planWitness'), 'the editApplication fact must not carry it');
 });

@@ -1098,7 +1098,8 @@ test('REGISTRY: APPENDED after every entry that predates it, so no existing entr
     // + sourceBlockCompare (MOVE 1b, 2026-12-14 — appended last; every report Acquirer / Harvester / Writer)
     'sourceBlockCompare@leaf-persist',
     // + sourceData, sourceDataCopies (SBPW v1, 2026-12-16 — appended last; opted-in report roles only)
-    'sourceData@leaf-persist', 'sourceDataCopies@leaf-persist']); // + validationToolCalls (2026-10-23, appended) + deviceSourceReads, gitDeviceComparison (2026-10-26, held-network step 3 batch 2b, appended)
+    // + markedStringQuotes (PATH-QUOTE-FIDELITY, 2026-12-19 — appended last; report Harvester / Writer only)
+    'sourceData@leaf-persist', 'sourceDataCopies@leaf-persist', 'markedStringQuotes@leaf-persist']); // + validationToolCalls (2026-10-23, appended) + deviceSourceReads, gitDeviceComparison (2026-10-26, held-network step 3 batch 2b, appended)
 });
 
 test('ERROR ARM: enrichment-error carries a named BLOCKING disposition (G3)', () => {

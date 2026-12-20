@@ -87,6 +87,31 @@ Why this works, and what the platform checks after a run: [HOW-REPORTS-STAY-ACCU
    time; two approvals in a row can be luck. If you show a refused report, correct it against the raw results yourself and say that you
    did.
 
+## Claim inventory (fill it in before the first run)
+
+Every report refused so far for a number had the same cause: the report asked for a claim that no returned field answered, so an
+agent worked it out, and the reviewer caught it. Most of these are predictable from the brief alone. Before the first run, go through
+the DELIVERABLE section by section, write down every claim of these kinds that it asks for or invites, and give each one an answer
+from the right-hand column. A claim with no answer is a refusal waiting to happen: fix the brief, not the run.
+
+| Claim the report makes | Seen failing live as | Acceptable answers |
+|---|---|---|
+| A total, or a count per group | a role adding rows together | a field the code returns, or a hub `aggregate` row |
+| "The other N", "the remaining N" | "the other 3 observed IPs" counted by hand | a returned field for exactly that remainder |
+| A share, "N of M" | "5 of the 10 enriched IPs were sent" | N and M from the same returned object, each named |
+| Which items a service checked, sent or skipped (coverage) | "four … plus one … were not sent" | a platform-written coverage line or table to quote, or the items named |
+| Most, fewest, ties, a ranking | "the highest", "tied" judged from a list | a returned rank or extremes field, quoted whole |
+| Timing, repeats, a rhythm | "daily", "every other day" from dates | returned days, gaps, an "every N days" field, or the dates listed |
+| Similarity (same range, same paths) | "adjacent", "same range" | a returned grouping field (shared prefixes, path-set groups) |
+| A comparison across two sources | "the IP with the most open ports and reports" | none: forbid it, and have agents quote each item's own value |
+| A cut list ("top 10", "the rest") | a cut list described as complete | the list's "not shown" count, quoted beside it |
+| A suggested action per item | an agent applying the decision table | a `DISPOSITION SPEC`, so the platform decides and writes it |
+| A summary of the above | a new count appearing only in the summary | nothing new: the summary restates claims already given, same values |
+
+Two rules go with the table. Put each answer where agents will see it: a field in the returned data, or a rule in a labelled
+paragraph that applies to every role (a rule written in a step reaches only the agent the coordinator copies it to, and sometimes
+none). And when the same kind of claim is refused twice, do not reword the rule a third time: add the field at the source.
+
 ## Skeleton brief
 
 Replace everything in angle brackets. Keep the capitalised rule names: the agents and the reviewer refer to them.
@@ -97,6 +122,13 @@ Everything else in the brief (the steps, the code, the deliverable) reaches each
 So: put each rule that every agent must follow in its own labelled paragraph; keep it one paragraph (bullet lines straight after it
 belong to it); keep all of them together under 12,000 characters; and do not put a label inside a code block or in bold, where it is
 not copied. A rule written anywhere else may arrive shortened or not at all.
+
+**Let the platform write the source data (recommended since December 2026).** Put the line `SOURCE DATA: platform-written` in the
+brief, once, on a line of its own. The platform then keeps every service result the run receives, shows each later agent the same
+copy, and writes the report's last section, "Source totals (as returned)", itself; no agent copies it. With that line, write the
+HANDOFF FORMAT paragraph the opposite way to the skeleton below: no role writes, copies or points to a service result in its own
+output. The live threat triage brief does this (version 4.16). Without the line, the skeleton's copy duties apply. How it is checked,
+and what it cannot promise: [How source data is checked](HOW-SOURCE-DATA-IS-CHECKED.md).
 
 ````text
 <One sentence: what the report is, over what period, and what a person will decide from it.>

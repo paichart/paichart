@@ -414,15 +414,17 @@ export class MCPService {
 
       // Check token budget if user provided
       if (options?.userId) {
-        // The per-request budget (MCP_WORKFLOW_MAX_TOKENS) is an LLM-context estimate of the ARGUMENTS; a held manifest above
-        // ~23 KB would be refused here with a throw. On the platform drift call the manifest is estimated as its summary
+        // The per-request budget (MCP_EMBEDDED_TOOL_ARG_MAX_TOKENS since 2026-12-16; MCP_WORKFLOW_MAX_TOKENS before) is an
+        // estimate of the ARGUMENTS (JSON length / 4); arguments above ~64 KB are refused here with a throw (was ~23 KB).
+        // On the platform drift call the manifest is estimated as its summary
         // (it is forwarded to a service, never read by a model). Every other call is estimated as before.
         const estimatedTokens = this.estimateToolTokenUsage(toolName, platformDriftSplit ? platformDriftSplit.summarised : arguments_);
         const budgetCheck = tokenManager.checkBudget(
           estimatedTokens,
           options.userId,
           {
-            maxPerRequest: MCPTokenDefaults.MCP_WORKFLOW_MAX_TOKENS,
+            // Embedded tools have their own argument ceiling (types.ts): the field validators bind, not this estimate.
+            maxPerRequest: MCPTokenDefaults.MCP_EMBEDDED_TOOL_ARG_MAX_TOKENS,
             maxPerHour: MCPTokenDefaults.BUDGET.MAX_PER_HOUR,
             maxPerDay: MCPTokenDefaults.BUDGET.MAX_PER_DAY
           }

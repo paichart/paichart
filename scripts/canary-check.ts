@@ -45,6 +45,7 @@ import * as fs from 'fs';
 import { configContractEqualsSpec, contractEqualsSpec, keysParse, snapshotContract, valueCardGitOnly, driftCallsOf, canonJson, archDescriptorsRespected, tfLegFacts, archFetchRoute, obsNoPlaceholderKey, obsUndeclaredLeg, obsDeclaredFacts, type Carrier, type ObsFactsLeg , readRuleWidened , READ_RULE_WIDENED_PROTOCOLS, syn1TextAbortTeardown, legRunRegistrations, povprogDescriptorWhereGiven, cardProgramContainmentWording, synthPubrevTerminalBlock, fb31UrlRegisterFirstCalls } from './canary-req-sources';
 import { parseReviewerVerdict } from '../lib/agents/harness/parse-verdict';
 import { isProgramHarnessTask, resolveTaskProtocol } from '../lib/agents/harness/program-protocol';
+import { REPORT_CONTROLS, reportFacts, type ReportFacts, type RoleRecord } from './canary-report-controls';
 import { scoreProducerReport, producerContextFromRow, formatProducerFlags, PRODUCER_SCORER_VERSION, type StoredProducerRow, type ProducerClass } from './leg-replay-lab/score-producer';
 
 type Tx = Prisma.TransactionClient;
@@ -80,7 +81,7 @@ async function executions(tx: Tx, taskIds: string[]): Promise<ExecRow[]> {
 }
 
 // ── pre-registered live controls (one per shipped change; add new ones here, never edit a used one) ─────────────
-interface Ctx { root: TaskRow; legs: TaskRow[]; nodeC: TaskRow[]; execs: ExecRow[]; legKids: TaskRow[]; children?: TaskRow[]; producer?: PrfProducer | null }
+interface Ctx { root: TaskRow; legs: TaskRow[]; nodeC: TaskRow[]; execs: ExecRow[]; legKids: TaskRow[]; children?: TaskRow[]; producer?: PrfProducer | null; report?: ReportFacts | null }
 
 // VALUE-LEG-GIT (network-derivation 1.3.0, 2026-11-06; LAB-RESULT-VLG.md §4): shared helpers for the vlg-* controls.
 const VALUE_PROTOCOL = 'network-derivation-protocol';
@@ -94,7 +95,7 @@ const latestResult = (execs: ExecRow[], taskId: string, name = 'result.json') =>
 const gitFileOnlyWarnings = (rv: unknown): string[] => (isObj(rv) && Array.isArray(rv.warnings)
   ? (rv.warnings as unknown[]).filter((w) => isObj(w) && w.id === 'git-file-only').map((w) => String((w as Record<string, unknown>).text ?? '')) : []);
 const devNames = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(isObj(x) ? x.device : x)) : []);
-type ControlResult = { verdict: 'PASS' | 'PASS-DECLINED' | 'UNEXERCISED' | 'FINDING'; lines: string[] };
+type ControlResult = { verdict: 'PASS' | 'PASS-DECLINED' | 'UNEXERCISED' | 'FINDING' | 'NOT-APPLICABLE' | 'PASS-WITH-NOTE'; lines: string[] };
 const obsLegs = (legs: TaskRow[]) => legs.filter((l) => meta(l).protocol === 'observability-config-protocol');
 const obsFactsLegs = (legs: TaskRow[], legKids: TaskRow[], execs: ExecRow[]): ObsFactsLeg[] => obsLegs(legs).map((l) => {
   const harvester = kidsOf(l, legKids).find((k) => k.agentRole === 'infra_state_harvester');
@@ -775,6 +776,41 @@ const CONTROLS: Record<string, { what: string; run: (c: Ctx) => ControlResult }>
     run: ({ children, legs, execs }) => gateHoldsForPerson((children ?? []).filter((t) => t.type === 'APPROVAL'), legs, execs),
   },
 };
+// ── Report-root controls (2026-12-17, pre-registered from the v4.17 canary 3/4 hand audits; logic in canary-report-controls.ts,
+// pinned by test:canary-report-controls). A root that is not a report chain reads NOT-APPLICABLE on each.
+for (const [name, c] of Object.entries(REPORT_CONTROLS)) {
+  CONTROLS[name] = { what: c.what, run: ({ report }) => (report ? c.run(report) : { verdict: 'NOT-APPLICABLE', lines: ['  no report chain on this root (no gate Reviewer → Writer → Harvester → Acquirer chain)'] }) };
+}
+
+/**
+ * READ-ONLY load of a report root's role chain for the rpt-* controls: the gate's Reviewer execution (qualityGate.reportGate.reviewerExecutionId),
+ * then each role's chained predecessor (config.inputContext.chainedFrom, not inherited) — the walk `sbpw-id-check --canary` makes on snapshots.
+ * report.md = the root's `completedByExecutionId` artifact. null when any link is missing.
+ */
+async function loadReportFacts(tx: Tx, root: TaskRow): Promise<ReportFacts | null> {
+  const rm = meta(root); const qg = isObj(rm.qualityGate) ? rm.qualityGate : null; const rg = qg && isObj(qg.reportGate) ? qg.reportGate : null;
+  if (!rg || typeof rg.reviewerExecutionId !== 'string') return null;
+  const one = async (id: string): Promise<(RoleRecord & { config: unknown }) | null> => {
+    const [r] = await tx.$queryRaw<Array<{ id: string; taskId: string; context: unknown; config: unknown; art: string | null; tmeta: unknown }>>`
+      SELECT e.id, e."taskId", e.context, e.config, a.content AS art, t.metadata AS tmeta FROM agent_executions e
+        JOIN tasks t ON t.id = e."taskId"
+        LEFT JOIN agent_artifacts a ON a."executionId" = e.id AND a.name = 'result.json' WHERE e.id = ${id}`;
+    return r ? { id: r.id, taskId: r.taskId, resultJson: r.art, context: r.context, config: r.config, taskMetadata: r.tmeta } : null;
+  };
+  const pred = async (x: RoleRecord | null, role: string) => {
+    const cf = x && isObj(x.config) && isObj((x.config as Record<string, unknown>).inputContext) ? ((x.config as any).inputContext.chainedFrom as unknown) : null;
+    const e = Array.isArray(cf) ? cf.filter((c) => isObj(c) && c.agentRole === role && !c.inherited) : [];
+    return e.length === 1 ? one(String((e[0] as Record<string, unknown>).executionId)) : null;
+  };
+  const reviewer = await one(rg.reviewerExecutionId);
+  const writer = await pred(reviewer, 'editorial_writer'); const harvester = await pred(writer, 'artifact_harvester'); const acquirer = await pred(harvester, 'synthesis_source_acquirer');
+  if (!reviewer || !writer || !harvester || !acquirer) return null;
+  const [d] = await tx.$queryRaw<Array<{ description: string | null }>>`SELECT description FROM tasks WHERE id = ${root.id}`;
+  const done = typeof rm.completedByExecutionId === 'string' ? rm.completedByExecutionId : '';
+  const [md] = await tx.$queryRaw<Array<{ content: string | null }>>`SELECT content FROM agent_artifacts WHERE "executionId" = ${done} AND name = 'report.md' ORDER BY "createdAt" DESC LIMIT 1`;
+  return reportFacts({ root: { id: root.id, description: d?.description ?? null, metadata: rm }, reportMd: md?.content ?? null, acquirer, harvester, writer, reviewer });
+}
+
 const carriersOf = (legs: TaskRow[], nodeC: TaskRow[]): Carrier[] => [
   ...legs.map((l) => ({ id: l.id, kind: 'leg' as const, protocol: typeof meta(l).protocol === 'string' ? (meta(l).protocol as string) : null, contract: l.contract, metadata: l.metadata })),
   ...nodeC.map((n) => ({ id: n.id, kind: 'nodeC' as const, protocol: null, contract: n.contract, metadata: n.metadata })),
@@ -856,6 +892,7 @@ async function main() {
       const nodeC = children.filter(t => t.type !== 'PIPELINE' && t.agentRole === 'change_reviewer');
       const execs = await executions(tx, [root.id, ...children.map(t => t.id), ...legKids.map(t => t.id)]);
       const producer = CONTROL_NAMES.some((c) => c.startsWith('prf-')) ? await loadPrfProducer(tx, root, children) : undefined;
+      const report = CONTROL_NAMES.some((c) => c.startsWith('rpt-')) ? await loadReportFacts(tx, root) : undefined;
 
       console.log(`CANARY ${root.id} · "${root.title}"`);
       console.log(`  protocol=${String(rm.protocol ?? '?')} status=${root.status} legs=${legs.length} nodeC=${nodeC.length} executions=${execs.length}`);
@@ -895,7 +932,7 @@ async function main() {
       console.log(`\nCANARY VERDICT: ${canaryOverallVerdict(root, voidReason)}`);
 
       for (const name of CONTROL_NAMES) {
-        const r = CONTROLS[name].run({ root, legs, nodeC, execs, legKids, children, producer });
+        const r = CONTROLS[name].run({ root, legs, nodeC, execs, legKids, children, producer, report });
         console.log(`\nCONTROL ${name}: ${voidReason ? 'VOID (canary void)' : r.verdict}\n  ${CONTROLS[name].what}`);
         r.lines.forEach(x => console.log(x));
       }

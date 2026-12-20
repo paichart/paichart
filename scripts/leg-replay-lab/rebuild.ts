@@ -54,6 +54,9 @@ export interface ProtocolText {
 }
 
 export interface RebuildOptions {
+  /** L-SBPW (2026-12-17): the source-data delimiter nonce, passed to buildAgentPromptBody's TEST-ONLY seam (production draws a fresh
+   *  random nonce per render; the lab pins one per arm so the bytes are reproducible). Absent ⇒ the seam is not used. */
+  sourceDataNonce?: string;
   /** Replace the template promptTemplate for a guidance candidate. Always the SYSTEM base. §1 follows the node's era:
    *  a PRE-FIX template-fallback node replayed as-run also carries it in §1 (the pre-fix builders would have frozen the
    *  candidate there); a post-fix node, an own-prompt node, or a pre-fix node with `dropTemplateDirective` does not. */
@@ -256,7 +259,7 @@ export async function rebuildPrompt(snap: Snapshot, which: 'author' | 'reviewer'
   const systemBriefTask = withBriefRulesTask(briefTask, br.raw);
   const ruleAnchor = ruleOn ? insertConfigSourcesReadRule(task.description).anchor : null;
   if (ruleAnchor) notes.push(`configSourcesReadRule inserted ${ruleAnchor === 'after-block' ? 'after the brief\'s ## Config sources block' : 'after the description (the brief carries no ## Config sources heading line)'}`);
-  const user = buildAgentPromptBody(briefTask, enhancedConfig, enhancedContext);
+  const user = buildAgentPromptBody(briefTask, enhancedConfig, enhancedContext, undefined, opts.sourceDataNonce);
 
   // ── buildSystemPrompt (engine :1046-1085) ──
   const role = resolveAgentRole(config.agentRole, template.defaultRole, task.agentRole);

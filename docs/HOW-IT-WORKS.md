@@ -142,3 +142,43 @@ Capability contributions do not fit the protocol path. Fine-tuning needs weights
 The rule of thumb: reasoning-shaped novelty lands as a prompt-library seed; capability-shaped novelty lands as engineering work. The ease of the first path is what makes the harness a research substrate; the hardness of the second is what keeps the substrate stable.
 
 ---
+
+# Chapter 4 — Sources: where the data comes from
+
+Every pipeline reads its facts from **services** — your firewall, threat-intelligence feeds, a Git repository, network devices, a
+cloud or cluster API. This chapter shows how those sources, the hub and the platform's checks fit together, and what "supporting any
+source" means today.
+
+## The layers
+
+```
+ AI agents ............ write and review; they read only what the platform shows them
+     │   (they call services only through the hub)
+     ▼
+ Hub .................. one path for every service call: registry, call gate,
+     │                  size limits, a record of every call and answer,
+     │                  and counting done by the hub for services that allow it
+     ▼
+ Services ............. firewall · threat feeds · Git file source · network devices ·
+                        Terraform · Kubernetes · observability   (each an MCP server)
+
+ Platform checks ...... read the RECORDED calls and answers — never an agent's retelling —
+                        and write the parts that must be exact
+```
+
+- **Services never talk to each other.** Each one is called through the hub, which records exactly what was sent and what came back.
+- **The platform's checks work from that record.** In a report pipeline they write the source data every agent sees, apply your
+  written rules to suggest actions, list which items each service checked, and release the report only exactly as it was reviewed. In a
+  change pipeline they keep the files being changed, read the declared devices and sources, compare what is running with what is
+  committed, and check derived values.
+- **Agents never carry facts from one to another by hand.** They quote what the platform shows them; the platform counts.
+
+## What "any source" means today
+
+The parts that make a result trustworthy already work for any service: the recorded calls, the platform-written source data, your
+decision rules, the release check, and the hub's counting for services that allow it.
+
+What is still written for each new source is the piece that turns its raw records into named numbers (totals, rankings, groupings) and
+the notes that say what its fields mean. For the threat-triage report that piece is the code in its brief. Making these pieces
+reusable — written once per source, tested, and picked by name — is planned, not built. Change pipelines already declare their sources
+this way (the files and devices a change reads), and the platform reads and keeps them itself.
