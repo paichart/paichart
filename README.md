@@ -1,4 +1,4 @@
-# pAIchart — a high-level design in, a reviewed change package out
+# pAIchart — from a threat report or a design to a reviewed infrastructure change
 
 [![License: Elastic 2.0](https://img.shields.io/badge/license-Elastic--2.0-blue.svg)](LICENSE)
 
@@ -7,8 +7,23 @@ agents that read your current configuration, work out the change, write it as ex
 package with the commands that prove it worked and a rollback. People approve at each gate, and your team applies the package.
 **pAIchart never applies a change.**
 
+The same platform runs **report pipelines**: agents that read live data from your MCP services, such as a week of blocked edge
+traffic and what threat-intelligence sources say about each address, and hand a person a checked report with suggestions, such
+as which addresses to contain. A person decides, and a program turns the decision into a reviewed change.
+
 It covers network devices, Terraform, Kubernetes and observability stacks (Prometheus / Grafana / OpenTelemetry), and reaches
 your systems read-only through an open MCP hub.
+
+## What makes it different
+
+- **It reads a value from a live device and carries it into a change in another domain.** A network leg works out the
+  telemetry exporters' address range from the switches' configuration, and a Kubernetes leg admits only that range to the
+  receiver, in one reviewed program ([the use case](https://github.com/paichart/paichart-configs/tree/main/usecases/telemetry-export-net-k8s-r2)).
+- **From a threat to a reviewed change, in one platform.** A security report pipeline turns blocked traffic and
+  threat-intelligence lookups into containment suggestions, with every count computed in code and the report reviewed against its
+  sources; a person approves; a program writes the switch change ([the use case](https://github.com/paichart/paichart-configs/tree/main/usecases/contain-ips-edge)).
+- **A program is a pipeline of pipelines.** Agent pipelines for network devices, Terraform, Kubernetes and observability chain
+  into one graph, with a person at every gate and a final review across all of them.
 
 ## Start here
 
@@ -57,8 +72,8 @@ A **program** is one change, worked by several pipelines called **legs**. Each l
    the others need                           one shared contract
 ```
 
-- **Value legs and change legs.** A value leg works out something other legs need, such as a free address range, and changes
-  nothing. A change leg writes a change package. Legs with no link between them run in parallel; a link forces order and hands
+- **Value legs and change legs.** A value leg works out something other legs need, such as the address range your telemetry
+  exporters use, read from the switches' configuration, and changes nothing. A change leg writes a change package. Legs with no link between them run in parallel; a link forces order and hands
   the real value forward.
 - **The plan and the contract.** A planning agent reads your requirements and draws this graph, with a contract that says what
   each leg must hand the next. Nothing runs until a person approves the plan.
@@ -91,6 +106,21 @@ before the run and recording what happened. Among them:
 - three correct packages refused because a reviewer judged something it could not see. The comparison is now computed by the
   platform and handed to the reviewer.
 
+## Report pipelines: facts a person can act on
+
+A report pipeline is four agents in a row, **acquire** → **harvest** → **write** → **review**, run from one written brief: the
+question, the sources to use, and the rules that turn source values into suggestions.
+
+- **Counts come from code.** The agent that fetches the data runs code at the source, or asks the hub to count; the agents that
+  write never count by hand, and the platform checks the values the report quotes against what the services returned.
+- **The platform writes the decision sections.** Where the brief carries a rule table, the platform applies it to the recorded
+  results and writes the suggestions and the coverage table itself.
+- **A report stands only when its reviewer approved it.** Otherwise it is marked not released.
+- **A report changes nothing.** Its suggestions go to a person; a program can turn the approved ones into a reviewed change.
+
+More: [writing a report brief](docs/WRITING-A-REPORT-BRIEF.md) · [how reports stay accurate](docs/HOW-REPORTS-STAY-ACCURATE.md) ·
+[report pipeline or chat?](docs/REPORT-PIPELINE-OR-CHAT.md) · [running one](docs/PROJECTS-AND-SERVICES.md)
+
 ## What it works on
 
 | Domain | You ask for | Read through | More |
@@ -108,7 +138,9 @@ In every domain the result is a change package, never an applied change. Ready-m
 
 - **Read-only, through services you run.** pAIchart stores no device, cluster or cloud credentials.
 - **Every call runs as you.** Each person has their own account and key; there is no shared platform account.
-- **An open registry.** Register any MCP service, find services by what they do, and chain them into workflows.
+- **An open registry.** Any MCP server can be a source: register it, find services by what they do, and chain them into
+  workflows. Services connect over the network with streamable HTTP; a server that only speaks stdio can be wrapped as an HTTP
+  service.
 - **Any capable AI client can drive it:** Claude Code, Claude Desktop, ChatGPT, or the web app.
 
 More: [connecting your services](docs/CONNECTING-YOUR-SERVICES.md) · [security](docs/SECURITY.md) ·
@@ -118,6 +150,7 @@ More: [connecting your services](docs/CONNECTING-YOUR-SERVICES.md) · [security]
 
 - **All documentation, by what you are doing:** [docs/README.md](docs/README.md)
 - **Releases and limits:** [changelog](docs/CHANGELOG.md) · [known limitations](docs/KNOWN-LIMITATIONS.md)
+- **Report pipelines:** [writing a brief](docs/WRITING-A-REPORT-BRIEF.md) · [how reports stay accurate](docs/HOW-REPORTS-STAY-ACCURATE.md)
 - **After installing:** [operating](docs/OPERATING.md) · [reading a run](docs/READING-A-RUN.md) ·
   [troubleshooting a run](docs/TROUBLESHOOTING-A-RUN.md)
 - **How it is built:** [how it works](docs/HOW-IT-WORKS.md) · [running it](docs/RUNNING.md) ·
