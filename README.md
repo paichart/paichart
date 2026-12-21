@@ -21,7 +21,8 @@ your systems read-only through an open MCP hub.
   receiver, in one reviewed program ([the use case](https://github.com/paichart/paichart-configs/tree/main/usecases/telemetry-export-net-k8s-r2)).
 - **From a threat to a reviewed change, in one platform.** A security report pipeline turns blocked traffic and
   threat-intelligence lookups into containment suggestions, with every count computed in code and the report reviewed against its
-  sources; a person approves; a program writes the switch change ([the use case](https://github.com/paichart/paichart-configs/tree/main/usecases/contain-ips-edge)).
+  sources; a person approves; a program writes the switch change ([the report brief](https://github.com/paichart/paichart-configs/tree/main/usecases/edge-threat-triage) ·
+  [the change](https://github.com/paichart/paichart-configs/tree/main/usecases/contain-ips-edge)).
 - **A program is a pipeline of pipelines.** Agent pipelines for network devices, Terraform, Kubernetes and observability chain
   into one graph, with a person at every gate and a final review across all of them.
 

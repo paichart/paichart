@@ -226,7 +226,8 @@ the suggestion word is your table's, and the decision is the reader's.
 
 ## A worked example
 
-A triage of every request a Cloudflare zone blocked in the last seven days, built on this skeleton, looks like this in outline:
+A triage of every request a Cloudflare zone blocked in the last seven days, built on this skeleton, looks like this in outline
+(the whole brief, as a reference example: [`edge-threat-triage`](https://github.com/paichart/paichart-configs/tree/main/usecases/edge-threat-triage)):
 
 | Part | What it holds |
 |---|---|
