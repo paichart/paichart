@@ -59,7 +59,7 @@ check('CRLF normalised, bytes otherwise exact', extractRuleParagraphs('X RULE (e
 const dir = 'cline_docs/reviews/detection-showcase-2026-12-08';
 for (const [f, labels] of [
   ['BRIEF-TRIAGE.md', ['NUMBERS RULE', 'PLAIN WORDS', 'SUMMARY RULE', 'HANDOFF FORMAT', 'DOMAIN NOTES', 'PLATFORM-WRITTEN SECTIONS']], // v4.17 (coverage-line clause; promoted 2026-12-17 with COVERAGE-COUNT-AT-SOURCE)
-  ['BRIEF-POSTURE.md', ['NUMBERS AND VALUES RULE', 'PLAIN WORDS', 'SUMMARY RULE', 'HANDOFF FORMAT', 'DOMAIN NOTES']],
+  ['BRIEF-POSTURE.md', ['NUMBERS AND VALUES RULE', 'PLAIN WORDS', 'SUMMARY RULE', 'HANDOFF FORMAT', 'ENRICHMENT COVERAGE', 'DOMAIN NOTES', 'GOOD PRACTICE', 'REPORT SHAPE']], // v6.5 (aligned counting rule, 2026-12-23; 12,268 chars → needs the 14,000 cap)
   ['BRIEF-DIGEST.md', ['NUMBERS RULE', 'PLAIN WORDS', 'SUMMARY RULE', 'HANDOFF FORMAT', 'DOMAIN NOTES', 'DISPOSITION RULES']],
 ] as const) {
   // The live briefs live in the PRIVATE repo's cline_docs/, which the public export excludes: their pins run where they exist.

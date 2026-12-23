@@ -201,3 +201,7 @@ establish the cause, say that and list what you ruled out.
 
 Lead with the answer. Use the glossary's words and explain a term the first time you use it. Give ids and commands in full,
 ready to copy. Keep it short: they are deciding something, not reading a report.
+
+When you suggest a fix, label it **Everyone** (no files to edit: run again, wait, check a service) or **Advanced** (edit a spec
+or a brief, register a service, change a platform setting), as `TROUBLESHOOTING-A-RUN.md` defines them under "Fix levels",
+and name the section of that page it comes from. Give the Everyone fix first when one exists.

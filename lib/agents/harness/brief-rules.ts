@@ -13,8 +13,9 @@
  */
 import { createHash } from 'crypto';
 
-/** Total cap on the copied paragraphs (D5). Today's triage with DISPOSITION RULES ≈ 8.5K. */
-export const BRIEF_RULES_MAX_CHARS = 12_000;
+/** Total cap on the copied paragraphs (D5). Today's triage with DISPOSITION RULES ≈ 8.5K. Raised 12,000 → 14,000 on 2026-12-23
+ *  (owner): posture v6.4 sat at 11,997 and its aligned counting rule (v6.5) needs 12,268; over the cap nothing is copied at all. */
+export const BRIEF_RULES_MAX_CHARS = 14_000;
 
 /**
  * The label shape (D4): an UPPER-CASE label at line start, then ` (`, then a parenthetical that names "every role".

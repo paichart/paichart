@@ -120,7 +120,7 @@ Replace everything in angle brackets. Keep the capitalised rule names: the agent
 naming every role — `NUMBERS RULE (applies to every role): …` — is copied by the platform word for word into each agent's prompt.
 Everything else in the brief (the steps, the code, the deliverable) reaches each agent only as the coordinating agent rewrites it.
 So: put each rule that every agent must follow in its own labelled paragraph; keep it one paragraph (bullet lines straight after it
-belong to it); keep all of them together under 12,000 characters; and do not put a label inside a code block or in bold, where it is
+belong to it); keep all of them together under 14,000 characters; and do not put a label inside a code block or in bold, where it is
 not copied. A rule written anywhere else may arrive shortened or not at all.
 
 **Let the platform write the source data (recommended since December 2026).** Put the line `SOURCE DATA: platform-written` in the

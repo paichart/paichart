@@ -6,6 +6,13 @@ first three checks answer most cases. Every term is in [GLOSSARY.md](GLOSSARY.md
 Two things a run never does: it never applies a change to your systems, and its own machinery never passes a gate. So the worst
 case is a run that stops, never one that did something you did not approve.
 
+**Fix levels.** Every fix on this page is one of two kinds:
+- **Everyone** — no files to edit: run a failed task again, launch a new run, wait for a source's daily allowance to reset,
+  check that a service is up, top up credit, read the reasons a reviewer gave.
+- **Advanced** — you change what a run reads or how the platform behaves: edit a spec or a report brief (its rules or its
+  step-1 code), register or re-seed a service, or change a platform setting, which means changing the code and deploying.
+  Do one of these only if you own that file or that install.
+
 ## First: where is the run?
 
 **1. List its tasks.** Ask your AI client, or run:
@@ -76,6 +83,29 @@ something. It is not a broken install.
    "Observability: kept files from Git or from your service").
 4. If the spec was unclear or wrong, fix the spec ([WRITING-A-SPEC.md](WRITING-A-SPEC.md)) and launch a **new** run. A program
    that has had a leg refused cannot be turned releasable in place, by design: re-running one leg does not change the result.
+
+## A report came back not released
+
+A report pipeline (`artifact-synthesis`) whose report says **not released**, or whose task's `qualityGate.outcome` is
+`needs-revision`, is the run **working**: its reviewer, or the platform's report gate, refused the draft. Nothing was changed
+anywhere.
+
+1. Read the reason. `qualityGate.reportGate.reason` on the report task says which: `verdict-not-approved` means the Publication
+   Reviewer itself refused; anything else means the platform overrode an approval. The reviewer's blocking issues are in its own
+   result: `perform(action: 'agent.results', parameters: { taskId: '<the Publication Reviewer task id>' })`, ending
+   `## VERDICT: NEEDS-REVISION` with a `Blocking issues:` line.
+2. Match the reason:
+
+| The reason says | Cause | Fix | Level |
+|---|---|---|---|
+| a number, count or word "not supported by a returned field" (for example "two" written beside a list) | the Writer counted or characterised something itself, against the brief's rules | launch a new run (the Writer usually gets it right); if it recurs, change the brief's rule or have its step-1 code return that count | Everyone, then Advanced |
+| a source "not returned" or rate-limited; a daily budget reading `remaining 0` | the source had no allowance or refused | wait for the allowance to reset (the GreyNoise service's daily budget resets at midnight UTC), check the service, launch a new run | Everyone |
+| the step-1 answer ends `--- TRUNCATED --- N more items`, or an expected row is missing | the source cut its answer at its size limit (Cloudflare's hosted server: about 24,000 characters) | cap the lists the step-1 code returns, dry-run it, launch a new run | Advanced |
+| the agents ignored the brief's every-role rules | the rule paragraphs total more than 14,000 characters, so the platform copied none ([WRITING-A-REPORT-BRIEF.md](WRITING-A-REPORT-BRIEF.md)) | shorten or move a rule paragraph | Advanced |
+| a quoted value differs from what the service returned (`quoteMismatches` above 0) | the Writer retyped a value | launch a new run | Everyone |
+
+3. A report is never fixed in place: launch a **new** run ("Launching again in the same project", below). Why the report gate
+   refuses, and what it checks: [HOW-REPORTS-STAY-ACCURATE.md](HOW-REPORTS-STAY-ACCURATE.md).
 
 ## A task failed
 

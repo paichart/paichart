@@ -32,7 +32,7 @@ Two things hold the chain together:
   coordinating agent wrote it, so its own instructions for how to end its answer still come last. The rest of the brief reaches an agent only as the coordinating
   agent rewrites it into that agent's task, so anything written another way can arrive shortened or not at all. The copy is taken when
   each agent first runs: editing the brief afterwards does not change it, and an agent can never edit a pipeline's brief. Nothing is
-  copied if the rule paragraphs add up to more than 12,000 characters or fail the platform's injection check; the run then works as
+  copied if the rule paragraphs add up to more than 14,000 characters or fail the platform's injection check; the run then works as
   before, and its record says why.
 - **How your brief reaches each agent.** No agent reads your brief directly. The coordinating agent reads it and writes each of
   the four agents its own task, in its own words. Each agent's prompt is then built from its role's instructions, that task, the

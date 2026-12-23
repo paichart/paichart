@@ -891,6 +891,7 @@ docs/walkthroughs/NETWORK-LEG-WALKTHROUGH.md
 docs/walkthroughs/OBSERVABILITY-LEG-WALKTHROUGH.md
 docs/walkthroughs/PROGRAM-WALKTHROUGH.md
 docs/walkthroughs/README.md
+docs/walkthroughs/REPORT-PIPELINE-WALKTHROUGH.md
 docs/walkthroughs/TERRAFORM-LEG-WALKTHROUGH.md
 ecosystem.config.js
 lib/admin/handlers/activity.ts
