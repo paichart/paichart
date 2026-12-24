@@ -90,6 +90,9 @@ A report pipeline (`artifact-synthesis`) whose report says **not released**, or 
 `needs-revision`, is the run **working**: its reviewer, or the platform's report gate, refused the draft. Nothing was changed
 anywhere.
 
+**Prefer to watch?** [A refused report, from finding the cause to the released run](https://www.youtube.com/watch?v=c1_drFS1l9c) (13 min)
+follows a real one.
+
 1. Read the reason. `qualityGate.reportGate.reason` on the report task says which: `verdict-not-approved` means the Publication
    Reviewer itself refused; anything else means the platform overrode an approval. The reviewer's blocking issues are in its own
    result: `perform(action: 'agent.results', parameters: { taskId: '<the Publication Reviewer task id>' })`, ending
