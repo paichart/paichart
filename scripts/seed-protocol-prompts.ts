@@ -2319,7 +2319,7 @@ Returns a preview, the artifact list, and fetch IDs. To read the full output, yo
    \`\`\`
    perform(action: "agent.results", parameters: { taskId: "<task ID>" }, verbose: true)
    \`\`\`
-2. **\`fetch(id: "artifact-<CUID>")\`** — e.g. \`fetch(id: "artifact-cmrcu9d3m000dyxkioyt1ctrl")\`. Note: fetch returns a **condensed view** and may show only a preview of the artifact body; artifacts are capped at ~100K characters per fetch, and if truncated the response includes a \`_meta.truncation\` fact. A very large artifact body is **not** fully retrievable through the connector — view it in the pAIchart app instead.
+2. **\`fetch(id: "artifact-<CUID>")\`** — e.g. \`fetch(id: "artifact-cmrcu9d3m000dyxkioyt1ctrl")\`. Note: fetch returns the artifact's full text up to ~100K characters; if it was cut, the response includes a \`_meta.truncation\` fact. View a larger artifact in the pAIchart app instead.
 
 ### What you get back
 
@@ -2372,7 +2372,7 @@ Auto-start on assign only applies to dependency-free tasks. If upstream tasks ha
 
 ### Result looks truncated
 - **A tool result inside the run** (~8 KB cap): expected — the agent is meant to handle this itself by re-reading narrower.
-- **An artifact you fetched** (~100K char cap): use \`agent.results\` with \`verbose: true\`, or view the artifact in the pAIchart app.
+- **An artifact you fetched** (~100K char cap): view it in the pAIchart app — open the task, then Agents → Artifacts. (\`agent.results\` with \`verbose: true\` has the same cap.)
 
 ### \`hitMaxTurns: true\` in qualityMetrics
 The agent hit its turn limit before it stopped needing tools. Treat the answer as potentially incomplete; consider re-running with a narrower task description or a task-specific \`prompt\` that scopes the work.
@@ -2391,7 +2391,7 @@ All agent operations are **actions on the \`perform\` entity tool** (do = \`perf
 | Run / re-run explicitly | \`perform(action: "agent.execute", parameters: { taskId })\` | yes (synchronous — see Failure Modes) |
 | Check status | \`perform(action: "agent.status", parameters: { taskId })\` | — |
 | Results preview + fetch IDs | \`perform(action: "agent.results", parameters: { taskId })\` (add \`verbose: true\` for full content) | — |
-| Fetch artifact (condensed, ~100K cap) | \`fetch(id: "artifact-<CUID>")\` | — |
+| Fetch artifact (full text, ~100K cap) | \`fetch(id: "artifact-<CUID>")\` | — |
 | Mark the task done | \`perform(action: "task.complete", parameters: { taskId, summary, confidence })\` | — |
 
 ---
@@ -4156,7 +4156,7 @@ export const PROTOCOLS: ProtocolSeed[] = [
         required: false,
       },
     },
-    version: '2.1.2', // 2026-12-08: '+ Not on an APPROVAL task' — agent.assign / configure / execute refuse an APPROVAL task (AGENT-RELEASES-GATE-BY-EXECUTION, D7; caller-read). // 2.1.1 2026-10-07: confidence-gate row states what the 50-69 retry is — one reflection pass without tools (diagnostic-retry.ts), not 'retry with feedback' (HOWTO-RETRY-FEEDBACK-FALSE). // 2026-07-14: + waitForCompletion:false prompt-return (client-timeout recovery section updated; default synchronous behavior unchanged). // 2026-07-09: v2 rewrite (Claude Desktop collab) — prerequisites-first restructure, assign-vs-configure decision tree, Failure Modes & Recovery, verified poll cadence + worked example, description-IS-the-prompt on the quick path. Corrections applied vs the draft: retry-while-running is a 409 not a duplicate (active-execution unique index); priority accepts URGENT (convention reserves it for POV/agent level); verbose can overflow on very large results. // 1.1.0 2026-07-08: +BYOK note. // new single-agent HOWTO.
+    version: '2.1.4', // 2026-12-24: two lines 2.1.3 missed (§ 6 cut-artifact tip names the web app; § 7 table 'condensed' → 'full text'). // 2.1.3 2026-12-24: fetch returns an artifact in full up to the cap (was 'may show only a preview'; caller-read). // 2.1.2 2026-12-08: '+ Not on an APPROVAL task' — agent.assign / configure / execute refuse an APPROVAL task (AGENT-RELEASES-GATE-BY-EXECUTION, D7; caller-read). // 2.1.1 2026-10-07: confidence-gate row states what the 50-69 retry is — one reflection pass without tools (diagnostic-retry.ts), not 'retry with feedback' (HOWTO-RETRY-FEEDBACK-FALSE). // 2026-07-14: + waitForCompletion:false prompt-return (client-timeout recovery section updated; default synchronous behavior unchanged). // 2026-07-09: v2 rewrite (Claude Desktop collab) — prerequisites-first restructure, assign-vs-configure decision tree, Failure Modes & Recovery, verified poll cadence + worked example, description-IS-the-prompt on the quick path. Corrections applied vs the draft: retry-while-running is a 409 not a duplicate (active-execution unique index); priority accepts URGENT (convention reserves it for POV/agent level); verbose can overflow on very large results. // 1.1.0 2026-07-08: +BYOK note. // new single-agent HOWTO.
     estimatedTime: 300,
     createdBy: SEED_OWNER,
   },

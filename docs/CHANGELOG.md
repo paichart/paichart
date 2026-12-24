@@ -26,6 +26,8 @@ the version it used on each execution, so you can tell which text produced a pac
 
 ### Operating
 
+- **`fetch` returns a whole report.** Fetching an artifact returned only about its first 200 characters, whatever its size. It now
+  returns the stored text, up to 100,000 characters; a longer one says how much was returned and points to the web app.
 - **`report:gate` waits for the plan.** Read while the program is still creating its legs, a plan gate now says "still planning"
   and counts nothing, instead of reporting a short plan as ready.
 - **The artifact viewer opens a pipeline's `report.md`** instead of its `pipeline-index.json`.

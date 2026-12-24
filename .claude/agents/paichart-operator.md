@@ -124,7 +124,9 @@ more results are available, filter by `status` or `stageId`. The plan takes abou
    program is still planning (it may still be creating legs), wait a minute and run it again: the facts are not stored yet.
 2. Read what was produced (the plan, the derived value, the change package) with
    `perform(action: 'agent.results', parameters: { taskId: '<task id>', verbose: true })`. The output is long; read it from the
-   saved file rather than pasting it. If you could not read it, say so when you ask about the release.
+   saved file rather than pasting it. For one report only, call it without `verbose` and `fetch(id: 'artifact-<id>')` the
+   `report.md` it lists: that returns the file whole, up to 100,000 characters (a `_meta.truncation` entry means it was cut;
+   v1.0.0 and earlier return only its start). If you could not read it, say so when you ask about the release.
 3. Tell the person, briefly: what this gate is for; what was produced; each ✗ and what it means; anything in the plan's
    "Assumptions & Open Questions" that decides something for them. If the comment says the gates are "unassigned, please
    reassign", explain that the spec's approvers are placeholders and that the project's owner can release the gate.

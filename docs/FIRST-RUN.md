@@ -124,8 +124,10 @@ Type each call to Claude Code (any directory), or simply ask for it in plain wor
    `(protocol: …)` (the tasks of type `PIPELINE`). **To read the plan itself**, in the web app open **Projects** → your project → the task whose title starts *Produce program
    plan* → **Agents → Artifacts** — the easiest way — or ask for
    `perform(action: 'agent.results', parameters: { taskId: '<Program Architect task id>', verbose: true })` (long: 60,000 to
-   100,000 characters, more than an AI client shows in one go — Claude saves it to a file and reads it from there). (The comment also
-   offers a `fetch(id: …)` line; on some versions that id does not resolve — use one of the two ways above.) The comment may
+   100,000 characters, more than an AI client shows in one go — Claude saves it to a file and reads it from there). For the report
+   alone, run the same call without `verbose`, then `fetch(id: 'artifact-<id>')` with the id it lists beside `report.md`: `fetch`
+   returns that file whole, up to 100,000 characters (v1.0.0 and earlier return only its start). (The comment also offers a
+   `fetch(id: …)` line; on some versions that id does not resolve — take the id from `agent.results`.) The comment may
    say the gates are **unassigned, please reassign**: that is because the spec's approvers are placeholders. You do not need
    to reassign anything — as the project's owner you can release each gate yourself. The plan should show **two legs — a value leg and a
    change leg — and three gates**. `npm run report:gate -- <gate id>` (run in `~/paichart`) prints what to check, from stored facts. Then:

@@ -66,13 +66,16 @@ console.log('── Part A: behavioral (pure methods) ──\n');
   }
 }
 
-// A4 — artifact recovery is an HONEST DEAD-END: no false tool promise
+// A4 — artifact: the hint shows ONLY when the body was cut, states the real counts and names the web app (2026-12-24)
 {
-  const steps = h.getNextStepsForResource('artifact', { id: 'a1', title: 'Big Report' }).join(' ');
-  const honest = /not retrievable in full through the connector/i.test(steps);
-  const noFalsePromise = !/agent\.results|pov\.details|search\(/.test(steps);
-  if (honest && noFalsePromise) pass('A4 artifact case = honest dead-end, names NO recovery tool');
-  else fail('A4 artifact case wrong', `honest=${honest} noFalsePromise=${noFalsePromise} :: ${steps.slice(0, 160)}`);
+  const cut = h.getNextStepsForResource('artifact', { id: 'a1', title: 'Big Report' },
+    { truncated: true, returnedChars: 100000, totalChars: 120020 }).join(' ');
+  const whole = h.getNextStepsForResource('artifact', { id: 'a1', title: 'Report' }, null).join(' ');
+  const honest = /Returned 100000 of 120020 characters/.test(cut) && /web app/.test(cut);
+  const noFalsePromise = !/agent\.results|pov\.details|search\(/.test(cut);
+  const silent = !/characters|web app|truncat/i.test(whole);
+  if (honest && noFalsePromise && silent) pass('A4 artifact hint: real counts + web app when cut; nothing when whole');
+  else fail('A4 artifact case wrong', `honest=${honest} noFalsePromise=${noFalsePromise} silent=${silent} :: ${cut.slice(0, 160)}`);
 }
 
 // A5 — the correct per-type recoveries are unchanged
@@ -103,6 +106,70 @@ console.log('\n── Part B: static integration (centralized chokepoint) ──
   else fail('B3 old marker still present');
 }
 
+// Part C drives handleFetch itself: until 2026-12-24 a field sanitizer cut every body to 200 characters AFTER the cap,
+// and Parts A/B stayed green because they never looked at the finished reply.
+async function partC(): Promise<void> {
+  console.log('\n── Part C: the finished reply (handleFetch, stubbed prisma) ──\n');
+  const ID = `c${'a'.repeat(24)}`;
+  type Stub = { reply: any; isError: boolean; contentReads: number; accessWhere: any };
+  const drive = async (type: 'artifact' | 'task', row: Record<string, unknown>, opts: { allowed?: boolean; role?: string } = {}): Promise<Stub> => {
+    const handler = new ChatGPTConnectorHandler();
+    let contentReads = 0;
+    let accessWhere: any = null;
+    const model = {
+      findFirst: async (q: any) => { accessWhere = q.where; return opts.allowed === false ? null : { id: ID }; },
+      findUnique: async () => { contentReads++; return { id: ID, ...row }; },
+    };
+    handler.prisma = { agentArtifact: model, task: model, agentExecution: { findMany: async () => [] } };
+    const user = { id: ID, userId: ID, role: opts.role || 'USER' };
+    const r = await handler.handleFetch({ id: `${type}-${ID}` }, { user, userId: ID, role: user.role });
+    return { reply: JSON.parse(r.content[0].text), isError: r.isError === true, contentReads, accessWhere };
+  };
+  const artifact = (content: string) => ({
+    name: 'report.md', type: 'text/markdown', content, createdAt: new Date(0), executionId: ID,
+    execution: { id: ID, taskId: ID, status: 'SUCCESS' },
+  });
+  const steps = (s: Stub) => (s.reply._meta?.nextSteps || []).join(' ');
+  const line = `| a & b | <x> "y" 'z' |\n`;
+
+  { // C1 — a whole report comes back exactly as stored
+    const stored = `## Posture table\n${line.repeat(900)}`;
+    const s = await drive('artifact', artifact(stored));
+    if (stored.length > 19000 && s.reply.text === stored && !s.reply._meta.truncation && !/web app/.test(steps(s))) pass(`C1 ${stored.length}-char report returned exactly as stored, no truncation fact or hint`);
+    else fail('C1 report altered or cut', `stored=${stored.length} returned=${s.reply.text?.length}`);
+  }
+  { // C2 — the validation banner goes in front; the stored text follows it unchanged
+    const stored = `## Validation Steps\n${line.repeat(900)}`;
+    const s = await drive('artifact', artifact(stored));
+    if (s.reply.text.length > stored.length && s.reply.text.endsWith(stored) && s.reply.metadata.validationProvenance) pass('C2 banner + exact stored text');
+    else fail('C2 banner case altered', `stored=${stored.length} returned=${s.reply.text?.length}`);
+  }
+  { // C3 — over the cap: the fact describes what was really returned
+    const stored = 'x'.repeat(120020);
+    const s = await drive('artifact', artifact(stored));
+    const t = s.reply._meta.truncation;
+    const body = String(s.reply.text).split('\n\n--- [Truncated')[0];
+    if (t?.returnedChars === 100000 && t?.totalChars === 120020 && body.length === t.returnedChars && /Returned 100000 of 120020/.test(steps(s))) pass('C3 over-cap → true fact, hint shown');
+    else fail('C3 over-cap fact is false', `fact=${JSON.stringify(t)} body=${body.length}`);
+  }
+  { // C4 — no access: not found, and the content was never read
+    const s = await drive('artifact', artifact('secret body'), { allowed: false });
+    if (s.isError && s.reply._meta.errorType === 'NOT_FOUND' && s.contentReads === 0 && !JSON.stringify(s.reply).includes('secret body')) pass('C4 denied → NOT_FOUND, content never queried');
+    else fail('C4 denied caller', `isError=${s.isError} reads=${s.contentReads}`);
+  }
+  { // C5 — a demo user is held to the demo-aware project filter
+    const s = await drive('artifact', artifact('secret body'), { allowed: false, role: 'DEMO_USER' });
+    if (s.isError && s.contentReads === 0 && /isDemo/.test(JSON.stringify(s.accessWhere))) pass('C5 DEMO_USER denied through the isDemo-aware filter');
+    else fail('C5 demo user', `isError=${s.isError} reads=${s.contentReads} where=${JSON.stringify(s.accessWhere)?.slice(0, 120)}`);
+  }
+  { // C6 — scope pin: other types keep today's field sanitizer (register: FETCH-BODY-CUT-OTHER-TYPES)
+    const s = await drive('task', { title: 'T', description: '<script>alert(1)</script>', status: 'OPEN', priority: 'HIGH', agentExecutions: [], createdAt: new Date(0), updatedAt: new Date(0) });
+    if (!s.isError && typeof s.reply.text === 'string' && !s.reply.text.includes('<script>')) pass('C6 task body still escaped');
+    else fail('C6 task body', JSON.stringify(s.reply).slice(0, 200));
+  }
+}
+
+partC().catch((e) => fail('Part C threw', String(e))).then(() => {
 console.log(`\n${'─'.repeat(60)}`);
 console.log(`Results: ✅ ${passed} passed, ${failed ? '❌ ' + failed + ' failed' : '0 failed'}`);
 if (failed > 0) { console.log('\nFailures:\n  • ' + failures.join('\n  • ')); process.exit(1); }
@@ -110,3 +177,4 @@ console.log('✅ connector truncation-signal suite passed\n');
 // Force a clean exit: the handler lazily created a Prisma pool (fake DATABASE_URL stub)
 // whose async connect failure would otherwise dirty the exit code. Assertions are done.
 process.exit(0);
+});
