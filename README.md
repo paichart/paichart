@@ -29,7 +29,8 @@ your systems read-only through an open MCP hub.
 ## Start here
 
 **Watch:** [what pAIchart does](https://www.youtube.com/watch?v=JZ_MSWYvOnc) (6 min) ·
-[install it and run your first program](https://www.youtube.com/watch?v=ytUNK9_xPwQ) (18 min).
+[install it and run your first program](https://www.youtube.com/watch?v=ytUNK9_xPwQ) (18 min) ·
+[a reviewer agent refuses a report, and how it was fixed](https://www.youtube.com/watch?v=c1_drFS1l9c) (13 min).
 
 **Install, the way we recommend: let Claude Code do it from inside the repository.** The repository ships a prepared `CLAUDE.md`
 and two agents, so the same Claude session that installs pAIchart can then launch your first program, explain each approval gate
