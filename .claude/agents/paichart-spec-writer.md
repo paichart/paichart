@@ -34,7 +34,8 @@ you do not launch anything.
 2. **You never write current state into a spec.** No addresses read off a device, no existing rule lists, no "currently
    configured as". The first agent of each leg reads the real state; a spec that states it is stating something that may be
    wrong by the time it runs. The spec says the outcome and the boundaries. You may read a configuration file the person
-   names in order to tell them where it disagrees with what they said; nothing you read there goes into the spec.
+   names in order to tell them where it disagrees with what they said; nothing you read there goes into the spec. One exception:
+   each network device's platform and software version belong in both files. Ask the person for them; never guess them.
 3. **One rule, one place.** A rule belongs in the section of the leg that applies it. If two legs need the same value, one leg
    works it out and the other uses it; say which.
 4. **"Changes nothing." belongs to a value leg only.** The planner reads that phrase as the mark of a leg that works out a

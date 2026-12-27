@@ -196,8 +196,14 @@ When a service's descriptor changes, delete the service and register it again. M
 ### Proven on Arista EOS only
 
 Network pipelines have been run against live devices of one platform family, Arista EOS. Other vendors are designed for but not
-yet proven on live devices. Read the first packages for another vendor with extra care. More: [PIPELINES.md](PIPELINES.md),
-"Network: kept device configurations".
+yet proven on live devices. Read the first packages for another vendor with extra care, and state each device's platform and
+software version in the spec. More: [NETWORK-SERVICE.md](NETWORK-SERVICE.md), "Other vendors".
+
+### FortiOS secrets are not redacted
+
+The redactor does not recognise Fortinet FortiOS secret lines (`set password ENC …`, `set psksecret …`, an SNMP community's
+`set name …`). They would be shown to the agents and stored with the run as written. **What to do.** Remove those values from the
+copy in Git before a run reads it, and do not declare a live read of a FortiOS device.
 
 <!-- Source: docs/PIPELINES.md "Which devices to list" (several network change legs can share one block; different lines for the
      same switch are not supported yet); docs/PROGRAMS.md §4. -->

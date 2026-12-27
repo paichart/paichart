@@ -41,7 +41,7 @@ Two things to know about the sanitizer:
 - **Never act on the in-band `[NEUTRALIZED-INJECTION:…]` marker.** Device output that contains that literal passes through
   unchanged, so an attacker can forge it. Go by the recorded fields.
 
-One thing to know about the redactor:
+What to know about the redactor:
 
 - **Kubernetes values it redacts, and what it still does not:** in a Kubernetes object a run reads, the redactor removes the
   value of an environment variable whose name marks it as a credential (`PASSWORD`, `API_KEY`, a cloud secret key…), the token
@@ -72,6 +72,10 @@ One thing to know about the redactor:
   characters, or with no digit or symbol) in a `set`, `if` or `map`, and the entries of a `map` block that come AFTER a line
   containing a brace (a quoted regex entry with a `{n}` quantifier ends the block for the redactor). Reference a secret
   (`$variable`, `${env:NAME}`) instead of writing it and none of these arise.
+
+- **Network configurations:** the redactor's device rules were proven on Arista EOS. It does **not** recognise Fortinet FortiOS
+  secrets (`set password ENC …`, `set psksecret …`, an SNMP community's `set name …`): remove those values before a run reads the
+  file. See [NETWORK-SERVICE.md](NETWORK-SERVICE.md), "Other vendors".
 
 **What a file comparison can quote** (observability, from observability-config 1.12.0). When a leg keeps a config file from Git
 and also reads its served copy, the platform compares the two and shows the leg's Architect and Reviewer the lines that differ

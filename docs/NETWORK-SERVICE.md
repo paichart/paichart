@@ -107,10 +107,71 @@ under the same block.
 - **It is a warning, never a block.** A difference does not stop the run.
 - **Some listed lines are rendering differences**, not real ones: a device prints its configuration in its own order and style,
   and a default may be shown or left out. pAIchart does not guess which is which, and names no cause.
+- **Each listed line has a kind**, which says where the device has it:
+
+  | Kind | Meaning |
+  |---|---|
+  | `inside-sub-block` | the device has the line, inside a smaller block within the one your file puts it in |
+  | `moved` | the device has the line, under a different block |
+  | `absent-on-device` | the device does not have the line at all |
+
+  `inside-sub-block` was added for one Arista habit, shown under "The lab switches" below. The rule reads only the
+  shape of the two texts and knows no vendor, so it applies to any platform that does the same.
 - **It changes how the package tells you to apply.** Since network-provisioning 1.27.0, when the fact lists any line for a
   device, the package applies that device **incrementally** (only the changed lines, in a configuration session), or first
   brings the Git file in line with the device; never a whole-file load. Loading the whole Git file onto a device that differs
   from it could remove something the device needs, and the change reviewer refuses a package that does.
+
+## The lab switches, and why they are Arista
+
+The network use cases that read a running device were tested on **Arista cEOS**, Arista's switch software in a container. We chose
+it for two reasons: Arista lets you download it free once you register, so you can build the same lab, and its configuration
+looks much like Cisco IOS, so the examples are easy to follow if you know IOS. The recipe is in `usecases/network-lab/`; you supply
+the image. (`arista_ceos` in its topology file is the lab tool containerlab's own name for that switch.)
+
+**The file you load and the configuration it shows are not identical.** Load this startup file:
+
+```
+router bgp 65002
+   network 10.99.0.2/32
+   !
+   address-family ipv4
+      neighbor 10.0.12.1 activate
+```
+
+and the running switch shows the `network` line inside the address family:
+
+```
+router bgp 65002
+   !
+   address-family ipv4
+      neighbor 10.0.12.1 activate
+      network 10.99.0.2/32
+```
+
+Nothing is wrong: it is the same configuration, printed in another place. The comparison reports such a line as
+`inside-sub-block`, with both positions, not as missing. It still counts as a difference, so the package applies that device
+incrementally, which is safe either way. Expect to see it on the `git-live/` use cases.
+
+## Other vendors
+
+pAIchart's agents and code name no vendor, but **only Arista EOS has been proven on running devices**. For anything else, start
+with Git files only, read the first packages with extra care, and have the device check the syntax before you commit.
+
+- **State the platform and the software version of every device**, in `topology.json` and in the leg's section of the spec. Syntax
+  changes between versions, and a Git file does not always say which one it came from.
+  [WRITING-A-SPEC.md](WRITING-A-SPEC.md), Part 1a, shows how.
+- **Fortinet FortiOS looks like a good fit and is untested.** Its whole configuration is plain text in clear nested blocks, and in
+  a small made-up sample the comparison read those blocks correctly. No pipeline has run on a FortiOS configuration yet. Two
+  cautions:
+  - **Versions differ**, so the version matters more than usual. A FortiOS backup states the model and version in its first line
+    (`#config-version=…`): keep that line in the file.
+  - **Take the secrets out first.** The redactor does not recognise FortiOS secrets: `set password ENC …`, `set psksecret …`,
+    an SNMP community's `set name …` and similar lines are read, shown to the agents and stored as written. Remove those values
+    from the copy in Git, and do not declare a `device-read` or `live-read` line for a FortiOS device.
+
+If you try another vendor, [tell us what happened](https://github.com/paichart/paichart/issues/new/choose), with the platform and
+version and no real configuration. That is how the next vendor gets proven.
 
 ## What you get back
 

@@ -12,7 +12,7 @@ not need it to install or run pAIchart.
 | Document | What it gives you |
 |---|---|
 | [INSTALL.md](INSTALL.md) | Every command, in order, from a bare Ubuntu 24.04 machine to Claude Code talking to your own pAIchart. About an hour. |
-| [FIRST-RUN.md](FIRST-RUN.md) | See a finished run, run the same one on your install with nothing but the configs repository, then a bigger example. |
+| [FIRST-RUN.md](FIRST-RUN.md) | See a finished run, run the same one on your install with nothing but the configs repository, then a bigger example and a list of others that need no lab. |
 | [RUNNING.md](RUNNING.md) | Reference for how pAIchart runs: the two processes, roles, `APP_BASE_URL`, registering services on your own network, production notes — and a short development-mode quick start. |
 | [VERIFYING-SELF-HOST.md](VERIFYING-SELF-HOST.md) | Checks that prove your install owns its identity: every token and OAuth document comes from your own `APP_BASE_URL`. |
 
@@ -24,7 +24,8 @@ to a standard user, you cannot create or edit projects or run agents. Choose **E
 program in which one pipeline works out a free address and a second writes the switch change that uses it. It is the same use case
 you can run on your own install: [FIRST-RUN.md](FIRST-RUN.md) gives every call. It is
 [`loopback-ceos2/git-only`](https://github.com/paichart/paichart-configs/tree/main/usecases/loopback-ceos2) in the configs
-repository, and needs nothing but the files in that repository.
+repository, and needs nothing but the files in that repository. More examples to run:
+[the configs repository's README](https://github.com/paichart/paichart-configs/blob/main/README.md).
 
 ## Administer
 
@@ -64,7 +65,7 @@ repository, and needs nothing but the files in that repository.
 | [Troubleshooting a run](TROUBLESHOOTING-A-RUN.md) | A run has stopped, or you cannot tell whether it has: where it is, why, and what to do. |
 | [Known limitations](KNOWN-LIMITATIONS.md) | What pAIchart does not do or check yet, when you would meet each limit, and what to do instead. |
 | [GLOSSARY.md](GLOSSARY.md) | Every term these documents use, in plain words. |
-| [Walkthroughs](walkthroughs/README.md) | One guided tour per domain (network, Kubernetes, Terraform, observability) and one of a whole program. |
+| [Walkthroughs](walkthroughs/README.md) | One guided tour per domain (network, Kubernetes, Terraform, observability) and one of a whole program, and one of a [report pipeline](walkthroughs/REPORT-PIPELINE-WALKTHROUGH.md). |
 
 ## Two agents that help (Claude Code)
 
@@ -80,10 +81,13 @@ They are in the clone's `.claude/agents/`. To use them from any directory: `mkdi
 | Document | What it gives you |
 |---|---|
 | [Program spec checklist](WRITING-A-SPEC.md) | What a hand-written `requirements.md` must answer, and the checks to run on it before a launch. |
-| [paichart-configs](https://github.com/paichart/paichart-configs) | The configuration files of record and the released use cases; copy the shape of one. |
-| [Use cases](../usecases/README.md) | The lab environments and use cases that ship in this repository. |
+| [paichart-configs](https://github.com/paichart/paichart-configs/blob/main/README.md) | The configuration files of record and the released use cases. Run a `git-only/` one as it is, or copy its shape. |
+| [Use cases](../usecases/README.md) | The labs (rigs) you can build for the `git-live/` and `live/` variants, each with its read-only service. |
 
 ## Contribute and extend
+
+pAIchart is at v1.0.0 and feedback is welcome: [open an issue](https://github.com/paichart/paichart/issues/new/choose) for a
+problem, an unclear page, or a vendor you want to use it with. Issues are public: leave out real configurations and secrets.
 
 | Document | What it gives you |
 |---|---|

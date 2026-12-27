@@ -351,7 +351,7 @@ mode 600) and is never sent to pAIchart's agents.
 Copy the token when GitHub shows it; it is shown once.
 
 **2. Tell the hub which repo it may read (the pin).** The hub's `.env` (copied from `.env.example`) already sets
-`GIT_FILE_SOURCE_PIN=paichart/paichart-configs`, so you can run its network use cases as is. To read your own repo, change it
+`GIT_FILE_SOURCE_PIN=paichart/paichart-configs`, so you can run its `git-only/` use cases as is. To read your own repo, change it
 to `<owner>/<repo>` and restart the hub (`sudo systemctl restart paichart-mcp`). Agents can read **only** that repo through this service; the pin, not the
 token, is the boundary. The repo **must have a `main` branch** (a read that names no branch is read as `main`), and protect it:
 it is what every run reads. The full rules
@@ -381,8 +381,8 @@ Same rule as 9b: run the seed from the clone you are testing.
    `main`."* (with the shipped pin: owner `paichart`, repo `paichart-configs`, path `network/base/ceos2-startup.cfg`) → the file's text and the commit it was read at. The commit is inside the resource address (`…/sha/<commit>/contents/…`); the SHA
    beside the text is the file's own blob SHA, not the commit.
 2. The same call with any other repo → refused: "repo is outside the file source pin" (logged as `PINNED_ARGUMENT`). That refusal is the pin working.
-3. *"Through the hub, ask github-service to `get_file_contents` owner `paichart`, repo `paichart-configs`, path
-   `usecases/loopback-ceos2/git-only/requirements.md`, ref `main`."* — this is the call your first run's Program Architect makes to
+3. *"Through the hub, ask github-service to `get_file_contents` for
+   `paichart/paichart-configs/usecases/loopback-ceos2/git-only/requirements.md` (owner, repo, then the path), ref `main`."* — this is the call your first run's Program Architect makes to
    read its spec. **Check the text contains the spec's `## Device sources` lines** (`ceos1: git-file — service github-service ; …`,
    `ceos2: …`). They prove you are reading the spec your first run launches ([FIRST-RUN.md](FIRST-RUN.md), section 2).
 

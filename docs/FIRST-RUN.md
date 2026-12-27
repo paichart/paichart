@@ -1,6 +1,6 @@
 # Your first run
 
-Look at a finished run (section 1), run the same one yourself (section 2), then try a bigger one (section 4, no lab needed); section 3 is reference for every run. Words used here (all of them, and more,
+Look at a finished run (section 1), run the same one yourself (section 2), then try a bigger one (section 4) and others (section 5), no lab needed; section 3 is reference for every run. Words used here (all of them, and more,
 are in [GLOSSARY.md](GLOSSARY.md)): a **pipeline** is one
 chain of agents (harvest the current state → design → author → review) that produces one reviewed change package or one
 checked value. A **program** is several pipelines coordinated as one change; each pipeline in a program is called a **leg**. A
@@ -288,6 +288,32 @@ What differs from the first run:
 The release is still your decision. A run can show every leg approved and the final review approved and still record
 `programReleasable: false` on a mechanical check. Read the facts ([READING-A-RUN.md](READING-A-RUN.md)), not the adjectives.
 
+## 5. More examples you can run
+
+The [paichart-configs README](https://github.com/paichart/paichart-configs/blob/main/README.md) is the place to find them. Every use case
+there has its own README: what it needs, what to replace before you launch, and what a successful run looks like.
+
+**Start with the `git-only/` variants.** They read files from that repository and nothing else, so the install you already have is
+enough. All of these have released:
+
+| Use case | What it does |
+|---|---|
+| [`loopback-ceos2`](https://github.com/paichart/paichart-configs/tree/main/usecases/loopback-ceos2) | your first run (section 2) |
+| [`ssh-access-triangle`](https://github.com/paichart/paichart-configs/tree/main/usecases/ssh-access-triangle) | one leg adds an SSH allowlist on three switches |
+| [`contain-ips-edge`](https://github.com/paichart/paichart-configs/tree/main/usecases/contain-ips-edge) | one leg blocks two addresses at the edge switch |
+| [`firewall-partner-path-r2`](https://github.com/paichart/paichart-configs/tree/main/usecases/firewall-partner-path-r2) | two network legs, a value passed between them (section 4) |
+| [`terraform-archive-owner-tag`](https://github.com/paichart/paichart-configs/tree/main/usecases/terraform-archive-owner-tag) | one Terraform leg adds a tag to a bucket |
+| [`telemetry-export-net-k8s-r2`](https://github.com/paichart/paichart-configs/tree/main/usecases/telemetry-export-net-k8s-r2) | a network leg works out an address range; a Kubernetes leg admits only that range |
+
+Launch each one as in section 2, in a new project. The approvers named in a spec are not on your team, so its gates come to you as
+the project's owner.
+
+**The `git-live/` and `live/` variants need a rig**: real or virtual systems you run, behind a read-only service. You can build one
+from the recipes in this repository: [network](../usecases/network-lab/), [Kubernetes](../usecases/kubernetes-lab/),
+[Terraform](../usecases/terraform-lab/) and [observability](../usecases/observability-lab/). The network rig uses Arista's virtual
+switch; [why, and one thing to know about it](NETWORK-SERVICE.md#the-lab-switches-and-why-they-are-arista). A live spec names our
+service's descriptor, so copy the use case into your own repository and put your descriptor's URL in it first.
+
 ## Next
 
 - Two quick things to say to Claude Code, now that a project exists: *"Which pAIchart hub am I connected to, and as whom?"* and,
@@ -298,7 +324,9 @@ The release is still your decision. A run can show every leg approved and the fi
   change of your own. Put them in the repository `GIT_FILE_SOURCE_PIN` names (the plan step then reads them through the Git file
   source) or in any public repository (read through the browser service). If a leg reads configuration files from Git, those
   files must be in the repository `GIT_FILE_SOURCE_PIN` names.
-- [Other use cases](https://github.com/paichart/paichart-configs/tree/main/usecases) in the configs repository.
+- **Tell us how it went.** pAIchart is at v1.0.0 and your feedback shapes what comes next: a step that failed, a page that was
+  unclear, a vendor or a system you want to use it with. [Open an issue](https://github.com/paichart/paichart/issues/new/choose).
+  Issues are public, so leave out real configurations, addresses and secrets.
 - See what a full cloud security program could look like: say *"/prompt cloud_security_posture_plan"* (or pick it from the
   prompt list). It builds a plan project, one phase per cloud (AWS, Azure, Google Cloud), each against its own framework, with every
   task naming the MCP server that would answer it. It creates records only: nothing is installed or run, and the servers it names

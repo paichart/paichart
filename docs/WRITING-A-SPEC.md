@@ -22,7 +22,7 @@ plan you approve at the first gate. *Package*: what a leg that changes something
 
 ## Part 1. The shape that has released
 
-**Examples to copy from — released, in `paichart/paichart-configs`, `usecases/`** (each variant directory is a complete program
+**Examples to copy from — released, in [`paichart/paichart-configs`](https://github.com/paichart/paichart-configs/blob/main/README.md), `usecases/`** (each variant directory is a complete program
 input; the README says what must be running, which values are placeholders and what success looks like):
 - `loopback-ceos2/` — a value leg then a change leg, three gates; released `git-only/` 2026-11-11 and `git-live/` 2026-11-11.
 - `firewall-partner-path-r2/` — two change legs sharing one Device sources block, a value handed from the first to the second,
@@ -31,6 +31,8 @@ input; the README says what must be running, which values are placeholders and w
 
 - `ssh-access-triangle/` — one change leg that adds an access rule on three switches; released `git-only/`.
   The Tier 2 access caution applies.
+- `terraform-archive-owner-tag/` — one Terraform change leg; `telemetry-export-net-k8s-r2/` — a network value leg, then a
+  Kubernetes change leg. Both released `git-only/` and `git-live/`.
 
 Prepared, not yet released: `igp-migration-2node-r18/live` (a person applies each phase between legs).
 
@@ -98,11 +100,22 @@ It is written by hand, it repeats facts the spec states, and until now no check 
 | Key | What it holds |
 |---|---|
 | `name`, `description` | the program's name and one line on what it is |
-| the devices or targets | the same names the spec uses |
+| the devices or targets | the same names the spec uses. For a network device also its `platform` and `os_version` (below) |
 | the config repository | owner, repository and the file paths the spec's Device sources blocks name |
 | `readOnlyServices` | the read-only service address each leg's "Connection surfaces" sentence points to |
 | fixed values | pools and names the spec also states |
 | which leg feeds which, and the value handed on (an `interdependency` block) | welcome; the planner uses it to sequence the legs. The spec states the same dependency in the consuming leg's heading |
+
+**State each network device's platform and software version**, for example:
+
+```json
+{ "name": "fw1", "kind": "firewall", "platform": "fortios", "os_version": "7.4.4" }
+```
+
+Configuration syntax differs between vendors and between versions of one vendor, and a Git file may not say which version it came
+from. Say it in the spec too, in one sentence in the section of the leg that changes the device ("fw1 runs FortiOS 7.4.4"). No check
+requires it today, and the oldest released examples leave it out. It matters most on any platform other than Arista EOS, the only one
+proven so far ([NETWORK-SERVICE.md](NETWORK-SERVICE.md), "Other vendors").
 
 **Three rules.**
 1. **State no decision, rule or assumption in the topology that the spec does not also state.** Gate reviewers read the spec.

@@ -37,7 +37,7 @@ Each arrow is a **dependency**: a node starts only when everything pointing into
 ## Stop 1 — The design files (requirements.md and topology.json)
 
 **Where:** the two URLs in the program task's description, published in the `paichart-configs` repository under
-`usecases/telemetry-export-held/`. They are not stored in the platform; the Architect fetches them.
+[`telemetry-export-held`](https://github.com/paichart/paichart-configs/tree/main/usecases/telemetry-export-held). They are not stored in the platform; the Architect fetches them.
 
 **requirements.program.md** (about 45K characters) is the *change request, written once*:
 - **Program scope:** four legs; each is a distinct domain; applying anything is out of scope.
