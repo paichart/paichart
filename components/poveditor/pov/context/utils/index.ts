@@ -4,4 +4,5 @@
 
 export * from './api';
 export * from './normalizer';
+export * from './savePayload';
 export * from './validation';

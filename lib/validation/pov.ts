@@ -215,8 +215,9 @@ export const UpdatePOVSchemaComprehensive = z.object({
   // Nested stage updates
   stages: FormField.optional(z.array(z.object({
     id: FormField.optionalString(50),
+    // description limit = MCP stage.create: the editor sends every stage back, so a lower limit here blocks the whole save
     name: z.string().min(1).max(FIELD_LIMITS.NAME),
-    description: FormField.optionalString(FIELD_LIMITS.MODERATE_TEXT),
+    description: FormField.optionalString(FIELD_LIMITS.METADATA),
     status: FormField.optional(z.nativeEnum(StageStatus)).transform(val => val ?? StageStatus.PENDING),
     order: z.number().int().min(0),
     phaseId: FormField.optionalCUID('phase ID')
@@ -236,8 +237,9 @@ export const UpdatePOVSchemaComprehensive = z.object({
   // Nested phase updates
   phases: FormField.optional(z.array(z.object({
     id: FormField.optionalCUID('phase ID'),
+    // description limit = MCP pov.create phases (same reason as stages above)
     name: z.string().min(1).max(FIELD_LIMITS.NAME),
-    description: FormField.optionalString(FIELD_LIMITS.MODERATE_TEXT),
+    description: FormField.optionalString(FIELD_LIMITS.DESCRIPTION),
     // Use PrismaEnum to prevent BC75 sibling drift — Prisma Phase.type is PhaseType (default PLANNING)
     type: PrismaEnum.phaseType,
     order: z.number().int().min(0),
@@ -443,7 +445,7 @@ export const CreateStageSchema = z.object({
   // SECURITY (2026-05-14 bug-class sweep, sibling to POV bypass): description
   // promoted from FormField.optionalString to InjectionSafeOptional so XSS /
   // prompt-injection refine fires. Stage description renders in POV editor UI.
-  description: InjectionSafeOptional(FIELD_LIMITS.DESCRIPTION, 'Stage description'),
+  description: InjectionSafeOptional(FIELD_LIMITS.METADATA, 'Stage description'),
   status: PrismaEnum.stageStatus.default('PENDING'),
   type: z.enum(['MILESTONE', 'DELIVERABLE', 'APPROVAL', 'CUSTOM']).optional(),
   order: z.number().int().min(0).max(1000000).optional(),  // Match MCP validation (supports 1000 increment pattern)

@@ -682,6 +682,7 @@ components/poveditor/pov/context/types/index.ts
 components/poveditor/pov/context/utils/api.ts
 components/poveditor/pov/context/utils/index.ts
 components/poveditor/pov/context/utils/normalizer.ts
+components/poveditor/pov/context/utils/savePayload.ts
 components/poveditor/pov/context/utils/taskDependencies.ts
 components/poveditor/pov/context/utils/templateApi.ts
 components/poveditor/pov/context/utils/validation.ts
@@ -2124,6 +2125,7 @@ scripts/test-post-completion-rescue.ts
 scripts/test-pov-create-direct-path.ts
 scripts/test-pov-create-status.ts
 scripts/test-pov-cross-tenant-p1.ts
+scripts/test-pov-editor-save-payload.ts
 scripts/test-pov-field-filtering.ts
 scripts/test-pov-metadata-merge-behavioral.ts
 scripts/test-pov-metadata-merge.ts

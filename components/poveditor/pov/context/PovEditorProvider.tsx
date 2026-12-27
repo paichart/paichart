@@ -1,11 +1,12 @@
 "use client";
 
-import { ReactNode, useReducer, useCallback, useMemo, useEffect, useState } from 'react';
+import { ReactNode, useReducer, useCallback, useMemo, useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { EditorContext, EditorContextType } from './EditorContext';
 import { editorReducer, initialState } from './reducer';
 import { useEditorActions } from './hooks';
-import { fetchPovData, savePovData, normalizeApiData, denormalizeStateForApi, validateEditorState } from './utils';
+import { fetchPovData, savePovData, normalizeApiData, denormalizeStateForApi, validateEditorState, unchangedTaskIds, trimSavePayload } from './utils';
+import type { Task } from './types';
 import { useUserGeoPreferences } from './hooks/useUserGeoPreferences';
 import { fetchTemplateById } from './utils/templateApi';
 
@@ -31,6 +32,9 @@ export function PovEditorProvider({ children, povId, mode = 'create', templateId
   // Initialize state
   const [state, dispatch] = useReducer(editorReducer, initialState);
   
+  // Tasks as last received from the server: a save sends only the tasks that differ from these (utils/savePayload.ts)
+  const savedTasksRef = useRef<Record<string, Task> | null>(null);
+
   // Query client for cache invalidation
   const queryClient = useQueryClient();
   
@@ -92,6 +96,11 @@ export function PovEditorProvider({ children, povId, mode = 'create', templateId
     if (povData) {
       // Transform API data to normalized state structure
       const normalizedData = normalizeApiData(povData);
+      // While a save is in flight the cache holds our own payload (onMutate), not server data. Only the payload carries
+      // replaceTeamMembers; taking it as the baseline would make unsaved edits look saved.
+      if (!(povData as any).replaceTeamMembers) {
+        savedTasksRef.current = normalizedData.entities?.tasks ?? null;
+      }
       dispatch({ type: 'INITIALIZE_STATE', state: normalizedData });
 
       // Set Analytics tab as default for view mode
@@ -172,8 +181,10 @@ export function PovEditorProvider({ children, povId, mode = 'create', templateId
   
   // Save mutation
   const { mutate, isPending: isSaving } = useMutation({
-    mutationFn: (data: any) => savePovData(povId, data),
-    onMutate: async (data) => {
+    // Trim only the request to an existing POV; the optimistic update below needs the full payload
+    mutationFn: ({ data, unchanged }: { data: any; unchanged: Set<string> }) =>
+      savePovData(povId, povId ? trimSavePayload(data, unchanged) : data),
+    onMutate: async ({ data }) => {
       // Store the dirty fields and their values before saving
       const dirtyFields = Array.from(state.ui.dirtyFields)
         .filter(path => path.startsWith('data.'))
@@ -293,7 +304,7 @@ export function PovEditorProvider({ children, povId, mode = 'create', templateId
 
     // Execute mutation and return the result
     return new Promise((resolve, reject) => {
-      mutate(apiData, {
+      mutate({ data: apiData, unchanged: unchangedTaskIds(state.entities.tasks, savedTasksRef.current) }, {
         onSuccess: (data) => {
           resolve(data);
         },

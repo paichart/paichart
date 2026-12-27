@@ -119,7 +119,9 @@ export async function savePovData(povId: string | undefined, data: any) {
     let errorMessage = 'Failed to save POV data';
     try {
       const errorData = await response.json();
-      errorMessage = errorData.message || errorData.error || errorMessage;
+      // The API sends `{ error: { message } }` or `{ error: '<text>' }`; an object here would show as "[object Object]"
+      errorMessage = errorData.message || errorData.error?.message
+        || (typeof errorData.error === 'string' ? errorData.error : '') || errorMessage;
     } catch {
       // If the response is not JSON, try to get the text
       try {

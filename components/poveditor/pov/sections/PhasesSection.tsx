@@ -478,19 +478,19 @@ export default function PhasesSection() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="phase-order">Order (1000 increment pattern)</Label>
+                  <Label htmlFor="phase-order">Order</Label>
                   <Input
                     id="phase-order"
                     type="number"
                     value={phaseOrder}
                     onChange={(e) => setPhaseOrder(parseInt(e.target.value) || 0)}
-                    placeholder="1000, 2000, 3000..."
+                    placeholder="e.g. 1500"
                     min="0"
                     max="1000000"
-                    step="1000"
+                    step="1"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Use multiples of 1000 (e.g., 1000, 2000, 2500) for flexible reordering
+                    New items go up in steps of 1000. To place one between 1000 and 2000, use a number in between, such as 1500.
                   </p>
                 </div>
 
@@ -545,19 +545,19 @@ export default function PhasesSection() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="stage-order">Order (1000 increment pattern)</Label>
+                  <Label htmlFor="stage-order">Order</Label>
                   <Input
                     id="stage-order"
                     type="number"
                     value={stageOrder}
                     onChange={(e) => setStageOrder(parseInt(e.target.value) || 0)}
-                    placeholder="1000, 2000, 3000..."
+                    placeholder="e.g. 1500"
                     min="0"
                     max="1000000"
-                    step="1000"
+                    step="1"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Use multiples of 1000 (e.g., 1000, 2000, 2500) for flexible reordering
+                    New items go up in steps of 1000. To place one between 1000 and 2000, use a number in between, such as 1500.
                   </p>
                 </div>
 
