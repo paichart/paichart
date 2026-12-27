@@ -166,9 +166,10 @@ with Git files only, read the first packages with extra care, and have the devic
   cautions:
   - **Versions differ**, so the version matters more than usual. A FortiOS backup states the model and version in its first line
     (`#config-version=…`): keep that line in the file.
-  - **Take the secrets out first.** The redactor does not recognise FortiOS secrets: `set password ENC …`, `set psksecret …`,
-    an SNMP community's `set name …` and similar lines are read, shown to the agents and stored as written. Remove those values
-    from the copy in Git, and do not declare a `device-read` or `live-read` line for a FortiOS device.
+  - **Take the secrets out first.** From redactor version `paichart.r10/14` the platform redacts FortiOS secrets (`set password ENC …`,
+    `set psksecret …`, an SNMP community's `set name …` and similar lines), but that has been tested on made-up configurations only.
+    Until it has met a real one, remove or replace those values in the copy in Git, and do not declare a `device-read` or `live-read`
+    line for a FortiOS device.
 
 If you try another vendor, [tell us what happened](https://github.com/paichart/paichart/issues/new/choose), with the platform and
 version and no real configuration. That is how the next vendor gets proven.

@@ -888,6 +888,9 @@ check('Web phantom-user guard: verify-by-id after lookup, force-create on phanto
       // Also R10-LINE-SEPARATOR-QUADRATIC: six older rules' class stops at CR / U+2028 / U+2029 (their sources move; no golden output does).
       // May be re-pinned ONCE before /13 ships (a sec-ops review fold-in); from the first deploy on the row is never edited.
       'paichart.r10/13': 'b07143fbd9c598258cd3f7072d5ad605aae6619975a5218d6e551973bd7976a1', // re-pinned ONCE before ship (sec-ops / architectural review fold-in: M1 quoted regex map entries, S1 hash after a key, S2 URL exemption, S3 cookie-value echo source)
+      // /14 (R10-FORTIOS-SECRETS-IN-CLEAR, 2026-12-27): the FortiOS scan (plain arm) over the corpus INCLUDING the v14 golden text — held bases move
+      // for a FortiOS file. May be re-pinned ONCE before /14 ships; from the first deploy on the row is never edited.
+      'paichart.r10/14': 'c23e4ebf370fc784b91a61ad34423f4d07c23abcb02d141d4a8eff6a76ecbf47',
     };
     // R10 v5: synthetic GitHub tokens built at runtime (a literal would trip the pre-commit secret scan).
     const GH5 = 'gh' + 'p_' + 'Synth3tic'.repeat(4);                    // 36 after the prefix
@@ -917,7 +920,10 @@ check('Web phantom-user guard: verify-by-id after lookup, force-create on phanto
       '  pre-shared-key ascii-text "$9$Synth3ticPsk9";\nsnmp-server user u1 g1 v3 auth sha Synth3tic9 priv aes 128 Synth3tic8\nsnmp-server host 10.9.9.9 version 2c Synth3ticC\n   isis authentication key 0 Synth3ticI\nntp authentication-key 1 md5 Synth3ticN 7\nvrrp 1 authentication text Synth3ticV\n  authentication-key "$9$Synth3ticAk9";\n  encrypted-password "$6$salt$Synth3ticHash";\nset snmp community Synth3ticJ authorization read-only\ntacacs server T1\n address ipv4 10.1.1.1\n key Synth3ticT\nsnmp {\n    community Synth3ticS {\n        authorization read-only;\n    }\n}\nsnmp-server host 192.0.2.1 source-interface loopback 0\n  pre-shared-key ckn 99887766554433221100\nthe "$9$…" form\n   isis authentication mode md5\n  pre-shared-key local 6 FakeLocalPsk\nradius-server host 10.1.1.1 vrf MGMT key 7 0207165218\nsnmp {\n    community FakeA;\n    community FakeB;\n}\nmac security\n   profile P\n      key 1234abcd 7 FakeCak01\n area-password FakeAreaPw\n authentication remote pre-share key FakeIk',
       // R10 v13 (2026-11-21, R10-COLLECTOR-NGINX-SHAPES): the nginx directive families, the htpasswd hash and inline block, the flow map,
       // the generic x- header and the two key names — and the kept shapes beside them (a reference, a bare user:plaintext line, X-Token-Type).
-      '    location / { proxy_set_header Authorization "ApiKey Synth3tic9"; grpc_set_header x-api-key Synth3tic8; }\n        proxy_set_header Cookie "session=Synth3tic7";\n        proxy_set_header Authorization $http_authorization;\n        set $api_token "Synth3ticSet9";\n        set $api_token $arg_token;\n        secure_link_secret Synth3ticL9;\n        if ($http_x_api_key != "Synth3ticIf9") { return 401; }\nmap $http_authorization $ok {\n    default 0;\n    "Bearer Synth3ticMap9" 1;\n}\noperator:$apr1$Synth3ti$Synth3ticSynth3ticSyn9.\noperator:Synth3ticPw9\n    htpasswd:\n      inline: |\n        operator:Synth3ticPw9\n    headers: { api-key: Synth3ticFlow9, x-scope-orgid: tenant-a }\n      X-Token: Synth3ticX9\n      X-Token-Type: bearer\n    instrumentation_key: Synth3ticI9\n    account_token: Synth3ticA9\n'];
+      '    location / { proxy_set_header Authorization "ApiKey Synth3tic9"; grpc_set_header x-api-key Synth3tic8; }\n        proxy_set_header Cookie "session=Synth3tic7";\n        proxy_set_header Authorization $http_authorization;\n        set $api_token "Synth3ticSet9";\n        set $api_token $arg_token;\n        secure_link_secret Synth3ticL9;\n        if ($http_x_api_key != "Synth3ticIf9") { return 401; }\nmap $http_authorization $ok {\n    default 0;\n    "Bearer Synth3ticMap9" 1;\n}\noperator:$apr1$Synth3ti$Synth3ticSynth3ticSyn9.\noperator:Synth3ticPw9\n    htpasswd:\n      inline: |\n        operator:Synth3ticPw9\n    headers: { api-key: Synth3ticFlow9, x-scope-orgid: tenant-a }\n      X-Token: Synth3ticX9\n      X-Token-Type: bearer\n    instrumentation_key: Synth3ticI9\n    account_token: Synth3ticA9\n',
+      // R10 v14: a FortiOS configuration (credential attributes only: the SNMP community's `set name` line is pinned in test-r10-v14-fortios.ts,
+      // because a bare `set name "<word>"` line is not credential-shaped to isCredentialShapedLine, which reads one line without its block).
+      'config system admin\n    edit "admin"\n        set password ENC Synth3ticQmFzZTY0Qmxv+/==\n    next\nend\nconfig vpn ipsec phase1-interface\n    edit "vpn1"\n        set psksecret "Synth3tic two words"\n        set ike-version 2\n    next\nend'];
     // R10 v4 (R10-CODE-ASSIGN; sec-ops REVIEW-sec-ops-R10v4 B-1/B-2/SF-1/SF-2): EXACT outputs, both directions. null = byte-identical.
     const P10 = '<<REDACTED-SECRET>>';
     for (const [line, want] of [
@@ -1192,6 +1198,7 @@ check('Web phantom-user guard: verify-by-id after lookup, force-create on phanto
       'paichart.r10/11': 'ec138383af701893b8647b7d8c2dd9100ed709dcb143ef0d3133a2fc151b6a1d', // re-pinned ONCE (sec-ops v11 finding 1 fold-in). v11: no echo match contained in a placeholder span (R10_ECHO_RULE_SOURCES); arm-2 outputs unchanged
       'paichart.r10/12': '46a409078e6de63e33ed885350f75b96e0b560738e60e60510f1eb473e72f1c4', // v12 (R10-K8S-ENV-PAIRS): env-pair + args-flag structured sources and the serialized k8s container leaf; may be re-pinned ONCE before ship (sec-ops fold-in)
       'paichart.r10/13': 'ccd427177f5fc89276d1e634598f0a463151605078bcc68cf6d2f98554ea5d8a', // re-pinned ONCE before ship (review fold-in, as the plain row) // v13 (R10-COLLECTOR-NGINX-SHAPES + R10-LINE-SEPARATOR-QUADRATIC: six older rules stop at CR / U+2028 / U+2029): the derived nginx / htpasswd-hash / rule-23 line rules (a mid-line-anchored rule gets its encoded-newline arm), the vocabulary + auth|credential, and the v13 truncated leaf; may be re-pinned ONCE before ship (sec-ops fold-in)
+      'paichart.r10/14': '10edab374e4afb80f5596de3f15a8f751a616641992ecc3b694539355a610c17', // v14 (R10-FORTIOS-SECRETS-IN-CLEAR): three FortiOS serialized rules + the structured names; may be re-pinned ONCE before ship
     };
     const pad = 'x'.repeat(48);
     const leaves = [
@@ -1213,6 +1220,8 @@ check('Web phantom-user guard: verify-by-id after lookup, force-create on phanto
         args: ['--pass' + 'word=Synth3ticArg9', '--listen=:8080', '--password-file=/run/pw'] }] }), // runtime-built (pre-commit secret scan)
       // R10 v13: the new LINE rules in a truncated leaf (arm 2) — and a flow map, which arm 2 keeps (the block scans are plain-arm only).
       '{"cfg": "' + pad + '\\n  proxy_set_header X-API-Key Synth3ticK9;\\n  set $api_token \\"Synth3ticSet9\\";\\noperator:$apr1$Synth3ti$Synth3ticSynth3ticSyn9.\\n      X-Token: Synth3ticX9\\n    headers: { api-key: Synth3ticFlow9 }\\n',
+      // R10 v14: the three FortiOS serialized rules in a truncated leaf (an ENC blob, a quoted and a bare plaintext value; a kept flag line).
+      '{"cfg": "' + pad + '\\n    set psksecret ENC Synth3ticQmFzZTY0Qmxv+/==\\n    set passwd \\"Synth3tic two\\"\\n    set auth-pwd Synth3ticPw9\\n    set password-policy enable\\n',
     ];
     const fp2 = createHash('sha256').update(JSON.stringify([R10_SERIALIZED_RULE_SOURCES, leaves.map((l) => redactSecretsDeep({ l }))])).digest('hex');
     check(`R10 v3: R10_VERSION (${R10_VERSION}) matches its pinned ARM-2 fingerprint (got ${fp2}) -- bump the version + add a row`,

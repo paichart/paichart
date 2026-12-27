@@ -199,11 +199,13 @@ Network pipelines have been run against live devices of one platform family, Ari
 yet proven on live devices. Read the first packages for another vendor with extra care, and state each device's platform and
 software version in the spec. More: [NETWORK-SERVICE.md](NETWORK-SERVICE.md), "Other vendors".
 
-### FortiOS secrets are not redacted
+### FortiOS redaction has not met a real configuration
 
-The redactor does not recognise Fortinet FortiOS secret lines (`set password ENC …`, `set psksecret …`, an SNMP community's
-`set name …`). They would be shown to the agents and stored with the run as written. **What to do.** Remove those values from the
-copy in Git before a run reads it, and do not declare a live read of a FortiOS device.
+From redactor version `paichart.r10/14` the platform redacts Fortinet FortiOS secrets: any `set … ENC …` value, a plain value under a
+password, secret or key setting, and an SNMP community's name. This was tested on made-up configurations and on Fortinet's own
+published list of secret settings, not on a real backup. Not covered: a secret inside a webhook address or an HTTP header value, and a
+plain `set key` value made only of letters. **What to do.** Remove or replace the secrets in the copy in Git before a run reads it, and
+do not declare a live read of a FortiOS device yet.
 
 <!-- Source: docs/PIPELINES.md "Which devices to list" (several network change legs can share one block; different lines for the
      same switch are not supported yet); docs/PROGRAMS.md §4. -->

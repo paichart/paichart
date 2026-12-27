@@ -1713,6 +1713,7 @@ scripts/fixtures/quote-fidelity/run2-harvest.json
 scripts/fixtures/quote-fidelity/tf-r9-harvest.json
 scripts/fixtures/quote-fidelity/tf-r9r10-harvest.json
 scripts/fixtures/quote-fidelity/tie-net-harvest.json
+scripts/fixtures/r10-fortios-vendor-sensitive.json
 scripts/fixtures/r10-v13/collector-nginx-shapes.json
 scripts/fixtures/requirements-coverage/telemetry-export-t1zero-run2-draft.md
 scripts/fixtures/rollback-containment/PROVENANCE.md
@@ -2147,6 +2148,7 @@ scripts/test-protocol-stamp-guards.ts
 scripts/test-public-base-url.ts
 scripts/test-quote-fidelity.ts
 scripts/test-r10-v13-shapes.ts
+scripts/test-r10-v14-fortios.ts
 scripts/test-r9-linear.ts
 scripts/test-reactor-budget-exhausted.ts
 scripts/test-reactor-race-guard.ts

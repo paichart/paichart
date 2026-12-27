@@ -139,6 +139,14 @@
  *        (the structured arm judges it through rule 23).
  *      · over-redaction, priced: a credential header / variable set to a value that mixes a literal with a variable goes whole
  *        (`"session=$cookie_x"`); `/etc/shadow`-style lines lose their hash (a hash is a dictionary oracle, as `secret sha512 $6$…`).
+ *  - FORTIOS (R10 v14, 2026-12-27): proven on SYNTHETIC text only — no real FortiOS file has been read. Priced residuals: an HTTP header or
+ *    webhook VALUE (`set value "Bearer …"`, `set uri`); a credential under an attribute outside the closed tails; with no `config …` line
+ *    above it or in arm 2 (a truncated serialized leaf), a letters-only plaintext value, an SNMP community name, a bare `set key` and a
+ *    transcript prompt; in arm 2 a second quoted value on the line, or words past the 64th; a letters-only plaintext `set key`, or a letters-only word followed by
+ *    more words; the second and later lines of a multi-line quoted value (a private key body is the PEM rule's); a `+`/`-` diff line; a
+ *    community after a nested `config hosts` whose `end` was cut out. Over-redaction, priced: a bare `$NAME` (as every family), and in prose
+ *    a line that STARTS `set password <word with a digit>`, or after a `config …` line `set secret <one word>`. With no context a value
+ *    shaped like a path (`set psksecret /x0xZq7Q`) stays.
  *  - An inline mid-sentence secret mention in prose (not at a line start) is not redacted.
  *  - Non-plain objects (e.g. Date) flatten to `{}` via the object branch in redactSecretsDeep
  *    (harmless: result.json is JSON-serialized anyway).
@@ -720,6 +728,134 @@ function redactV13Blocks(text: string, sink?: Set<string>): RedactArtifactResult
   return redactedCount ? { redacted: lines.join('\n'), redactedCount } : { redacted: text, redactedCount: 0 };
 }
 
+// ── R10 v14 FORTIOS (2026-12-27, R10-FORTIOS-SECRETS-IN-CLEAR) — `config … / edit … / set <attribute> <value> / next / end` ────────────
+// ONE linear pass over the lines (plain arm), run BEFORE the line rules. It reads a value to its REAL end — quotes, escapes, a second value
+// on the line — so a count of 1 never leaves a tail in clear (sec-ops review B2). Three decisions:
+//  (a) `set <ANY attribute> [<id>] ENC <blob>`: FortiOS marks every stored reversible credential with `ENC`, whatever the attribute is called,
+//      so the marker is the anchor and the name is open. 16+ base64 characters with a digit, `+`, `/` or `=`. No context needed.
+//  (b) `set <credential-named attribute> <value>` in PLAINTEXT (typed by a person, or written by an agent). After a `config <known top-level
+//      path>` line (a Markdown fence ends it) the context pins the meaning: no shape gate, a letters-only password goes. With no such line the
+//      value must be secret-shaped and not a path. A bare `set key <v>` (TACACS+) is always shape-gated, and never read under
+//      `config http-headers`, where `key` is a header NAME.
+//  (c) an SNMP community: the attribute is only `name`, so only its own block says it is a credential. Nested `config hosts … end` is counted.
+// Kept: a flag word, an asterisk mask, a reference, a `<placeholder>`, a count of 1-3 digits, an assignment operator (`set password = …` is
+// another language — taking the `=` would be the self-masking class, B1), and a letters-only word followed by more words (prose).
+// Arm 2 has no real newlines, so V14_SERIALIZED_RULES (written directly in serialized form) carry (a) and the gated (b) there.
+/** A credential-named FortiOS attribute: an open bounded head, a CLOSED tail (`set password-policy`, `set ssh-public-key1` never match). */
+const V14_FORTI_NAME = String.raw`(?:[a-z0-9-]{0,64}(?:passw(?:or)?d(?:-l[12])?|passphrase|psksecret(?:-remote)?|pre-?shared-key|secret|secret-token|pwd|enc-?key|auth-?key|api-key|secret-key|access-key|access-token|ddns-key|mpsk-key|mhae-key|reg-key|server-key|fixed-key|inter-controller-key|encryption-key|private-?key|key-hmac|key-string|auth-string|authentication-key|keytab|psk|uploadpass|passwd-value|sim-pin|pin-code)\d?|history[01])`;
+/** A CLI transcript: `fw1 # `, `fw1 (vpn1) # `, or the pager's `--More--` before the line. */
+const V14_FORTI_PROMPT = String.raw`(?:--More--[ \t\r]*|[\w.-]{1,64}(?:[ \t]{0,4}\([^()\n]{1,64}\))?[ \t]{0,4}[#$][ \t]+)?`;
+const V14_FORTI_OPEN = new RegExp(String.raw`^[ \t]*${V14_FORTI_PROMPT}config[ \t]+(?:global|vdom|(?:system|vpn|user|firewall|router|log|authentication|certificate|web-proxy|wireless-controller|switch-controller|endpoint-control|extension-controller|automation|alertemail)[ \t]+[A-Za-z][^\n]{0,127})[ \t\r]*$`);
+const V14_FORTI_NESTED = new RegExp(String.raw`^[ \t]*${V14_FORTI_PROMPT}config[ \t]+\S`);
+const V14_FORTI_SNMP_OPEN = new RegExp(String.raw`^[ \t]*${V14_FORTI_PROMPT}config[ \t]+(?:system[ \t]+snmp[ \t]+community|(?:switch-controller[ \t]+)?snmp-community|community)[ \t\r]*$`);
+const V14_FORTI_HTTP_OPEN = new RegExp(String.raw`^[ \t]*${V14_FORTI_PROMPT}config[ \t]+http-headers[ \t\r]*$`);
+const V14_FORTI_END = new RegExp(String.raw`^[ \t]*${V14_FORTI_PROMPT}end[ \t\r]*$`);
+const V14_FORTI_FENCE = /^[ \t]*(?:```|~~~)/;
+const V14_FORTI_ENC = new RegExp(String.raw`^([ \t]*${V14_FORTI_PROMPT}set[ \t]+[A-Za-z][\w-]{0,63}[ \t]+(?:\d{1,3}[ \t]+)?"?ENC[ \t]+"?)(?=[A-Za-z0-9+\/=]{16})(?=[A-Za-z]{0,255}[\d+\/=])`);
+const V14_FORTI_SET = new RegExp(String.raw`^([ \t]*${V14_FORTI_PROMPT}set[ \t]+(?:(${V14_FORTI_NAME})|md5-key(?:[ \t]+\d{1,3}(?=[ \t]+\S))?|((?:secondary-|tertiary-)?key)|(name))[ \t]+)(?=\S)`);
+/** The header line of a configuration saved with private data encryption on: the digest of the owner's key (as Oxidized strips it). */
+const V14_FORTI_PDE = /^([ \t]*#private-encryption-key=)([^\s<]\S*)/;
+const V14_FORTI_KEEP = new RegExp(String.raw`^(?:enable|disable|yes|no|default|auto|none|\*+|\d{1,3}|<[^<>]*>|ENC(?:[ \t].*)?|${REF})$`);
+const V14_FORTI_GATE = /[\d$\/=+]|\.\w/;
+const V14_FORTI_PATH = /^\/[\w.\/-]+$/;
+/** Arm 2. A character of a value inside a serialized leaf: the module's JSON-escape rules (SERIALIZED token class), plus an escaped quote. */
+const V14_SER_ESC = String.raw`\\u(?!00[01][0-9a-fA-F]|0022|005[cC])[0-9a-fA-F]{4}|\\\\(?![ntr"\\])|\\\/`;
+const V14_SER_KEEP = String.raw`(?!ENC[ \t])(?!<)(?!:?=[ \t])(?!\d{1,3}(?:[\s"\\]|$))(?!\/[\w.\/-]*(?:[\s"\\]|$))(?!${REF}(?:[\s"\\]|$))`;
+const V14_SER_HEAD = String.raw`((?:^|\\n)(?:[ \t]|\\+t)*set[ \t]+`;
+const V14_SERIALIZED_RULES: readonly RegExp[] = [
+  new RegExp(V14_SER_HEAD + String.raw`[A-Za-z][\w-]{0,63}[ \t]+(?:\d{1,3}[ \t]+)?ENC[ \t]+)((?=[A-Za-z]{0,255}[\d+\/=\\])(?:[A-Za-z0-9+\/=]|${V14_SER_ESC}){16,}(?:[ \t]+(?:[^\s\\"#]|${V14_SER_ESC})(?:[^\s\\"]|${V14_SER_ESC})*){0,64})`, 'g'),
+  new RegExp(V14_SER_HEAD + String.raw`(?:${V14_FORTI_NAME})[ \t]+\\?")${V14_SER_KEEP}((?=[^"\\\n\r]{0,511}(?:[\d$\/=+\\]|\.\w))(?:[^"\\\n\r]+|\\t|${V14_SER_ESC}|\\\\\\")+)`, 'g'),
+  new RegExp(V14_SER_HEAD + String.raw`(?:${V14_FORTI_NAME})[ \t]+)${V14_SER_KEEP}((?=[^\s"\\]{0,511}(?:[\d$\/=+]|\.\w))(?:[^\s"\\]+|${V14_SER_ESC})+(?:[ \t]+(?:[^\s\\"#]|${V14_SER_ESC})(?:[^\s\\"]|${V14_SER_ESC})*){0,64})`, 'g'),
+];
+const V14_SCAN_SOURCES: readonly string[] = [
+  ...[V14_FORTI_OPEN, V14_FORTI_NESTED, V14_FORTI_SNMP_OPEN, V14_FORTI_HTTP_OPEN, V14_FORTI_END, V14_FORTI_FENCE, V14_FORTI_ENC, V14_FORTI_SET, V14_FORTI_PDE, V14_FORTI_KEEP, V14_FORTI_GATE, V14_FORTI_PATH].map((re) => `scan:v14-fortios:/${re.source}/${re.flags}`),
+  'scan:v14-fortios:before-the-line-rules;one-line-per-replacement;value-to-its-real-end;name-only-at-depth-1-of-an-snmp-community;bare-key-gated;not-under-http-headers;letters-only-with-a-tail-kept;operator-kept',
+];
+/** Where the FortiOS value starting at `from` ends: past every word and quoted run, before a ` #` comment and trailing blanks. `first` is the
+ *  end of its first word (a quoted run counts as one). One step per character: linear, no regex, never throws. */
+function v14ValueEnd(l: string, from: number): { end: number; first: number } {
+  let i = from; let end = from; let first = -1;
+  while (i < l.length) {
+    const c = l[i];
+    if (c === ' ' || c === '\t' || c === '\r') { i += 1; continue; }
+    if (c === '#' && i > from) break;
+    if (c === '"' || c === "'") {
+      i += 1;
+      while (i < l.length && l[i] !== c) i += l[i] === '\\' ? 2 : 1;
+      i = Math.min(i + 1, l.length);
+      if (l[i] === ';') return { end: i, first: first < 0 ? i : first }; // Junos `secret "…"; ## SECRET-DATA`: the value ends at its quote
+    } else while (i < l.length && l[i] !== ' ' && l[i] !== '\t' && l[i] !== '\r') i += 1;
+    end = i;
+    if (first < 0) first = i;
+  }
+  while (end > from && l[end - 1] === '\r') end -= 1;
+  return { end, first: Math.min(first < 0 ? end : first, end) };
+}
+/** The two words of a two-word value, quotes stripped; [] for any other count. */
+function twoWords(value: string): string[] {
+  const w = value.length > 1024 ? [] : value.trim().split(/[ \t]+/);
+  return w.length === 2 ? w.map((x) => x.replace(/^["']|["']$/g, '')) : [];
+}
+function redactV14FortiOs(text: string, sink?: Set<string>): RedactArtifactResult {
+  if (!text.includes('set ') && !text.includes('set\t') && !text.includes('#private-encryption-key=')) return { redacted: text, redactedCount: 0 };
+  const lines = text.split('\n');
+  let redactedCount = 0;
+  let inForti = false;
+  let snmpDepth = 0; // 0 = outside an SNMP community block; 1 = in it; 2+ = in a block nested in it
+  let httpHeaders = false;
+  for (let k = 0; k < lines.length; k++) {
+    const l = lines[k];
+    if (l.includes('config')) {
+      if (V14_FORTI_OPEN.test(l)) { inForti = true; httpHeaders = false; snmpDepth = V14_FORTI_SNMP_OPEN.test(l) ? 1 : 0; continue; }
+      if (inForti && V14_FORTI_NESTED.test(l)) {
+        if (snmpDepth > 0) snmpDepth += 1; else if (V14_FORTI_SNMP_OPEN.test(l)) snmpDepth = 1;
+        httpHeaders = V14_FORTI_HTTP_OPEN.test(l);
+        continue;
+      }
+    }
+    if (inForti) {
+      if (V14_FORTI_FENCE.test(l)) { inForti = false; snmpDepth = 0; httpHeaders = false; continue; }
+      if (V14_FORTI_END.test(l)) { if (snmpDepth > 0) snmpDepth -= 1; httpHeaders = false; continue; }
+    }
+    const pde = l.includes('#private-encryption-key=') ? V14_FORTI_PDE.exec(l) : null;
+    if (pde) { sink?.add(pde[2]); lines[k] = pde[1] + PLACEHOLDER + l.slice(pde[0].length); redactedCount += 1; continue; }
+    if (!l.includes('set')) continue;
+    const enc = V14_FORTI_ENC.exec(l);
+    const m = enc ? null : V14_FORTI_SET.exec(l);
+    if (!enc && (!m || (m[4] !== undefined && snmpDepth !== 1) || (m[3] !== undefined && (!inForti || httpHeaders)))) continue;
+    let start = (enc ?? (m as RegExpExecArray))[1].length;
+    let { end, first } = v14ValueEnd(l, start);
+    if (enc) {
+      // `ENC "<blob>"` / `"ENC <blob>"`: the closing quote stays.
+      if (l[end - 1] === '"') end -= 1;
+    } else {
+      // `ENC` with a blob the ENC rule does not know (another alphabet, a short one): in context the marker alone is enough.
+      const bareEnc = inForti && (m as RegExpExecArray)[4] === undefined ? /^ENC[ \t]+(?=[^\s<*])/.exec(l.slice(start, start + 64)) : null;
+      if (bareEnc) { start += bareEnc[0].length; ({ end, first } = v14ValueEnd(l, start)); }
+      const quote = l[start] === '"' || l[start] === "'" ? l[start] : '';
+      if (l.startsWith('-----BEGIN', start + quote.length)) continue; // a PEM marker: the PEM rule's
+      const oneWord = first === end;
+      const word = l.slice(start + quote.length, quote && l[first - 1] === quote && first - 1 > start ? first - 1 : first);
+      if (word === '=' || word === ':=' || (oneWord && (V14_FORTI_KEEP.test(word) || word.length === 0)) || word.startsWith('<<REDACTED')) continue;
+      const contextFree = !inForti;
+      if ((contextFree || (m as RegExpExecArray)[3] !== undefined || (!oneWord && !quote && !bareEnc)) && !V14_FORTI_GATE.test(word)
+        && !(inForti && twoWords(l.slice(start, end)).some((w) => V14_FORTI_GATE.test(w)))) continue;
+      if (contextFree && V14_FORTI_PATH.test(word)) continue;
+      start += quote.length;
+      if (quote && l[end - 1] === quote && end - 1 > start) end -= 1;
+    }
+    const core = l.slice(start, end);
+    if (core.length === 0 || core === PLACEHOLDER) continue;
+    sink?.add(core);
+    // exactly two values on one line (`<new> <old>`): each is an echo literal of its own. Never the words of a sentence or of one quoted
+    // value: a host name among them would be blanked everywhere else (sec-ops re-review F1).
+    if (sink && l[start - 1] !== '"' && l[start - 1] !== "'") for (const w of twoWords(core)) if (V14_FORTI_GATE.test(w)) sink.add(w);
+    lines[k] = l.slice(0, start) + PLACEHOLDER + l.slice(end);
+    redactedCount += 1;
+  }
+  return redactedCount ? { redacted: lines.join('\n'), redactedCount } : { redacted: text, redactedCount: 0 };
+}
+
 // ── PEM PRIVATE KEY BLOCKS (P1, 2026-10-13) — a block-pattern kind, implemented as a linear scan, not a regex
 // with a lazy `[\s\S]*?` body (that is quadratic on many BEGIN markers with no END — the F9-s2 class).
 // The BEGIN and END lines survive; every body segment's non-whitespace CORE becomes one placeholder, so the
@@ -1208,9 +1344,13 @@ const R10_ECHO_RULE_SOURCES: readonly string[] = [
  * three characters between the directive and its keyword (none in stored text: 0 of 768,385 stored leaves carry one at all). Pinned per
  * rule and per separator in a killable child, and by a sweep of every rule source against its own words (test-r10-v13-shapes.ts).
  * NOT part of the version: isCredentialShapedLine (its own CREDENTIAL_LINE_VERSION — it changes no persisted or held byte).
+ * paichart.r10/14 = 2026-12-27 (R10-FORTIOS-SECRETS-IN-CLEAR, before any FortiOS configuration is read by a run; sec-ops review folded in).
+ * A PLAIN-arm scan — held bases MOVE for a FortiOS file: `set <any attribute> ENC <blob>`, a plaintext value under a credential-named
+ * attribute, and an SNMP community's `set name`. Arm 2 gains three rules of its own. The structured network fields gain `psksecret` and
+ * `auth-pwd` / `priv-pwd`.
  * Self-host with R10 switched off stamps `redactorVersion: "none"` (the P3 contract), never this constant.
  */
-export const R10_VERSION = 'paichart.r10/13';
+export const R10_VERSION = 'paichart.r10/14';
 
 /** R10 v9 (R-1): the longest lead a persisted read_more record carries before its window, back to the previous line start. A line
  *  whose directive starts more than this many characters before the boundary keeps its head in the previous record only — priced. */
@@ -1261,7 +1401,7 @@ export function pagerPersistLead(full: string, offset: number): string {
 // A redacted key keeps every entry (` #2`, ` #3` suffixes — the echo pass's collision rule). Every value taken feeds the echo sink.
 const STRUCTURED_RULE23_KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const STRUCTURED_NETWORK_FIELD_RE =
-  /^(?:snmp[-_]?)?communit(?:y|ies|y[-_]?string)$|^key[-_]?string$|^(?:pre[-_]?)?shared[-_]?(?:key|secret)$|^psk$|^(?:auth|priv|privacy|authentication|md5)[-_]?(?:password|passwd|key|secret)$|^(?:enable|tacacs|radius|bgp|ospf|isis|ntp)[-_]?(?:password|secret|key)$/i;
+  /^(?:snmp[-_]?)?communit(?:y|ies|y[-_]?string)$|^key[-_]?string$|^(?:pre[-_]?)?shared[-_]?(?:key|secret)$|^psk(?:[-_]?secret(?:[-_]remote)?)?$|^(?:auth|priv|privacy|authentication|md5)[-_]?(?:password|passwd|pwd|key|secret)$|^(?:enable|tacacs|radius|bgp|ospf|isis|ntp)[-_]?(?:password|secret|key)$/i;
 /** (ii) excludes a bare `token` FIELD: in structured data it names a lexer/lint token far more often than a credential — the
  *  platform's own facts carry `dialectLint.violations[].token` and the requirements publish-check lint's `hits[].token` (repo
  *  corpus: 6 false redactions of a lint fact before this exclusion). Text rule 23 still redacts `token: <v>` in a line; `access_token`, `api_token`,
@@ -1403,6 +1543,7 @@ export const R10_RULE_SOURCES: readonly string[] = Object.freeze([
   ...BLOCK_CONTEXT_PATTERNS.map((re) => `block:/${re.source}/${re.flags}`),
   ...[SNMP_BLOCK_OPEN, SNMP_COMMUNITY_LINE].map((re) => `scan:junos-snmp:/${re.source}/${re.flags}`),
   ...V13_SCAN_SOURCES, // R10 v13: the three block scans (plain arm only)
+  ...V14_SCAN_SOURCES, // R10 v14: the FortiOS scan (plain arm only)
   ...R10_ECHO_RULE_SOURCES,
   ...R10_STRUCTURED_RULE_SOURCES, // R10 v9: the plain arm's outputs are unchanged; the persist's are not (R-1, R-2)
 ]);
@@ -1416,11 +1557,13 @@ export function redactArtifactSecrets(text: string, sink?: Set<string>): RedactA
   // `sink` (R10 v8): when given, every token a line/block/scan rule replaces is added to it (the echo pass's input). It changes
   // nothing this function returns. PEM bodies are not collected: a body line is a base64 run whose echo in prose is a named residual.
   const pem = redactPemBlocks(text);
-  const line = applyPatterns(pem.redacted, PATTERNS, sink);
+  // R10 v14 runs BEFORE the line rules: it reads a FortiOS value to its real end, which a line rule would cut.
+  const v14 = redactV14FortiOs(pem.redacted, sink);
+  const line = applyPatterns(v14.redacted, PATTERNS, sink);
   const block = applyPatterns(line.redacted, BLOCK_CONTEXT_PATTERNS, sink);
   const snmp = redactJunosSnmpCommunities(block.redacted, sink);
   const v13 = redactV13Blocks(snmp.redacted, sink); // R10 v13: flow map, htpasswd inline block, nginx map entries
-  return { redacted: v13.redacted, redactedCount: pem.redactedCount + line.redactedCount + block.redactedCount + snmp.redactedCount + v13.redactedCount };
+  return { redacted: v13.redacted, redactedCount: pem.redactedCount + line.redactedCount + block.redactedCount + snmp.redactedCount + v13.redactedCount + v14.redactedCount };
 }
 
 /**
@@ -1526,7 +1669,7 @@ function toSerializedVariant(re: RegExp): RegExp {
   return new RegExp(src, re.flags);
 }
 
-const SERIALIZED_PATTERNS: RegExp[] = PATTERNS.map(toSerializedVariant);
+const SERIALIZED_PATTERNS: RegExp[] = [...PATTERNS.map(toSerializedVariant), ...V14_SERIALIZED_RULES]; // v14's are appended: the index pairing with PATTERNS holds
 /** R10 v10 (sec-ops push-2 SF-5): rules whose token never feeds the echo sink — the two login-name rules, plain and arm 2. */
 const NOT_ECHO_SOURCE: ReadonlySet<RegExp> = new Set(PATTERNS.flatMap((re, i) => (re === LOGIN_NAME_RULE || re === JUNOS_LOGIN_NAME_RULE ? [re, SERIALIZED_PATTERNS[i]] : [])));
 /** R10 v13 (sec-ops S3): the rule whose token may be a cookie string — its `name=value` pairs' values feed the echo sink too (plain and arm 2). */

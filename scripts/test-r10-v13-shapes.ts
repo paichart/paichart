@@ -168,7 +168,7 @@ function echoCovers(t: string, secret: string): boolean {
 }
 
 // ── 0. version ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
-check('R10_VERSION is paichart.r10/13', R10_VERSION === 'paichart.r10/13', R10_VERSION);
+check('R10_VERSION is paichart.r10/13 or later', Number(R10_VERSION.split('/')[1]) >= 13, R10_VERSION);
 
 // ── 1. the 32 shapes × four paths ────────────────────────────────────────────────────────────────────────────────────────────
 const RESIDUAL_BY_DESIGN = new Set(['H32']);

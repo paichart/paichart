@@ -73,9 +73,9 @@ What to know about the redactor:
   containing a brace (a quoted regex entry with a `{n}` quantifier ends the block for the redactor). Reference a secret
   (`$variable`, `${env:NAME}`) instead of writing it and none of these arise.
 
-- **Network configurations:** the redactor's device rules were proven on Arista EOS. It does **not** recognise Fortinet FortiOS
-  secrets (`set password ENC …`, `set psksecret …`, an SNMP community's `set name …`): remove those values before a run reads the
-  file. See [NETWORK-SERVICE.md](NETWORK-SERVICE.md), "Other vendors".
+- **Network configurations:** the redactor's device rules were proven on Arista EOS. From redactor version
+  `paichart.r10/14` it also redacts Fortinet FortiOS secrets (`set password ENC …`, `set psksecret …`, an SNMP community's
+  `set name …`), tested on made-up configurations only: still remove those values before a run reads the file. See [NETWORK-SERVICE.md](NETWORK-SERVICE.md), "Other vendors".
 
 **What a file comparison can quote** (observability, from observability-config 1.12.0). When a leg keeps a config file from Git
 and also reads its served copy, the platform compares the two and shows the leg's Architect and Reviewer the lines that differ
