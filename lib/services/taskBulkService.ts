@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import crypto from 'crypto';
 import { assertTaskRefsInPov, hasTaskRefs } from '@/lib/tasks/helpers/task-refs-in-pov';
 import { ApiError } from '@/lib/errors';
@@ -490,11 +491,13 @@ export class TaskBulkService {
         if (existing.status === 'COMPLETED') {
           // Parity with the pre-migration shape: a same-status bulk write still applies the
           // non-status fields (ordinary update — no transition, no guards, no cascade).
-          const task = await prisma.task.update({
+          // Metadata is merged (BULK-COMPLETED-METADATA-REPLACE, 2026-12-28): this write used to replace it whole, which
+          // erased who released a gate and a program's release result.
+          const task = await prisma.$transaction(async (tx) => tx.task.update({
             where: { id: taskId },
-            data: { ...nonStatusUpdates, updatedAt: new Date() },
+            data: { ...nonStatusUpdates, ...(await this.mergedMetadata(tx, taskId, nonStatusUpdates.metadata)), updatedAt: new Date() },
             include,
-          });
+          }));
           successful.push(task);
           continue;
         }
@@ -588,6 +591,19 @@ export class TaskBulkService {
   }
 
   /**
+   * `{ metadata }` = the stored metadata with `incoming` over it, or `{}` when there is nothing to write. The row is locked first: these
+   * transactions run at Read Committed, so without the lock a value an agent run stamps between this read and the update would be
+   * put back to its old state.
+   */
+  private static async mergedMetadata(tx: Prisma.TransactionClient, taskId: string, incoming: unknown): Promise<{ metadata?: Prisma.InputJsonValue }> {
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return {};
+    const rows = await tx.$queryRaw<Array<{ metadata: unknown }>>`SELECT metadata FROM tasks WHERE id = ${taskId} FOR UPDATE`;
+    const stored = rows[0]?.metadata;
+    const base = stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
+    return { metadata: { ...base, ...(incoming as Record<string, unknown>) } as Prisma.InputJsonValue };
+  }
+
+  /**
    * Process a batch of task updates
    */
   private static async processBatch(
@@ -597,6 +613,13 @@ export class TaskBulkService {
     logActivity: boolean,
     operationId: string
   ) {
+    // Null metadata means "do not touch", as on the web task update. It used to skip every guard and merge below and erase the whole
+    // column, on any task in any status (2026-12-28).
+    if (updates && updates.metadata === null) {
+      const { metadata: _none, ...rest } = updates;
+      updates = rest;
+    }
+
     // TD6 (P1-C2; ORDER FIXED wave-3 audit): the completedWithDependencyOverride audit fact is
     // writable ONLY by the guard path — strip a forged copy from inbound bulk metadata BEFORE
     // any branch. (The wave-3 terminal delegation initially sat ABOVE this strip, leaving the
@@ -660,11 +683,7 @@ export class TaskBulkService {
             // WS2 Phase A (C5 sibling): metadata merges over the stored row — a bulk metadata
             // write must not erase platform keys (protocol/pipelineStageId/qualityGate) on
             // every task in the batch by omission.
-            let rowData: Record<string, unknown> = { ...updates, updatedAt: new Date() };
-            if (updates?.metadata && typeof updates.metadata === 'object') {
-              const metaRow = await tx.task.findUnique({ where: { id: taskId }, select: { metadata: true } });
-              rowData.metadata = { ...((metaRow?.metadata as Record<string, unknown> | null) ?? {}), ...(updates.metadata as Record<string, unknown>) };
-            }
+            const rowData: Record<string, unknown> = { ...updates, ...(await this.mergedMetadata(tx, taskId, updates?.metadata)), updatedAt: new Date() };
             const task = await tx.task.update({
               where: { id: taskId },
               data: rowData as any,

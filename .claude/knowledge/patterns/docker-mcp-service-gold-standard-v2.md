@@ -1171,11 +1171,11 @@ SELECT CURRENT_TIMESTAMP();  -- but doesn't engage warehouse either
 |------|---------|--------|
 | 3100 | browser-automation | Production |
 | 3101 | notification | Production |
-| 3102 | weather | Production |
-| 3103 | eia | Production |
-| 3104 | eodhd | Production |
-| 3105 | test-auth | Production |
-| 3106 | snowflake | Production |
+| 3102 | weather | Retired 2026-12 (port free; check first) |
+| 3103 | eia | Retired 2026-12 (port free; check first) |
+| 3104 | eodhd | Retired 2026-12 (port free; check first) |
+| 3105 | test-auth | Retired 2026-12 (port free; check first) |
+| 3106 | snowflake | Retired 2026-12 (port free; check first) |
 | 3107 | igp-tunnel (sshd rig reverse tunnel) | Reserved |
 | 3109 | cloudflare (Caddy proxy) | Production |
 | 3110 | github (Caddy proxy; server container has no host port) | Production (2026-10-18) |

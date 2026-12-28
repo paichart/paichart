@@ -164,10 +164,11 @@ test('WIRING: put.ts update write is a MERGE over the stored row + the select fe
     'the mass-erasure surface must merge, not replace');
 });
 
-test('WIRING: bulk merges metadata on BOTH paths (non-terminal per-row + terminal buildUpdateData)', () => {
+test('WIRING: bulk merges metadata on ALL THREE paths (non-terminal, already-completed, terminal buildUpdateData)', () => {
   const src = read('lib/services/taskBulkService.ts');
-  const merges = (src.match(/metaRow\?\.metadata as Record<string, unknown> \| null\) \?\? \{\}\)/g) || []).length;
-  assert(merges === 2, `expected 2 bulk metadata merges, found ${merges}`);
+  const core = (src.match(/metaRow\?\.metadata as Record<string, unknown> \| null\) \?\? \{\}\)/g) || []).length;
+  const shared = (src.match(/\.\.\.\(await this\.mergedMetadata\(tx, taskId, /g) || []).length;
+  assert(core === 1 && shared === 2, `expected 1 core merge and 2 shared merges, found ${core} and ${shared}`);
 });
 
 test('WIRING A-4: the phase-scoped route returns the guard 400 with its code (was an opaque 500)', () => {

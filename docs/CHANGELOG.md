@@ -8,7 +8,7 @@ the version it used on each execution, so you can tell which text produced a pac
 
 <!-- Drafted 2026-12-08 from the maintainers' series-cut ledger (entries 2026-12-03T05:27Z through 2026-12-07T16:29Z) and the
      2026-12-07/08 commits (artifact viewer, report:gate planning, cloud_security_posture_plan). Version and date set at tagging. -->
-## Unreleased (since v1.0.0)
+## v1.1.0 — 2026-12-28
 
 ### ⚠️ Security: please update (2026-12-28)
 
@@ -31,6 +31,9 @@ longer sign in, they used a second provider for the same address: see OAUTH-SETU
 ### Also new
 
 - **Change packages, reviews and approval records are kept for 365 days** (90 before).
+- **A bulk task update keeps a task's stored details.** On a finished task, or when it sent empty details, it could erase them, including
+  who completed an approval gate.
+- **A pipeline can only use a stage of its own project.**
 - **Nobody sets a release result by hand.** Over MCP, only an agent run writes `programReleasable` and `qualityGate`.
 - **Writing a spec: every change leg needs an approval gate after it** ([WRITING-A-SPEC.md](WRITING-A-SPEC.md) says why). The old example put the
   gate before the change, when there was no package to approve yet.

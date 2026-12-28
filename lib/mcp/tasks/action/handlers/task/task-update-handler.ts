@@ -257,6 +257,8 @@ export async function handleTaskUpdate(
     );
   }
 
+  const taskPovId = taskForAuth.pov.id; // checked non-null above; the compiler does not carry that into the transaction callback
+
   // Validate user has access to this POV
   validatePOVAccess(user, taskForAuth.pov, {
     throwOnDeny: true,
@@ -726,6 +728,9 @@ export async function handleTaskUpdate(
             ? incomingMetadata.pipelineStageId
             : null;
         if (newPipelineStageId) {
+          // The stage must be in this task's own project (2026-12-28). The write below puts this task's id on the stage, so without the
+          // check anybody who knew a stage id could write to another project's stage. Production: 805 of 805 stored pointers comply.
+          await assertTaskRefsInPov(tx, taskPovId, { stageId: newPipelineStageId });
           // Defensive shallow-merge (NOT whole-replace) — aligns with Item 2's
           // philosophy and future-proofs against stage-create-handler ever
           // setting default metadata keys at create time. We bypass the

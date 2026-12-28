@@ -113,6 +113,13 @@ async function refused(refs: any, pov: any = 'A') { const { client } = stub(); r
     assert(!/validatePovConsistency !== false/.test(src), 'opt-out still honoured');
   });
 
+  await test('S5 a harness child-stage pointer is tied to the task\'s own project before the platform writes to that stage', () => {
+    const src = code('lib/mcp/tasks/action/handlers/task/task-update-handler.ts');
+    const guard = src.indexOf('await assertTaskRefsInPov(tx, taskPovId, { stageId: newPipelineStageId });');
+    const read1 = src.indexOf('stageBeforeBackPointer = await tx.stage.findUnique('); const write = src.indexOf('await tx.stage.update(');
+    assert(guard > 0 && guard < read1 && read1 < write, `guard ${guard}, read ${read1}, write ${write}`);
+  });
+
   console.log(`\n📊 Results: ${passed} passed, ${failed.length} failed`);
   process.exit(failed.length ? 1 : 0);
 })();

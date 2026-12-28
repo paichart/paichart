@@ -1949,6 +1949,7 @@ scripts/test-bc19-lost-update-guards.ts
 scripts/test-brief-rules.ts
 scripts/test-build-agent-prompt-body.ts
 scripts/test-build-agent-prompt-parity.ts
+scripts/test-bulk-metadata-merge.ts
 scripts/test-byok-fail-fast-parity.ts
 scripts/test-canary-prf.ts
 scripts/test-canary-report-controls.ts
