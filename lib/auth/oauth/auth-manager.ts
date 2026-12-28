@@ -144,7 +144,7 @@ export interface PrismaUserReader {
   user: {
     findUnique(args: {
       where: { id: string };
-    }): Promise<{ id: string; email: string; role: string; name: string | null } | null>;
+    }): Promise<{ id: string; email: string; role: string; name: string | null; status: string } | null>;
   };
 }
 
@@ -479,6 +479,13 @@ export class AuthManager {
       // HUB-DEAF-TO-DATABASE (2026-11-13): set when a credential check below failed BECAUSE the database could not be reached.
       // Read only at the reject site, to answer 503 instead of 401. It never lets a request in.
       let dbFailureKind: string | null = null;
+      // Set when a token verified but its account is missing or not ACTIVE. The later paths check the token only, so they must not run
+      // for it: until 2026-12-28 the fallback below accepted the token of a suspended or deleted account until it expired.
+      let accountRefused = false;
+      const refuseAccount = (userId: string, status: string) => {
+        accountRefused = true;
+        this.logger.warn({ securityEvent: true, userId, status }, '[AuthManager] token refused: the account is not active');
+      };
       const noteDbFailure = (e: unknown) => { dbFailureKind = dbFailureKind ?? classifyDatabaseError(e); };
 
       const authHeader = req.headers.authorization;
@@ -499,7 +506,10 @@ export class AuthManager {
             const user = await this.prismaClient.user.findUnique({
               where: { id: claims.userId },
             });
-            if (user) {
+            // A disabled account's access token stops at once, not when it expires (2026-12-28).
+            if (!user || user.status !== 'ACTIVE') {
+              refuseAccount(claims.userId, user?.status ?? 'not-found');
+            } else {
               this.populateReqUser(
                 req,
                 {
@@ -551,7 +561,7 @@ export class AuthManager {
         // HUB-DEAF-TO-DATABASE (2026-11-13): NOT taken when path 1a's fresh-role lookup failed because the database could not be
         // reached. Falling back here would accept the token with the role written in it — the stale role D7 exists to prevent —
         // exactly when it cannot be checked. That request gets the 503 below instead.
-        if (!dbFailureKind) try {
+        if (!dbFailureKind && !accountRefused) try {
           const claims = await this.verifyMcpToken(token);
           const rawPayload = this.decodeJwtPayload(token) ?? ({} as RawJwtPayload);
           this.populateReqUser(
@@ -589,9 +599,15 @@ export class AuthManager {
       // Path 2: X-API-Key header — uses claims.role from verifyAccessToken (FRESH for
       // api-key-scoped tokens via enforceActiveApiKey; token role for stateless tokens)
       const apiKey = req.headers['x-api-key'];
-      if (typeof apiKey === 'string') {
+      if (typeof apiKey === 'string' && !accountRefused) {
         try {
           const claims = await this.verifyMcpToken(apiKey);
+          // An API key's account was checked by the verifier; an ordinary access token sent in this header was not.
+          const holder = await this.prismaClient.user.findUnique({ where: { id: claims.userId } });
+          if (!holder || holder.status !== 'ACTIVE') {
+            refuseAccount(claims.userId, holder?.status ?? 'not-found');
+            throw new Error('account is not active');
+          }
           const rawPayload = this.decodeJwtPayload(apiKey) ?? ({} as RawJwtPayload);
           this.populateReqUser(
             req,

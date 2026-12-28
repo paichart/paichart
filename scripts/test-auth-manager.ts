@@ -82,6 +82,7 @@ function makeMockPrisma(overrides?: {
           email: `${where.id}@test.local`,
           role: 'USER',
           name: 'Test User',
+          status: 'ACTIVE',
         })),
     },
   };
@@ -652,7 +653,7 @@ async function run() {
       findUnique: async (args: any) => {
         prismaCall.count++;
         prismaCall.args = args;
-        return { id: 'u_rs256', email: 'rs256@db.local', role: 'ADMIN', name: 'RS256 User' };  // fresh role
+        return { id: 'u_rs256', email: 'rs256@db.local', role: 'ADMIN', name: 'RS256 User', status: 'ACTIVE' };  // fresh role
       },
     });
     const { am, audit } = makeAuthManager({ prisma });
@@ -749,7 +750,7 @@ async function run() {
     });
     const prismaCall = { count: 0 };
     const prisma = makeMockPrisma({
-      findUnique: async () => { prismaCall.count++; return { id: 'u_hs256', email: 'hs256@db.local', role: 'USER', name: null }; },
+      findUnique: async () => { prismaCall.count++; return { id: 'u_hs256', email: 'hs256@db.local', role: 'USER', name: null, status: 'ACTIVE' }; },
     });
     const { am } = makeAuthManager({ prisma });
     await am.initialize();
@@ -823,13 +824,28 @@ async function run() {
       role: 'USER',  // stale in JWT
     });
     const prisma = makeMockPrisma({
-      findUnique: async () => ({ id: 'u_d7_rs', email: 'a@b.c', role: 'ADMIN', name: null }),  // fresh
+      findUnique: async () => ({ id: 'u_d7_rs', email: 'a@b.c', role: 'ADMIN', name: null, status: 'ACTIVE' }),  // fresh
     });
     const { am } = makeAuthManager({ prisma });
     await am.initialize();
     const req = makeMockReq({ authHeader: `Bearer ${token}` });
     await am.createMiddleware()(req, makeMockRes(), () => {});
     assertEqual(req.user.role, 'ADMIN', 'RS256 + JWT.role=USER + DB.role=ADMIN → req.user.role=ADMIN (Prisma wins)');
+  });
+
+  await test('createMiddleware: a valid token of a SUSPENDED or INACTIVE account is refused at once (2026-12-28)', async () => {
+    const keys = getTestKeys();
+    for (const status of ['SUSPENDED', 'INACTIVE', 'deleted']) for (const header of ['authHeader', 'apiKey']) {
+      const token = await signTestToken(keys.current, { userId: 'u_off', email: 'a@b.c', role: 'ADMIN' });
+      const { am } = makeAuthManager({ prisma: makeMockPrisma({ findUnique: async () => (status === 'deleted' ? null : { id: 'u_off', email: 'a@b.c', role: 'ADMIN', name: null, status }) }) });
+      await am.initialize();
+      // tools/call is protected, so a refused token must end in 401, not in an anonymous pass.
+      const req = makeMockReq({ ...(header === 'authHeader' ? { authHeader: `Bearer ${token}` } : { apiKey: token }), body: { method: 'tools/call' } } as any);
+      let nextCalled = false; let err: any = null;
+      try { await am.createMiddleware()(req, makeMockRes(), () => { nextCalled = true; }); } catch (e) { err = e; }
+      assertEqual(nextCalled, false, `${status} ${header}: next() must not be called`); assertEqual(!!req.user, false, `${status} ${header}: no user`);
+      assertEqual(err?.status ?? err?.statusCode, 401, `${status} ${header}: 401`);
+    }
   });
 
   // 28 — (removed 2026-06-06: the HS256 role-source asymmetry no longer exists — HS256 is
@@ -841,7 +857,7 @@ async function run() {
     const rs256 = await signTestToken(keys.current, { userId: 'u29a', email: 'a@b.c', role: 'USER' });
     const apiKey = await signTestToken(keys.current, { userId: 'u29c', email: 'c@b.c', role: 'USER' });
     const prisma = makeMockPrisma({
-      findUnique: async ({ where }: any) => ({ id: where.id, email: 'x@b.c', role: 'USER', name: null }),
+      findUnique: async ({ where }: any) => ({ id: where.id, email: 'x@b.c', role: 'USER', name: null, status: 'ACTIVE' }),
     });
     const { am } = makeAuthManager({ prisma });
     await am.initialize();
@@ -880,7 +896,7 @@ async function run() {
     const rs256 = await signTestToken(keys.current, { userId: 'u31a', email: 'a@b.c', role: 'USER' });
     const apiKey = await signTestToken(keys.current, { userId: 'u31c', email: 'c@b.c', role: 'USER' });
     const prisma = makeMockPrisma({
-      findUnique: async ({ where }: any) => ({ id: where.id, email: 'x@b.c', role: 'USER', name: null }),
+      findUnique: async ({ where }: any) => ({ id: where.id, email: 'x@b.c', role: 'USER', name: null, status: 'ACTIVE' }),
     });
     const { am } = makeAuthManager({ prisma });
     await am.initialize();
@@ -909,7 +925,7 @@ async function run() {
     const audit = makeAuditLogger();
     const store = new SessionStore({ logger: silentLogger, noCleanup: true });
     const prisma = makeMockPrisma({
-      findUnique: async () => ({ id: 'u32', email: 'a@b.c', role: 'USER', name: null }),
+      findUnique: async () => ({ id: 'u32', email: 'a@b.c', role: 'USER', name: null, status: 'ACTIVE' }),
     });
     const am = new AuthManager({
       logger: observingLogger,

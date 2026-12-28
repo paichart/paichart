@@ -17,7 +17,9 @@
  *       even pressing Save).
  *       AGENT-LOOP WRITE SCOPE of (b) (RUN-KEYS-OWN-TASK, 2026-12-07): from inside an agent run, run keys only on the run's own
  *       task, except CHILD_WRITABLE_RUN_KEYS on a child in the run's own child stage (lib/services/agent-run-key-scope.ts).
- *       An attribute of class (b), not a fourth class; humans keep full MCP write access (the repair channel).
+ *       An attribute of class (b), not a fourth class; humans keep MCP write access to the other run keys (the repair channel).
+ *       RELEASE FLAGS (RELEASE-FLAGS-NOT-BY-HAND, 2026-12-28): the two run keys in HAND_REFUSED_RUN_KEYS are refused on MCP
+ *       task.update when the call comes from outside an agent run (same module). They say whether a change may be released.
  *   (c) AUDIT_STRIP_KEYS — guard-written audit facts, stripped on ALL client surfaces INCLUDING
  *       MCP (a client-writable audit fact is a spoofable claim). Different from (b): the MCP
  *       path must KEEP writing run keys while NEVER writing audit facts.
@@ -69,7 +71,8 @@
  *     forge observable).
  *
  * CONSEQUENCES documented (panel D6): after this ships, a corrupted run key cannot be repaired
- * from any GUI/REST surface — MCP task.update (or a script) is the repair channel, by design.
+ * from any GUI/REST surface — MCP task.update (or a script) is the repair channel, by design. The two release flags
+ * (HAND_REFUSED_RUN_KEYS) are the exception: no client surface repairs them by hand; run the program again.
  * NON-GOALS: automation-surface staleness (an MCP client re-sending old metadata is the platform
  * channel, Phase A settled); platform-side key DELETION undone by automation resends; the
  * editor's DISPLAY of run state going stale mid-run (a UI refresh concern, not a write hazard).
@@ -200,6 +203,15 @@ export const PLATFORM_RUN_KEYS = [
  * children; cline_docs/reviews/run-keys-own-task-2026-12-07/). Adding a key here needs a measured, protocol-prescribed writer.
  */
 export const CHILD_WRITABLE_RUN_KEYS = ['suppressDefaultReportMd', 'cannotRun'] as const satisfies readonly (typeof PLATFORM_RUN_KEYS)[number][];
+
+/**
+ * RELEASE-FLAGS-NOT-BY-HAND (2026-12-28, owner decision): the run keys that say whether a change may be released. Only an agent run
+ * writes them; a call from outside a run that names one is refused, whatever the value. Enforced by `refuseReleaseFlagsByHand`
+ * (lib/services/agent-run-key-scope.ts) on MCP task.update. Measured on production 2026-12-28, read-only: all 466 logged writes of
+ * these keys (2026-09-29 → 2026-12-21) fall inside a run of the same task; 0 outside one. A person records that a
+ * released program should not be used with `runDisposition` (it changes neither flag). Every other run key stays open to people: that path repairs stuck runs.
+ */
+export const HAND_REFUSED_RUN_KEYS = ['programReleasable', 'qualityGate'] as const satisfies readonly (typeof PLATFORM_RUN_KEYS)[number][];
 
 /** Guard-written audit facts — stripped on ALL client surfaces INCLUDING MCP (class (c)). */
 export const AUDIT_STRIP_KEYS = [

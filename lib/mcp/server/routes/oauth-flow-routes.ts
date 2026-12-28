@@ -85,7 +85,7 @@
  * involved in OAuth callback minting. This file MUST NOT import from
  * audience-policy — MCP_FRONTDOOR_AUDIENCE is imported from the auth layer.
  *
- * **DO NOT** "tidy" R7's `requestedResource: resource || MCP_FRONTDOOR_AUDIENCE`
+ * **DO NOT** "tidy" R7's `requestedResource` (resolveRequestedResource: absent ⇒ MCP_FRONTDOOR_AUDIENCE, any other service ⇒ refused)
  * or R9's `requestedAudience = storedAudience || MCP_FRONTDOOR_AUDIENCE`
  * into calls to `audienceForService()`. Those code paths are
  * distinct concerns:
@@ -114,7 +114,8 @@ import type { RouteContext } from './route-context';
 import * as crypto from 'crypto';
 import { TOKEN_TTL_SECONDS, CHATGPT_SCOPE, CLAUDE_SCOPE } from '../../../auth/auth-constants';
 // D11: front-door audience comes from the AUTH layer — this file MUST NOT import audience-policy.
-import { PUBLIC_BASE_URL, MCP_FRONTDOOR_AUDIENCE } from '../../../auth/public-base-url';
+import { PUBLIC_BASE_URL, MCP_FRONTDOOR_AUDIENCE, resolveRequestedResource } from '../../../auth/public-base-url';
+import { isSignInMethodError } from '../../../auth/oauth/account-link-policy';
 
 // CommonJS imports for JS modules
 import mcpLogger from '../mcp-logger';
@@ -414,6 +415,15 @@ function registerR7Authorize(ctx: RouteContext): void {
     // Generate server-side state for GitHub (separate from client's state)
     const serverState = crypto.randomBytes(32).toString('hex');
 
+    // The token's audience is only ever pAIchart itself (2026-12-28): an unchecked `resource` let any signed-in user mint a token
+    // addressed to another service, past the hub's team rule.
+    const requestedResource = resolveRequestedResource(req.query.resource);
+    if (!requestedResource) {
+      authLogger.warn({ securityEvent: true, client_id }, 'OAuth authorize: resource is not this server');
+      res.status(400).json({ error: 'invalid_target', error_description: `resource must be ${MCP_FRONTDOOR_AUDIENCE}` });
+      return;
+    }
+
     // Build GitHub authorization URL
     const githubAuthUrl = new URL('https://github.com/login/oauth/authorize');
     githubAuthUrl.searchParams.set('client_id', githubClientId);
@@ -437,7 +447,7 @@ function registerR7Authorize(ctx: RouteContext): void {
       clientRedirectUri: redirect_uri,
       originalClientId: client_id,
       requestedScope: scope,
-      requestedResource: resource || MCP_FRONTDOOR_AUDIENCE,  // ← D11 LOCKED
+      requestedResource,  // ← D11 LOCKED: checked above; absent ⇒ the front door
       // PKCE (for server-side validation at token exchange)
       code_challenge,
       code_challenge_method,
@@ -683,6 +693,12 @@ function registerR8Callback(ctx: RouteContext): void {
 
       res.redirect(redirectUrl.toString());
     } catch (error) {
+      if (isSignInMethodError(error)) {
+        const reference = error.reference.replace(/[^A-Za-z0-9:._-]/g, '');   // rendered into HTML
+        renderError('An account with your email address already exists and cannot be opened with this sign-in. Sign in the way you did before, ' +
+          `or ask your pAIchart super administrator to change it. Sign-in reference to give them: <code>${reference}</code>`, 403);
+        return;
+      }
       authLogger.error({ err: error }, 'OAuth callback: unexpected error');
       renderError('An unexpected error occurred. Please try again.');
     }
@@ -800,13 +816,22 @@ function registerR9Token(ctx: RouteContext): void {
           return;
         }
 
+        // A row stored before 2026-12-28 may name another service. It ends here instead of renewing itself every 7 days.
+        const refreshAudience = resolveRequestedResource(refreshData.audience);
+        if (!refreshAudience) {
+          authLogger.warn({ securityEvent: true, userId: refreshData.userId, audience: refreshData.audience }, 'OAuth token: refresh refused — audience is not this server');
+          await globalPrisma.refreshToken.deleteMany({ where: { token: hashRefreshToken(refresh_token), provider: 'mcp' } });
+          res.status(400).json({ error: 'invalid_grant', error_description: 'Refresh token is invalid or expired' });
+          return;
+        }
+
         // Mint new access token
         const newAccessToken = await mintMcpToken({
           userId: refreshData.userId,
           email: user.email,
           role: user.role,
           scope: refreshData.scope,
-          audience: refreshData.audience,
+          audience: refreshAudience,
           azp: refreshData.clientId,
           ttlSeconds: TOKEN_TTL_SECONDS,
           purpose: 'refresh',
@@ -834,7 +859,7 @@ function registerR9Token(ctx: RouteContext): void {
                 token: hashRefreshToken(newRefreshToken),
                 userId: refreshData.userId,
                 scope: refreshData.scope,
-                audience: refreshData.audience,
+                audience: refreshAudience,
                 clientId: refreshData.clientId,
                 provider: 'mcp',
                 expiresAt: new Date(Date.now() + rotateTtlDays * 24 * 60 * 60 * 1000),
@@ -970,7 +995,7 @@ function registerR9Token(ctx: RouteContext): void {
 
       // 🔒 LOCKED INVARIANT (Plan v2 D11): front-door audience
       const requestedScope = storedScope || CLAUDE_SCOPE;
-      const requestedAudience = storedAudience || MCP_FRONTDOOR_AUDIENCE;  // ← D11 LOCKED
+      const requestedAudience = resolveRequestedResource(storedAudience) || MCP_FRONTDOOR_AUDIENCE;  // ← D11 LOCKED
 
       // Mint first-party RS256 JWT
       const mcpToken = await mintMcpToken({

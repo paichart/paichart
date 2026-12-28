@@ -134,7 +134,7 @@ import { annotateQualityGateVerdictMismatch } from '@/lib/agents/harness/verdict
 import { applyHeldEditCarrier } from '@/lib/agents/harness/held-edit-carrier';
 import { applyReportGateCarrier } from '@/lib/agents/harness/report-gate-carrier';
 import { enforceProtocolStampImmutable, stripAuditFacts } from '@/lib/tasks/services/protected-task-metadata';
-import { refuseAgentLoopForeignRunKeys, refuseAgentLoopForeignTarget, runKeyScopeDb, refuseAgentLoopPipelineBriefEdit, pipelineBriefLockDb } from '@/lib/services/agent-run-key-scope';
+import { refuseAgentLoopForeignRunKeys, refuseReleaseFlagsByHand, refuseAgentLoopForeignTarget, runKeyScopeDb, refuseAgentLoopPipelineBriefEdit, pipelineBriefLockDb } from '@/lib/services/agent-run-key-scope';
 import { refuseApprovalTask, refuseAgentLoopGateEdgeRewrite } from '@/lib/services/approval-task-rule';
 import { assertTaskRefsInPov } from '@/lib/tasks/helpers/task-refs-in-pov';
 import { checkDependencyCycle, GraphLimits } from '@/lib/utils/graph';
@@ -549,12 +549,22 @@ export async function handleTaskUpdate(
   // RUN-KEYS-OWN-TASK (2026-12-07): from inside an agent run, platform run keys and `status` go only on the run's own task
   // (plus the two child-writable keys on a child in its own child stage). AFTER both metadata channels and the `updates.status`
   // fold are resolved; BEFORE the verdict guard, the carrier and the tx, so a refusal writes nothing. Human MCP callers (no
-  // callingExecutionId) are untouched — this path is their run-key repair channel.
+  // callingExecutionId) are untouched — this path is their run-key repair channel, except the two release flags (next check).
   await refuseAgentLoopForeignRunKeys(runKeyScopeDb(prisma), {
     taskId: finalTaskId,
     metadata: (updateData as any)._pendingMetadataMerge,
     status: updateData.status,
     callingExecutionId: routeOpts?.callingExecutionId,
+  }, mcpLogger);
+
+  // RELEASE-FLAGS-NOT-BY-HAND (2026-12-28): from OUTSIDE an agent run, `programReleasable` and `qualityGate` are never written. Same
+  // position: the metadata channel is chosen (top-level wins) and nothing is written yet; the losing channel is checked too.
+  refuseReleaseFlagsByHand({
+    taskId: finalTaskId,
+    metadata: (updateData as any)._pendingMetadataMerge,
+    nestedMetadata: updates?.metadata,
+    callingExecutionId: routeOpts?.callingExecutionId,
+    userId: user.userId,
   }, mcpLogger);
 
   // BRIEF-RULES D10 (2026-12-12): from inside an agent run, a PIPELINE task's title and description are never changed (the platform

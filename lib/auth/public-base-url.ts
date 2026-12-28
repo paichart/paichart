@@ -88,6 +88,18 @@ export const LEGACY_AUDIENCES: readonly [string, string] = Object.freeze([
 ] as [string, string]);
 
 /**
+ * The audience an OAuth client may ask for with `resource` (RFC 8707): this server only. Absent ⇒ the MCP front door; a trailing slash is
+ * tolerated; anything else, including another service's audience or a repeated parameter ⇒ null, and the caller refuses with
+ * `invalid_target`. Tokens for other services are minted per call by the hub, after its team rule, never here (2026-12-28).
+ */
+export function resolveRequestedResource(resource: unknown): string | null {
+  if (resource === undefined || resource === null || resource === '') return MCP_FRONTDOOR_AUDIENCE;
+  if (typeof resource !== 'string') return null;
+  const asked = resource.replace(/\/$/, '');
+  return LEGACY_AUDIENCES.find((a) => a === asked) ?? null;
+}
+
+/**
  * Per-service audience prefix (RFC 8707): `audienceForService()` in
  * lib/mcp/server/tools/hub/audience-policy.js appends the NFKD-normalised
  * service slug → e.g. <base>/mcp/snowflake-service.

@@ -12,7 +12,7 @@
  *                      — the hierarchical display of a brace-structured configuration. PARSED by the same indentation rule
  *                      (closing-brace lines are structure, not statements).
  *   set                every statement is a flat `set …` / `delete …` statement — each carries its WHOLE path in its own text, so
- *                      there is no parent to lose: PARSED as flat statements (a statement under another path is another line).
+ *                      there is no parent to lose (a quoted value may run over several lines — one statement, v2): PARSED as flat statements (a statement under another path is another line).
  *   flat               no statement is indented, none opens a brace block, and the text is not `set` form — no hierarchy is
  *                      expressed (a few top-level lines). PARSED trivially.
  *   braces-unindented  a brace block whose child is NOT indented deeper than its opener — the hierarchy lives only in the braces,
@@ -25,7 +25,8 @@
  */
 
 export type HierarchyForm = 'indent' | 'braces' | 'set' | 'flat' | 'braces-unindented' | 'empty';
-export const CONFIG_HIERARCHY_VERSION = 1;
+/** v2 (2026-12-28): a `set` statement whose quoted value runs over several lines (an SR Linux certificate) is ONE statement. */
+export const CONFIG_HIERARCHY_VERSION = 2;
 
 export interface ConfigStatement { indent: number; text: string }
 
@@ -39,6 +40,18 @@ export function indentWidth(raw: string): number {
 const CLOSE_BRACE_RE = /^\}+;?$/;
 const SET_STATEMENT_RE = /^(?:set|delete)\s+\S/;
 
+const QUOTED_VALUE_MAX_LINES = 400;
+const quoteCount = (s: string) => (s.replace(/\\./g, '').match(/"/g) ?? []).length;
+/** The line that closes the quote opened on line `k`, or `k` when none does before the next `set` statement or an opening brace (an
+ *  unbalanced quote must never swallow the statements after it: they would silently not be compared). */
+function quotedValueEnd(lines: readonly string[], k: number): number {
+  for (let j = k + 1; j < lines.length && j <= k + QUOTED_VALUE_MAX_LINES; j++) {
+    if (SET_STATEMENT_RE.test(lines[j].trim()) || lines[j].trimEnd().endsWith('{')) return k;
+    if (quoteCount(lines[j]) % 2 === 1) return j;
+  }
+  return k;
+}
+
 /**
  * The statements of a configuration text, in order: trailing whitespace off; blank lines, comment/separator lines (first non-blank
  * character `!` or `#`), a top-level `end` and banner blocks dropped. Closing-brace lines ARE returned (`isClose`) so the form check
@@ -47,7 +60,9 @@ const SET_STATEMENT_RE = /^(?:set|delete)\s+\S/;
 export function configStatements(text: string): Array<ConfigStatement & { isClose: boolean }> {
   const out: Array<ConfigStatement & { isClose: boolean }> = [];
   let banner: { delim: string | null } | null = null;
-  for (const raw of text.split(/\r?\n/)) {
+  const lines = text.split(/\r?\n/);
+  for (let k = 0; k < lines.length; k++) {
+    const raw = lines[k];
     const t = raw.replace(/\s+$/, '');
     const trimmed = t.trim();
     if (banner) {
@@ -64,6 +79,14 @@ export function configStatements(text: string): Array<ConfigStatement & { isClos
       if (rest === '') { banner = { delim: null }; continue; }
       const delim = rest.startsWith('^') && rest.length >= 2 ? rest.slice(0, 2) : rest.slice(0, 1);
       if (!rest.slice(delim.length).includes(delim)) banner = { delim };
+      continue;
+    }
+    const last = indent === 0 && SET_STATEMENT_RE.test(trimmed) && quoteCount(trimmed) % 2 === 1 ? quotedValueEnd(lines, k) : k;
+    if (last > k) {
+      // The rest of the value belongs to THIS statement: joined with a visible mark and each line's own indentation, so a changed or a
+      // re-wrapped line is a changed statement, never dropped.
+      out.push({ indent, text: [trimmed, ...lines.slice(k + 1, last + 1).map((x) => x.replace(/\s+$/, ''))].join('⏎'), isClose: false });
+      k = last;
       continue;
     }
     out.push({ indent, text: trimmed, isClose: CLOSE_BRACE_RE.test(trimmed) });

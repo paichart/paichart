@@ -48,6 +48,12 @@ function OAuthErrorPageContent() {
           message: 'We could not retrieve a verified email address from your GitHub account, which prevents us from creating your account.',
           suggestion: 'To fix this: 1) Go to GitHub Settings → Emails (https://github.com/settings/emails), 2) Add an email address and verify it (check your inbox for GitHub’s confirmation), 3) Try signing in again.'
         };
+      case 'sign_in_method_mismatch':
+        return {
+          title: 'This Account Uses Another Sign-in',
+          message: 'An account with your email address already exists, and it cannot be opened with this sign-in.',
+          suggestion: 'Sign in the way you did before. To change how you sign in, contact your pAIchart super administrator yourself and give them the reference above. Never forward one that somebody sent you.'
+        };
       case 'access_denied':
         return {
           title: 'Access Denied',

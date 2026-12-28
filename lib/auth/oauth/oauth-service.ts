@@ -4,6 +4,7 @@
  * Part of Plan 9: Anthropic Directory Policy compliance
  */
 
+import { decideEmailLink, googleEmail, isSignInMethodError, microsoftEmail, recordSignInRefusal, SignInMethodError } from './account-link-policy';
 import {
   OAuthProvider,
   OAuthState,
@@ -143,6 +144,7 @@ export class EnterpriseOAuthService {
       };
 
     } catch (error) {
+      if (isSignInMethodError(error)) throw error; // the route shows the person what to do
       authLogger.error({ err: error, provider }, 'OAuth callback failed');
       return { 
         success: false, 
@@ -249,15 +251,13 @@ export class EnterpriseOAuthService {
     switch (provider) {
       case 'microsoft': {
         const id = requireString(userData.id, 'id');
-        const rawEmail = typeof userData.mail === 'string' ? userData.mail
-          : typeof userData.userPrincipalName === 'string' ? userData.userPrincipalName
-          : null;
-        if (!rawEmail) throw new Error('OAuth microsoft: missing email (mail and userPrincipalName both empty)');
-        const email = rawEmail.toLowerCase(); // BC49 FIX: normalize email to lowercase
+        // `mail` is free text a tenant administrator can set, so it is never used (account-link-policy.js).
+        const email = microsoftEmail(userData);
+        // Null is allowed here: a known identity signs in by id. An address is required only to create an account (createOrUpdateUser).
         return {
           id,
           email,
-          name: typeof userData.displayName === 'string' ? userData.displayName : email,
+          name: typeof userData.displayName === 'string' ? userData.displayName : (email ?? 'User'),
           provider: 'microsoft',
           providerUserId: id,
           avatarUrl: typeof userData.photo === 'string' ? userData.photo : undefined,
@@ -268,9 +268,8 @@ export class EnterpriseOAuthService {
 
       case 'google': {
         const id = requireString(userData.id, 'id');
-        const rawGoogleEmail = typeof userData.email === 'string' ? userData.email : null;
-        if (!rawGoogleEmail) throw new Error('OAuth google: missing email');
-        const email = rawGoogleEmail.toLowerCase(); // BC49 FIX: normalize email to lowercase
+        const email = googleEmail(userData);
+        if (!email) throw new Error('OAuth google: no verified email');
         return {
           id,
           email,
@@ -315,16 +314,25 @@ export class EnterpriseOAuthService {
     // username reuse) and provider-asserted, so email-keyed matching is an
     // account-takeover vector. Mirrors the already-hardened MCP path
     // (mcp-oauth-validator.js "Provider ID is canonical and immutable").
-    // Email is used ONLY as a fallback to LINK the same human across providers
-    // (GitHub/Claude <-> Microsoft/ChatGPT) — accepted email-link risk, one
-    // account per person by design.
+    // Email is only a fallback, for an account that has NO sign-in method yet, and
+    // only from a provider that verifies addresses (account-link-policy.js, 2026-12-28).
+    // Switching an account from one provider to another needs a SUPER_ADMIN.
     let existingUser = await prisma.user.findFirst({
       where: { oauthProvider: userInfo.provider, oauthProviderId: userInfo.providerUserId }
     });
     let crossProviderLink = false;
     if (!existingUser && userInfo.email) {
       existingUser = await prisma.user.findUnique({ where: { email: userInfo.email } });
-      if (existingUser) crossProviderLink = true;
+      if (existingUser) {
+        const decision = decideEmailLink(existingUser, userInfo.provider);
+        if (!decision.link) {
+          authLogger.warn({ securityEvent: true, userId: existingUser.id, provider: userInfo.provider, providerUserId: userInfo.providerUserId,
+            reason: decision.reason }, 'Sign-in refused: the email belongs to an account with another sign-in method');
+          await recordSignInRefusal(prisma, existingUser.id, userInfo.provider, userInfo.providerUserId, decision.reason, authLogger);
+          throw new SignInMethodError(userInfo.provider, userInfo.providerUserId);
+        }
+        crossProviderLink = true;
+      }
     }
 
     // Phantom-user guard (#4, 2026-06-21 — parity with the MCP path's FIX 2).
@@ -338,6 +346,15 @@ export class EnterpriseOAuthService {
         existingUser = null;
         crossProviderLink = false;
       }
+    }
+
+    // Same rule as the MCP path and the password login: a disabled account does not sign in, and is not touched (2026-12-28).
+    if (existingUser && existingUser.status !== 'ACTIVE') {
+      authLogger.warn({ securityEvent: true, userId: existingUser.id, status: existingUser.status }, 'Sign-in refused: account is not active');
+      throw new Error('ACCOUNT_NOT_ACTIVE: this account is disabled and cannot sign in');
+    }
+    if (!existingUser && !userInfo.email) {
+      throw new Error('OAuth: the provider gave no usable email address, so an account cannot be created');
     }
 
     // PROVIDER-SPECIFIC REFRESH TOKEN EXPIRY
@@ -398,7 +415,7 @@ export class EnterpriseOAuthService {
 
       user = await prisma.user.create({
         data: {
-          email: userInfo.email,
+          email: userInfo.email as string, // checked above
           name: userInfo.name,
           role: defaultUserRole() as PrismaUserRole, // DEFAULT_USER_ROLE (unset → DEMO_USER: owned + team + demo access)
           oauthProvider: userInfo.provider,

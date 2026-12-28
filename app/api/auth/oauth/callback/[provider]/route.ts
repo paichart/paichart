@@ -9,6 +9,7 @@
  * - Sets BOTH cookies (accessToken + refreshToken)
  */
 
+import { isSignInMethodError } from '@/lib/auth/oauth/account-link-policy';
 import { NextRequest, NextResponse } from 'next/server';
 import { getClientIP } from '@/lib/utils/client-ip';
 import { oauthService } from '@/lib/auth/oauth/oauth-service';
@@ -182,8 +183,13 @@ export async function GET(request: NextRequest, props: { params: Promise<{ provi
 
     const baseUrl = PUBLIC_BASE_URL;
     const errorRedirect = new URL('/auth/oauth/error', baseUrl);
-    errorRedirect.searchParams.set('error', 'callback_failed');
-    errorRedirect.searchParams.set('details', 'Authentication failed. Please try again.');
+    if (isSignInMethodError(error)) {
+      errorRedirect.searchParams.set('error', 'sign_in_method_mismatch');
+      errorRedirect.searchParams.set('details', `Sign-in reference: ${error.reference}`);
+    } else {
+      errorRedirect.searchParams.set('error', 'callback_failed');
+      errorRedirect.searchParams.set('details', 'Authentication failed. Please try again.');
+    }
     errorRedirect.searchParams.set('provider', params.provider);
 
     return NextResponse.redirect(errorRedirect);

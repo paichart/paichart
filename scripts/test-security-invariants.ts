@@ -124,8 +124,11 @@ check('D4: public-base-url never reads the Host header (BC54/BC69 class)', !/\br
 const flowRoutes = fs.readFileSync(path.join(ROOT, 'lib/mcp/server/routes/oauth-flow-routes.ts'), 'utf8');
 check('D11: oauth-flow-routes does not import audience-policy', !/audience-policy/.test(flowRoutes.replace(/^\s*\*.*$/gm, '').replace(/\/\/.*$/gm, '')));
 const flowCode = flowRoutes.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');  // the docstring quotes the fallback too — count CODE only
-check('D11: oauth-flow-routes falls back to MCP_FRONTDOOR_AUDIENCE (2 legs)', countOf(flowCode, '|| MCP_FRONTDOOR_AUDIENCE') === 2);
-check('D11: Microsoft leg in mcp-server-http-clean.js falls back to MCP_FRONTDOOR_AUDIENCE', cleanJs.includes('resource || MCP_FRONTDOOR_AUDIENCE'));
+// 2026-12-28: `resource` is checked, not copied. An unchecked value let any signed-in user mint a token for another service.
+check('D11: the GitHub leg and the mint resolve the audience (absent ⇒ front door, another service ⇒ refused)',
+  countOf(flowCode, 'resolveRequestedResource(req.query.resource)') === 1 && countOf(flowCode, 'resolveRequestedResource(storedAudience) || MCP_FRONTDOOR_AUDIENCE') === 1);
+check('D11: the Microsoft leg resolves the audience the same way', cleanJs.includes('resolveRequestedResource(resource)') && !/resource \|\| MCP_FRONTDOOR_AUDIENCE/.test(cleanJs + flowCode));
+check('D11: resolveRequestedResource defaults to the front door and accepts only this server', /return MCP_FRONTDOOR_AUDIENCE;/.test(pbuCode) && /LEGACY_AUDIENCES\.find\(\(a\) => a === asked\) \?\? null/.test(pbuCode));
 
 // ── D7 (2026-09-04) — no literal bootstrap credentials in shippable code. The blocklist in
 // admin-user-validation.ts legitimately names them; scripts/archive/ is not shipped.
@@ -891,6 +894,7 @@ check('Web phantom-user guard: verify-by-id after lookup, force-create on phanto
       // /14 (R10-FORTIOS-SECRETS-IN-CLEAR, 2026-12-27): the FortiOS scan (plain arm) over the corpus INCLUDING the v14 golden text — held bases move
       // for a FortiOS file. May be re-pinned ONCE before /14 ships; from the first deploy on the row is never edited.
       'paichart.r10/14': 'c23e4ebf370fc784b91a61ad34423f4d07c23abcb02d141d4a8eff6a76ecbf47',
+      'paichart.r10/15': 'e51509423141f81a7d87d4c371c8e2fc65aac1b0121353cb18c24c1423c1eafb', // v15 (SRL-FLAT-SECRETS-IN-CLEAR, 2026-12-28): Nokia one-line statements + two credential value shapes; may be re-pinned ONCE before ship
     };
     // R10 v5: synthetic GitHub tokens built at runtime (a literal would trip the pre-commit secret scan).
     const GH5 = 'gh' + 'p_' + 'Synth3tic'.repeat(4);                    // 36 after the prefix
@@ -923,7 +927,9 @@ check('Web phantom-user guard: verify-by-id after lookup, force-create on phanto
       '    location / { proxy_set_header Authorization "ApiKey Synth3tic9"; grpc_set_header x-api-key Synth3tic8; }\n        proxy_set_header Cookie "session=Synth3tic7";\n        proxy_set_header Authorization $http_authorization;\n        set $api_token "Synth3ticSet9";\n        set $api_token $arg_token;\n        secure_link_secret Synth3ticL9;\n        if ($http_x_api_key != "Synth3ticIf9") { return 401; }\nmap $http_authorization $ok {\n    default 0;\n    "Bearer Synth3ticMap9" 1;\n}\noperator:$apr1$Synth3ti$Synth3ticSynth3ticSyn9.\noperator:Synth3ticPw9\n    htpasswd:\n      inline: |\n        operator:Synth3ticPw9\n    headers: { api-key: Synth3ticFlow9, x-scope-orgid: tenant-a }\n      X-Token: Synth3ticX9\n      X-Token-Type: bearer\n    instrumentation_key: Synth3ticI9\n    account_token: Synth3ticA9\n',
       // R10 v14: a FortiOS configuration (credential attributes only: the SNMP community's `set name` line is pinned in test-r10-v14-fortios.ts,
       // because a bare `set name "<word>"` line is not credential-shaped to isCredentialShapedLine, which reads one line without its block).
-      'config system admin\n    edit "admin"\n        set password ENC Synth3ticQmFzZTY0Qmxv+/==\n    next\nend\nconfig vpn ipsec phase1-interface\n    edit "vpn1"\n        set psksecret "Synth3tic two words"\n        set ike-version 2\n    next\nend'];
+      'config system admin\n    edit "admin"\n        set password ENC Synth3ticQmFzZTY0Qmxv+/==\n    next\nend\nconfig vpn ipsec phase1-interface\n    edit "vpn1"\n        set psksecret "Synth3tic two words"\n        set ike-version 2\n    next\nend',
+      // R10 v15: Nokia one-line statements (values built at runtime: they are hash- and cipher-shaped).
+      'set / system tls profile p key $aes' + '1$Synth3ticSalt8=$Synth3ticBl0babcdefgh==\nset / system aaa authentication admin-user password $y' + '$j9T$Synth3ticSalt7/$Synth3ticYescryptHashabcdefghijk\n/configure system security snmp community "Synth3ticRo" access-permissions r\nset / system aaa authentication password aging 90'];
     // R10 v4 (R10-CODE-ASSIGN; sec-ops REVIEW-sec-ops-R10v4 B-1/B-2/SF-1/SF-2): EXACT outputs, both directions. null = byte-identical.
     const P10 = '<<REDACTED-SECRET>>';
     for (const [line, want] of [
@@ -1199,6 +1205,7 @@ check('Web phantom-user guard: verify-by-id after lookup, force-create on phanto
       'paichart.r10/12': '46a409078e6de63e33ed885350f75b96e0b560738e60e60510f1eb473e72f1c4', // v12 (R10-K8S-ENV-PAIRS): env-pair + args-flag structured sources and the serialized k8s container leaf; may be re-pinned ONCE before ship (sec-ops fold-in)
       'paichart.r10/13': 'ccd427177f5fc89276d1e634598f0a463151605078bcc68cf6d2f98554ea5d8a', // re-pinned ONCE before ship (review fold-in, as the plain row) // v13 (R10-COLLECTOR-NGINX-SHAPES + R10-LINE-SEPARATOR-QUADRATIC: six older rules stop at CR / U+2028 / U+2029): the derived nginx / htpasswd-hash / rule-23 line rules (a mid-line-anchored rule gets its encoded-newline arm), the vocabulary + auth|credential, and the v13 truncated leaf; may be re-pinned ONCE before ship (sec-ops fold-in)
       'paichart.r10/14': '10edab374e4afb80f5596de3f15a8f751a616641992ecc3b694539355a610c17', // v14 (R10-FORTIOS-SECRETS-IN-CLEAR): three FortiOS serialized rules + the structured names; may be re-pinned ONCE before ship
+      'paichart.r10/15': 'ae1357c795f04c710e27e7a68ae9ed9acfce9c86d765467fd2145cc721d20dc5', // v15 (SRL-FLAT-SECRETS-IN-CLEAR, 2026-12-28): Nokia one-line statements + two credential value shapes; may be re-pinned ONCE before ship
     };
     const pad = 'x'.repeat(48);
     const leaves = [
@@ -1222,6 +1229,8 @@ check('Web phantom-user guard: verify-by-id after lookup, force-create on phanto
       '{"cfg": "' + pad + '\\n  proxy_set_header X-API-Key Synth3ticK9;\\n  set $api_token \\"Synth3ticSet9\\";\\noperator:$apr1$Synth3ti$Synth3ticSynth3ticSyn9.\\n      X-Token: Synth3ticX9\\n    headers: { api-key: Synth3ticFlow9 }\\n',
       // R10 v14: the three FortiOS serialized rules in a truncated leaf (an ENC blob, a quoted and a bare plaintext value; a kept flag line).
       '{"cfg": "' + pad + '\\n    set psksecret ENC Synth3ticQmFzZTY0Qmxv+/==\\n    set passwd \\"Synth3tic two\\"\\n    set auth-pwd Synth3ticPw9\\n    set password-policy enable\\n',
+      // R10 v15: the two credential value shapes in a truncated leaf.
+      '{"cfg": "' + pad + '\\nset / system tls profile p key $aes' + '1$Synth3ticSalt8=$Synth3ticBl0babcdefgh==\\nadmin password $y' + '$j9T$Synth3ticSalt7/$Synth3ticYescryptHashabcdefghijk\\n',
     ];
     const fp2 = createHash('sha256').update(JSON.stringify([R10_SERIALIZED_RULE_SOURCES, leaves.map((l) => redactSecretsDeep({ l }))])).digest('hex');
     check(`R10 v3: R10_VERSION (${R10_VERSION}) matches its pinned ARM-2 fingerprint (got ${fp2}) -- bump the version + add a row`,

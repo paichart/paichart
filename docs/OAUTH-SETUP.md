@@ -75,6 +75,21 @@ endpoint is used, so personal and work accounts both work.
 
 Then in ChatGPT → Settings → Connectors → add `${APP_BASE_URL}/mcp`; the user is sent through Microsoft.
 
+## One account, one sign-in method
+
+An account opens with the sign-in it was created with. If the same email address arrives from another provider, the sign-in is
+refused: a matching email does not prove who somebody is.
+
+- **An account made by an administrator** (or with a password) takes the first GitHub or Google sign-in with the same address.
+  Microsoft never links this way.
+- **To move an account to another sign-in,** the person tries the new one once and is shown a *sign-in reference*. They give it to a
+  super administrator, who checks with the person directly and then sends, within 7 days:
+  `PUT /api/admin/users?userId=<id>` with `{ "signInMethod": { "provider": "microsoft", "providerUserId": "<the part after the colon>" } }`.
+  The old sign-in, password and API key stop working at once; an open session lasts up to 15 minutes. If you are switching because
+  somebody else got in, revoke the account's API key again after 15 minutes.
+- **ChatGPT signs in with Microsoft by default, Claude with GitHub.** One person using both has two accounts, with two email addresses.
+- Only a super administrator can create an API key for somebody else.
+
 Tokens are RS256, signed with the key from `npm run jwt:keys`, verifiable at `${APP_BASE_URL}/api/auth/jwks`.
 Audiences are per resource (`…/api` for web tokens, `…/mcp` for MCP tokens) and never interchangeable.
 

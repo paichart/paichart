@@ -23,8 +23,17 @@
  * ones were `suppressDefaultReportMd` (562) or `cannotRun` (4) on a child in the caller's own child stage. 0 agent task.update
  * calls set `status`. 640 of 640 agent task.complete calls were own-task. 0 of these are refused.
  *
- * Human MCP callers (no `callingExecutionId`) are untouched: the MCP path is the documented run-key repair channel
- * (protected-task-metadata.ts), and run keys stay writable on it (pin P4 in scripts/test-platform-run-keys.ts).
+ * Human MCP callers (no `callingExecutionId`) are untouched by the rule above: the MCP path is the documented run-key repair channel
+ * (protected-task-metadata.ts), and run keys stay writable on it (pin P4 in scripts/test-platform-run-keys.ts), except the two release
+ * flags below.
+ *
+ * RELEASE-FLAGS-NOT-BY-HAND (2026-12-28; cline_docs/reviews/itsm-change-package-2026-12-28/PLAN.md §4): the opposite direction. A call
+ * from OUTSIDE an agent run may not write `programReleasable` or `qualityGate` (`HAND_REFUSED_RUN_KEYS`) on any task: typed 400
+ * `RELEASE_FLAG_NOT_SET_BY_HAND`, nothing written. Presence is refused, any value, so clearing one is refused too. Any task type, so no
+ * read is needed and a later type change opens nothing. An agent call that lost its `callingExecutionId` (the Tier-2 HTTP fallback) looks
+ * like a person here and is refused: a first stamp is then missing (the safe direction), but a WORSE result cannot replace an older,
+ * better stamp that way (register: TIER2-AGENT-FAIL-CLOSED). NOT closed: a person who can write
+ * the project can still start or steer an agent run that writes them.
  *
  * Fails closed WHEN IT RUNS: an unknown calling execution, or a read error, refuses. Detection itself relies on the server-set
  * `callingExecutionId` reaching the handler; the Tier-2 HTTP fallback drops it (register: TIER2-AGENT-FAIL-CLOSED).
@@ -38,7 +47,7 @@
  */
 import type { PrismaClient } from '@prisma/client';
 import { ApiError, ErrorCode } from '@/lib/errors';
-import { PLATFORM_RUN_KEYS, CHILD_WRITABLE_RUN_KEYS } from '@/lib/tasks/services/protected-task-metadata';
+import { PLATFORM_RUN_KEYS, CHILD_WRITABLE_RUN_KEYS, HAND_REFUSED_RUN_KEYS } from '@/lib/tasks/services/protected-task-metadata';
 
 type Log = { warn: (o: Record<string, unknown>, m: string) => void };
 
@@ -168,6 +177,30 @@ export async function refuseAgentLoopForeignRunKeys(
   const v = runKeyScopeViolation({ callingTaskId: calling.taskId, targetTaskId: args.taskId,
     callingOwnedStageId: calling.ownedStageId, targetStageId, runKeys, setsStatus });
   if (v) refuse('task.update', args.taskId, args.callingExecutionId, calling.taskId, v, log);
+}
+
+/** The text a caller sees. States the rule and the one sanctioned act; pinned: no "not found" (it re-routes smart error recovery). */
+export const RELEASE_FLAG_RULE =
+  'programReleasable and qualityGate record what a pipeline run and its reviewer decided, so only an agent run writes them. ' +
+  'To record that a released program should not be used, set metadata.runDisposition ({ state, reason, at }) on it; for a new result, launch a new run. ' +
+  'Metadata is merged, so send only the keys you are changing';
+
+/** task.update: refuse a release flag written from OUTSIDE an agent run. No-op for agent runs (their own rule is above). No query. */
+export function refuseReleaseFlagsByHand(
+  args: { taskId: string; metadata: unknown; nestedMetadata?: unknown; callingExecutionId: string | undefined; userId?: string },
+  log: Log,
+): void {
+  if (args.callingExecutionId) return;
+  // Both channels are read: when a call sends both, the handler writes only the top-level one, and a flag in the other must still be
+  // refused, not dropped silently.
+  const sent = new Set([...runKeysIn(args.metadata), ...runKeysIn(args.nestedMetadata)]);
+  const present = HAND_REFUSED_RUN_KEYS.filter(k => sent.has(k));
+  if (present.length === 0) return;
+  log.warn({ securityEvent: true, errorCode: 'RELEASE_FLAG_NOT_SET_BY_HAND', action: 'task.update', taskId: args.taskId,
+             userId: args.userId, keys: present }, 'Release flag written outside an agent run refused');
+  throw new ApiError(ErrorCode.RELEASE_FLAG_NOT_SET_BY_HAND,
+    `RELEASE_FLAG_NOT_SET_BY_HAND: refused to write ${present.join(', ')} on task ${args.taskId}. ${RELEASE_FLAG_RULE}. Nothing was written.`,
+    { action: 'task.update', taskId: args.taskId, keys: present, code: 'RELEASE_FLAG_NOT_SET_BY_HAND' });
 }
 
 /** task.complete: from inside an agent run, only the run's own task may be completed. No-op for humans. */

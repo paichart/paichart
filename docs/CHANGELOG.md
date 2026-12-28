@@ -10,6 +10,31 @@ the version it used on each execution, so you can tell which text produced a pac
      2026-12-07/08 commits (artifact viewer, report:gate planning, cloud_security_posture_plan). Version and date set at tagging. -->
 ## Unreleased (since v1.0.0)
 
+### ⚠️ Security: please update (2026-12-28)
+
+Sign-in was hardened after an internal review. **Everybody who runs their own pAIchart should update,** above all where other people
+can reach it, where Microsoft sign-in is on, or where registration is open. The hosted service was updated first. We found no sign
+that any of this had been used there.
+
+- **One account, one sign-in method.** An account opens only with the sign-in it already uses. A super administrator can switch it
+  ([OAUTH-SETUP.md](OAUTH-SETUP.md), "One account, one sign-in method").
+- **Registration** always confirms the email address, and never replaces an account that is in use.
+- **A disabled account is refused** at sign-in, at session renewal, and with its tokens and API key. A web session already open ends
+  within 15 minutes.
+- **Access tokens are issued for this server only.**
+- **Only a super administrator can create an API key for somebody else.**
+
+**To update:** `git pull`, `npm ci`, `npm run build`, then restart both processes. The database
+layout has not changed since v1.0.0. If you are still on v1.0.0, run `npm run db:seed` before the build: it adds the newer agent texts. If somebody can no
+longer sign in, they used a second provider for the same address: see OAUTH-SETUP.md.
+
+### Also new
+
+- **Change packages, reviews and approval records are kept for 365 days** (90 before).
+- **Nobody sets a release result by hand.** Over MCP, only an agent run writes `programReleasable` and `qualityGate`.
+- **Writing a spec: every change leg needs an approval gate after it** ([WRITING-A-SPEC.md](WRITING-A-SPEC.md) says why). The old example put the
+  gate before the change, when there was no package to approve yet.
+
 ### Program reports
 
 - **The program report opens with a section the platform writes: "How to understand and apply this change".** It comes from stored

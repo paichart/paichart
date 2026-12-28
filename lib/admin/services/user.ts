@@ -1,3 +1,5 @@
+import { ApiKeyService } from '@/lib/services/apiKeyService';
+import { hasRecordedRefusal, REFUSAL_VALID_DAYS } from '@/lib/auth/oauth/account-link-policy';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/logger';
 import { adminUserSelect } from '../prisma/select';
@@ -25,6 +27,7 @@ interface UpdateUserData {
   role?: UserRole;
   status?: UserStatus;
   customRoleId?: string;
+  signInMethod?: { provider: string; providerUserId: string };
 }
 
 export class AdminUserService {
@@ -135,15 +138,32 @@ export class AdminUserService {
     }
   }
 
+  static async getSignInMethod(userId: string): Promise<{ provider: string | null; providerUserId: string | null }> {
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { oauthProvider: true, oauthProviderId: true } });
+    return { provider: u?.oauthProvider ?? null, providerUserId: u?.oauthProviderId ?? null };
+  }
+
   /**
    * Update user
    */
   static async updateUser(userId: string, data: UpdateUserData): Promise<AdminUser> {
     try {
-      const roleOrStatusChanged = data.role !== undefined || data.status !== undefined;
+      // A new sign-in method also ends existing sessions: whoever held the old one must sign in again.
+      const roleOrStatusChanged = data.role !== undefined || data.status !== undefined || data.signInMethod !== undefined;
 
       // BC50 FIX: Wrap user update + token invalidation in transaction (atomic privilege change)
       const user = await prisma.$transaction(async (tx) => {
+        if (data.signInMethod) {
+          const holder = await tx.user.findFirst({
+            where: { oauthProvider: data.signInMethod.provider, oauthProviderId: data.signInMethod.providerUserId, NOT: { id: userId } },
+            select: { id: true },
+          });
+          if (holder) throw new Error('SIGN_IN_METHOD_IN_USE: that sign-in already opens another account');
+          if (!(await hasRecordedRefusal(tx, userId, data.signInMethod.provider, data.signInMethod.providerUserId))) {
+            throw new Error(`SIGN_IN_METHOD_NOT_SEEN: nobody has tried to open this account with that sign-in in the last ${REFUSAL_VALID_DAYS} days. ` +
+              'Ask the person to try it once, then use the reference it shows them');
+          }
+        }
         const updatedUser = await tx.user.update({
           where: { id: userId },
           data: {
@@ -151,9 +171,13 @@ export class AdminUserService {
             role: data.role,
             status: data.status,
             customRoleId: data.customRoleId,
+            // The old way in is closed completely: provider, password, and (below) sessions and API key.
+            ...(data.signInMethod ? { oauthProvider: data.signInMethod.provider, oauthProviderId: data.signInMethod.providerUserId, password: null, isVerified: true } : {}),
           },
           select: adminUserSelect,
         });
+
+        if (data.signInMethod) await ApiKeyService.revokeApiKeyIn(tx, userId);
 
         // BC36 FIX: Invalidate all refresh tokens on role/status change
         // Forces re-login so new tokens reflect updated privileges

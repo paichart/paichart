@@ -254,6 +254,14 @@ async function main() {
         const r7 = await httpReq(port, 'GET', '/oauth/authorize?response_type=code&client_id=test&redirect_uri=http://localhost/callback&code_challenge=test-challenge-abc&state=client-state');
         assertEqual(r7.status, 302, 'Test 7: happy GitHub flow → 302 redirect');
         assertTrue((r7.headers.location || '').includes('github.com/login/oauth/authorize'), 'Test 7: redirect to github.com');
+        // Test 7b (2026-12-28): `resource` may name this server only; another service's audience is refused before GitHub is involved.
+        const q = '/oauth/authorize?response_type=code&client_id=test&redirect_uri=http://localhost/callback&code_challenge=abc&state=s';
+        for (const res of ['https://paichart.app/mcp/servicenow', 'https://evil.example', 'https://paichart.app/mcp&resource=https://paichart.app/mcp/x']) {
+          const r = await httpReq(port, 'GET', `${q}&resource=${res}`);
+          assertEqual(r.status, 400, `Test 7b: resource ${res} → 400`); assertEqual(JSON.parse(r.body).error, 'invalid_target', 'Test 7b: invalid_target');
+        }
+        for (const res of ['https://paichart.app/mcp', 'https://paichart.app/mcp/'])
+          assertEqual((await httpReq(port, 'GET', `${q}&resource=${res}`)).status, 302, `Test 7b: resource ${res} → allowed`);
       } finally {
         if (prevEnv === undefined) delete process.env.MCP_CLI_GITHUB_CLIENT_ID;
         else process.env.MCP_CLI_GITHUB_CLIENT_ID = prevEnv;

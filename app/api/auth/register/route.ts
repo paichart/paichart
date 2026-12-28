@@ -37,25 +37,10 @@ const RegisterUserSchema = z.object({
   // Trial registration (optional)
   trial: z.string()
     .uuid('Invalid trial code format')
-    .optional(),
+    .optional()
 
-  // OAuth registration (optional)
-  oauthData: z.object({
-    provider: z.enum(['github', 'microsoft', 'google'], {
-      errorMap: () => ({ message: 'Invalid OAuth provider' })
-    }),
-    providerUserId: z.string()
-      .min(1, 'Provider user ID is required')
-      .max(255, 'Provider user ID too long')
-  }).optional()
-}).refine((data) => {
-  // If trial is provided, OAuth should not be (separate flows)
-  if (data.trial && data.oauthData) {
-    return false;
-  }
-  return true;
-}, {
-  message: 'Cannot use trial and OAuth in same registration'
+  // No provider details here (2026-12-28): this route is anonymous, so it cannot know they are true. An account from GitHub, Google or
+  // Microsoft is created only by the OAuth callback. An `oauthData` key in the body is ignored; the ordinary email check applies.
 });
 
 export async function POST(request: Request) {
@@ -85,14 +70,14 @@ export async function POST(request: Request) {
 
     const validated = result.data;
 
-    const { email, name, trial, oauthData } = validated;
+    const { email, name, trial } = validated;
 
     // Self-host policy (D7-B). Both checks sit BEFORE the existing-user lookup so a disabled or
     // mail-less install never deletes a pending row or inserts one it cannot verify.
     if (!registrationAllowed()) {
       return NextResponse.json({ error: 'Registration is disabled on this server. Ask an administrator to create your account.' }, { status: 403 });
     }
-    if (!oauthData && !mailProviderConfigured()) {
+    if (!mailProviderConfigured()) {
       return NextResponse.json(
         { error: 'Email registration is unavailable: this server has no mail provider configured, so the verification email that lets you set a password cannot be sent. Ask an administrator to create your account.' },
         { status: 503 }
@@ -105,11 +90,19 @@ export async function POST(request: Request) {
       select: {
         id: true,
         isVerified: true,
+        oauthProvider: true,
+        lastLoginAt: true,
+        role: true,
+        verificationToken: true,
       },
     });
 
     if (existingUser) {
-      if (existingUser.isVerified) {
+      // Only an abandoned registration is replaced. An account somebody uses, or an administrator, is never deleted by an anonymous
+      // request, verified or not: its projects would go with it (2026-12-28).
+      // Only a registration carries a verification token; an account made by an administrator does not.
+      const inUse = !existingUser.verificationToken || !!existingUser.oauthProvider || !!existingUser.lastLoginAt || existingUser.role === 'ADMIN' || existingUser.role === 'SUPER_ADMIN';
+      if (existingUser.isVerified || inUse) {
         // ✅ SECURITY: Use generic message to prevent account enumeration
         return NextResponse.json(
           { error: 'Registration failed. Please contact support if you need assistance.' },
@@ -117,21 +110,13 @@ export async function POST(request: Request) {
         );
       } else {
         // If user exists but not verified, delete the old record
-        await prisma.user.delete({
-          where: { id: existingUser.id },
+        const removed = await prisma.user.deleteMany({
+          where: { id: existingUser.id, isVerified: false, oauthProvider: null, lastLoginAt: null, verificationToken: { not: null } },
         });
+        if (removed.count === 0) { // it changed since the read above
+          return NextResponse.json({ error: 'Registration failed. Please contact support if you need assistance.' }, { status: 400 });
+        }
       }
-    }
-
-    // Handle OAuth registration (users coming from OAuth flow)
-    let isOAuthRegistration = false;
-    let oauthProvider = null;
-    let oauthProviderId = null;
-
-    if (oauthData) {
-      isOAuthRegistration = true;
-      oauthProvider = oauthData.provider;
-      oauthProviderId = oauthData.providerUserId;
     }
 
     // Handle trial registration (users coming from trial request)
@@ -168,9 +153,8 @@ export async function POST(request: Request) {
       }
     }
 
-    // Generate verification token (skip for OAuth users)
-    const verificationToken: string | null = isOAuthRegistration ? null : crypto.randomBytes(32).toString('hex');
-    const verificationTokenExpiry: Date | null = isOAuthRegistration ? null : new Date(Date.now() + config.auth.verificationTokenExpiry * 60 * 1000);
+    const verificationToken: string = crypto.randomBytes(32).toString('hex');
+    const verificationTokenExpiry: Date = new Date(Date.now() + config.auth.verificationTokenExpiry * 60 * 1000);
 
     // BC50 FIX: Wrap user creation + trial linkage in transaction to prevent orphan records
     const user = await prisma.$transaction(async (tx) => {
@@ -179,21 +163,17 @@ export async function POST(request: Request) {
           email,
           name,
           verificationToken,
-          isVerified: isOAuthRegistration, // OAuth users are pre-verified
-          verifiedAt: isOAuthRegistration ? new Date() : null,
-          // OAuth users don't need passwords, regular users get temp password
-          password: isOAuthRegistration ? null : crypto.randomBytes(32).toString('hex'),
+          isVerified: false, // set only by the link in the verification email
+          verifiedAt: null,
+          password: crypto.randomBytes(32).toString('hex'),
           role: defaultUserRole() as UserRole, // DEFAULT_USER_ROLE (unset → DEMO_USER, the SaaS default)
-          oauthProvider,
-          oauthProviderId,
-          lastLoginAt: isOAuthRegistration ? new Date() : null
+          lastLoginAt: null
         },
         select: {
           id: true,
           email: true,
           name: true,
-          isVerified: true,
-          oauthProvider: true
+          isVerified: true
         },
       });
 
@@ -221,35 +201,19 @@ export async function POST(request: Request) {
       return newUser;
     });
 
-    // Send verification email (only for non-OAuth users)
-    if (!isOAuthRegistration && verificationToken) {
-      const { html, text } = generateVerificationEmail(verificationToken, user.name);
-      await sendEmail({
-        to: user.email,
-        subject: 'Verify your email address',
-        html,
-        text,
-      });
+    const { html, text } = generateVerificationEmail(verificationToken, user.name);
+    await sendEmail({
+      to: user.email,
+      subject: 'Verify your email address',
+      html,
+      text,
+    });
 
-      return NextResponse.json({ 
-        message: 'Verification email sent',
-        email: user.email,
-        requiresVerification: true
-      }, { status: 201 });
-    } else {
-      // OAuth users are immediately verified and ready
-      return NextResponse.json({ 
-        message: 'OAuth registration completed',
-        email: user.email,
-        provider: oauthProvider || 'unknown',
-        isVerified: true,
-        trial: trialRequest ? {
-          trialId: trial,
-          status: 'ACTIVE_TRIAL',
-          companyName: (trialRequest.configuration as unknown as TrialConfiguration)?.companyName
-        } : null
-      }, { status: 201 });
-    }
+    return NextResponse.json({
+      message: 'Verification email sent',
+      email: user.email,
+      requiresVerification: true
+    }, { status: 201 });
   } catch (error) {
     const tooLarge = payloadTooLargeResponse(error); if (tooLarge) return tooLarge;
     authLogger.error({ err: error }, 'registration error');

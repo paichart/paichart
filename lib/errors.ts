@@ -407,6 +407,9 @@ export const ErrorCode = {
   AGENT_RUN_APPROVAL_GATE_REFUSED: 'AGENT_RUN_APPROVAL_GATE_REFUSED',
   // BRIEF-RULES D10 (2026-12-12): an agent run changing a PIPELINE task's title or description. See lib/services/agent-run-key-scope.ts.
   AGENT_PIPELINE_BRIEF_LOCKED: 'AGENT_PIPELINE_BRIEF_LOCKED',
+  // RELEASE-FLAGS-NOT-BY-HAND (2026-12-28): a call made outside an agent run writing `programReleasable` or `qualityGate`.
+  // See lib/services/agent-run-key-scope.ts.
+  RELEASE_FLAG_NOT_SET_BY_HAND: 'RELEASE_FLAG_NOT_SET_BY_HAND',
 } as const;
 
 export type ErrorCodeType = typeof ErrorCode[keyof typeof ErrorCode];
@@ -435,6 +438,7 @@ function getStatusCodeForError(code: ErrorCodeType): number {
     case ErrorCode.AGENT_RUN_TARGET_NOT_OWN_TASK:
     case ErrorCode.AGENT_RUN_APPROVAL_GATE_REFUSED:
     case ErrorCode.AGENT_PIPELINE_BRIEF_LOCKED:
+    case ErrorCode.RELEASE_FLAG_NOT_SET_BY_HAND:
       return 400;
     case ErrorCode.RECORD_NOT_FOUND:
     case ErrorCode.NOT_FOUND:

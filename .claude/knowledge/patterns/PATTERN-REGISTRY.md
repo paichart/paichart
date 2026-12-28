@@ -390,7 +390,7 @@
 **Results**: Prevents account takeover via email reuse (+15 security points)
 **Key features**: Match ONLY by (oauthProvider, oauthProviderId), never by email, unique constraint
 **Production use**: OAuth user lookup across 3 providers - MCP path fixed 2026-02-10; **web path adopted Wave 2 2026-06-21** (commit ed615ebe; CI-pinned in test-security-invariants.ts §H)
-**Pattern**: Provider ID immutable, email can change/collide, use `@@unique([oauthProvider, oauthProviderId])`. Email permitted ONLY as a gated cross-provider link fallback.
+**Pattern**: Provider ID immutable, email can change/collide, use `@@unique([oauthProvider, oauthProviderId])`. Email links ONLY an account that has no sign-in method yet, and only from GitHub or Google (2026-12-28, `account-link-policy.js`).
 **Grep**: `findFirst.*OR.*email.*oauth` (finds email-based OAuth lookups)
 
 ### **phased-security-deployment.md** - 93% Confidence ✅ (NEW - Feb 2026)

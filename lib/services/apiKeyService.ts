@@ -179,44 +179,48 @@ export class ApiKeyService {
    */
   static async revokeApiKey(userId: string): Promise<void> {
     // Atomic read-modify-write to prevent lost key history under concurrent revocation
-    await withSerializationRetry(() => prisma.$transaction(async (tx) => {
-      const userSettings = await tx.userSettings.findUnique({
-        where: { userId }
-      });
+    await withSerializationRetry(() => prisma.$transaction((tx) => ApiKeyService.revokeApiKeyIn(tx, userId),
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }), 'apiKeyService.ts:revokeApiKey');
+  }
 
-      if (!userSettings?.settings) {
-        return;
-      }
+  /** The same revocation inside a caller's transaction, so it cannot be left undone when the caller's change commits. */
+  static async revokeApiKeyIn(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+    const userSettings = await tx.userSettings.findUnique({
+      where: { userId }
+    });
 
-      const currentSettings = userSettings.settings as any;
-      const apiKeySettings: UserApiKeySettings = currentSettings.apiKey || {};
+    if (!userSettings?.settings) {
+      return;
+    }
 
-      // Move current key to history with revoked status
-      if (apiKeySettings.apiKey) {
-        const revokedKey = {
-          ...apiKeySettings.apiKey,
-          revokedAt: new Date().toISOString()
-        };
+    const currentSettings = userSettings.settings as any;
+    const apiKeySettings: UserApiKeySettings = currentSettings.apiKey || {};
 
-        apiKeySettings.apiKeyHistory = apiKeySettings.apiKeyHistory || [];
-        apiKeySettings.apiKeyHistory.unshift(revokedKey);
-        apiKeySettings.apiKeyHistory = apiKeySettings.apiKeyHistory.slice(0, 5);
-      }
-
-      // Remove current key
-      delete apiKeySettings.apiKey;
-
-      // Update settings
-      const newSettings = {
-        ...currentSettings,
-        apiKey: apiKeySettings
+    // Move current key to history with revoked status
+    if (apiKeySettings.apiKey) {
+      const revokedKey = {
+        ...apiKeySettings.apiKey,
+        revokedAt: new Date().toISOString()
       };
 
-      await tx.userSettings.update({
-        where: { userId },
-        data: { settings: newSettings }
-      });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }), 'apiKeyService.ts:revokeApiKey');
+      apiKeySettings.apiKeyHistory = apiKeySettings.apiKeyHistory || [];
+      apiKeySettings.apiKeyHistory.unshift(revokedKey);
+      apiKeySettings.apiKeyHistory = apiKeySettings.apiKeyHistory.slice(0, 5);
+    }
+
+    // Remove current key
+    delete apiKeySettings.apiKey;
+
+    // Update settings
+    const newSettings = {
+      ...currentSettings,
+      apiKey: apiKeySettings
+    };
+
+    await tx.userSettings.update({
+      where: { userId },
+      data: { settings: newSettings }
+    });
   }
 
   /**
@@ -278,7 +282,8 @@ export class ApiKeyService {
       },
     });
 
-    if (!user || user.status === 'INACTIVE') {
+    // Anything but ACTIVE is refused (a SUSPENDED account's key worked until 2026-12-28).
+    if (!user || user.status !== 'ACTIVE') {
       log.warn(
         { userId, status: user?.status ?? 'not-found' },
         'auth_rejected_api_key_user_inactive'

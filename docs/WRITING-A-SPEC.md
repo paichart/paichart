@@ -56,8 +56,18 @@ Keep it short. Do not restate a leg protocol's rules. Do not copy device state i
   edit: write "makes no edit".
 - **Do not write "if X, then Y" rules for a leg.** The planner copies each one into the plan as a branch the leg must
   evaluate, and a careless "if" becomes a rule nobody meant. Say it as one sentence with no "if".
-- **Say where you want gates in plain words.** For example: "An approval gate sits before the change legs for the network
-  domain." The gate table then lists each one. For a change that must be live before the next leg runs, say that too: "A person
+- **Put an approval gate AFTER every change leg, and say so in plain words.** For example: "An approval gate sits after the
+  network change leg and before the program completes. The network lead approves the finished change package." The gate table
+  then lists each one.
+  - **Why after:** the change package (the configuration, the checks and the rollback) exists only once the leg has finished. A
+    gate before the leg approves an intention. Nobody has then approved the package itself, and the record cannot show that
+    anybody did.
+  - **The plan gate does not replace it.** It always comes first and approves how the work will be done, before any package exists.
+  - **A gate before a leg is an extra, never the only one.** Add one when a person must do or confirm something before the leg
+    starts. The leg still needs its gate after.
+  - **A value leg is different.** It changes nothing, so its gate sits after it and before the leg that uses the value: a wrong
+    value is then caught before anything is built on it.
+- **Say when a change must be live before the next leg runs,** for example: "A person
   applies leg 2's package and confirms before leg 3 starts." If your AI client writes the spec with you (the
   `paichart-spec-writer` agent), it asks where each gate goes.
 - **Add each approver to the project's team first.** In the web app: **Projects**, right-click the project, **Edit POV**, **Team**.
@@ -174,7 +184,7 @@ plan gate no leg has run yet, and you can still write an answer into a leg's des
 | M6a | **Who is let in, and how does the thing that enforces the rule (a network policy, a bucket policy, a firewall, a proxy allowlist) tell them apart?** By sender address, by a named identity, by the network path they arrive on, or a combination (state each part) | a leg that grants or restricts access | authors chose differently when the spec was silent |
 | M6b | **Only if by sender address: how do their requests reach the enforcing point?** Directly; through a private endpoint; or through address translation (NAT, a proxy, a load balancer). Through a private endpoint the address arrives in a different field, and the rule must test that field. Through address translation the sender's own address never arrives: a list of sender addresses cannot be enforced there, and the leg will report that and change nothing | only when M6a says "by sender address" | 4 runs failed because the target could not tell senders apart by address |
 | M6c | **If the leg cannot confirm from its own reads that the enforcing point sees what M6a names: stop and report, or go ahead?** "Go ahead" covers only "could not confirm". If the leg's reads show the opposite, it stops either way. If no read it is allowed can ever show it, "stop" means this leg can never make the change | a leg that grants or restricts access | the same four runs |
-| M7 | **In what order are the legs' changes applied? Who approves each gate (name and email)? Where does each gate sit:** before its leg starts; after its leg has produced its result and before the program completes; or after a leg has handed on a value and before any other leg uses it? (The plan gate always sits first.) | the program | a missing apply order was refused; gates with no named approver were assigned differently run to run |
+| M7 | **In what order are the legs' changes applied? Who approves each gate (name and email)? Where does each gate sit?** Every change leg needs one after it has produced its package and before the program completes, so that a person approves the finished package. A value leg's gate sits after the value is worked out and before another leg uses it. A gate before a leg starts is an extra, never the only one. (The plan gate always sits first.) | the program | a missing apply order was refused; gates with no named approver were assigned differently run to run |
 
 If you cannot answer a Tier 1 question, do not launch.
 

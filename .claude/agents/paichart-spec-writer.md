@@ -86,7 +86,8 @@ unanswered point, list the open questions in your reply, and do not hand the fil
 **5. Write `requirements.md`** in the shape of the released example: what must happen; why it is a program; the approval
 gates (a table: gate, what it approves, when it runs, what it blocks, who approves — a name and an email on the project's
 team, or a placeholder the person will replace; tell them the named approver is who is asked, and that the platform lets any
-member of the project's team release a gate); one section per leg, headed with the leg's protocol and type exactly as the
+member of the project's team release a gate; **every change leg has a gate after it**, because its package exists only then, and
+a gate before a leg is an extra, never the only one); one section per leg, headed with the leg's protocol and type exactly as the
 example writes them; the final checks, each one something a reviewer can verify from what the legs produce.
 For a network leg, write its `## Device sources` block: one line per device, saying whether its configuration is read from a
 Git file or from the running device, in the form the example uses. **Ask which devices the leg must *see*, not only which it

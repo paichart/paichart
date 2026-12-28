@@ -179,6 +179,13 @@ const generateApiKeyHandler: ApiHandler = async (
       };
     }
 
+    // A key signs in AS its account, so making one for somebody else is impersonation: SUPER_ADMIN only (2026-12-28; an ADMIN could
+    // make a SUPER_ADMIN's key and use it).
+    if (!isOwnKey && user.role !== 'SUPER_ADMIN') {
+      logger.warn({ securityEvent: true, userId: user.userId, targetUserId }, 'API key for another account refused');
+      return { error: { message: 'Only a super administrator can create an API key for another account', code: 'FORBIDDEN' } };
+    }
+
     // Generate new API key
     const apiKeyData = await ApiKeyService.generateApiKey(
       targetUserId,
@@ -275,6 +282,10 @@ const revokeApiKeyHandler: ApiHandler = async (
           code: 'NOT_FOUND',
         },
       };
+    }
+
+    if (!isOwnKey && user.role !== 'SUPER_ADMIN' && (targetUser.role === 'ADMIN' || targetUser.role === 'SUPER_ADMIN')) {
+      return { error: { message: 'Only a super administrator can revoke an administrator\'s API key', code: 'FORBIDDEN' } };
     }
 
     // Revoke API key

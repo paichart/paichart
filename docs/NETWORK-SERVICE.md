@@ -161,6 +161,10 @@ with Git files only, read the first packages with extra care, and have the devic
 - **State the platform and the software version of every device**, in `topology.json` and in the leg's section of the spec. Syntax
   changes between versions, and a Git file does not always say which one it came from.
   [WRITING-A-SPEC.md](WRITING-A-SPEC.md), Part 1a, shows how.
+- **Nokia SR Linux has been checked in a lab, not in a run.** On two SR Linux 26.7.2 switches, the file we loaded came back word for
+  word in the one-line display (`info flat`), and the comparison found no differences. No pipeline has written SR Linux configuration
+  yet. Keep the file in Git in the one-line form (`set / …`): the indented display cannot be compared with it. From redactor version
+  `paichart.r10/15` the password hashes, keys and SNMP communities on such lines are redacted.
 - **Fortinet FortiOS looks like a good fit and is untested.** Its whole configuration is plain text in clear nested blocks, and in
   a small made-up sample the comparison read those blocks correctly. No pipeline has run on a FortiOS configuration yet. Two
   cautions:

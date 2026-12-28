@@ -847,6 +847,15 @@ These are the universal versions of what this gold standard documents specifical
 
 ---
 
+## When the service WRITES to the outside product
+
+The Snowflake service below only reads. For one that writes, keep `_context.token` checked by JWKS, `REQUIRE_OAUTH=true` and one new
+connection per user call, and change four things:
+- **The platform supplies the content, not the caller.** One platform function decides what may be sent, and alone may call the tool.
+- **Match on `sub` (the user id), not `email`.**
+- **Expect refusals from the hub's attack scan** when the content holds commands. Plan a platform purpose, not a wider pattern.
+- **The hub retries by itself:** make the write safe to repeat.
+
 ## Use Case: Snowflake MCP Service (Complete Reference)
 
 Production-validated March 2026. This documents the end-to-end configuration for a Docker MCP service that authenticates to a third party (Snowflake) using the caller's pAIchart JWT via External OAuth.

@@ -134,7 +134,14 @@ export const UpdateUserSchema = z.object({
 
   organizationDomain: z.string()
     .max(255)
-    .optional()
+    .optional(),
+
+  // Switch the account to another sign-in (SUPER_ADMIN only, checked in the handler). The exact identity, taken from the "sign-in
+  // reference" the person was shown (`provider:id`): never an email.
+  signInMethod: z.object({
+    provider: z.enum(['github', 'microsoft', 'google']),
+    providerUserId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, 'Invalid provider user id'),
+  }).strict().optional()
 }).strict().refine((data) => {
   // At least one field must be provided
   return Object.values(data).some(val => val !== undefined);

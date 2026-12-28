@@ -62,8 +62,15 @@ async function rotateRefreshToken(refreshToken: string): Promise<RotationOutcome
       email: true,
       name: true,
       role: true,
+      status: true,
     },
   });
+
+  if (user && user.status !== 'ACTIVE') {
+    // A disabled account's session must not renew itself (2026-12-28). An access token already issued lasts to its expiry (15 minutes).
+    authLogger.warn({ securityEvent: true, userId: user.id, status: user.status }, 'refresh refused: account is not active');
+    return { ok: false, status: 401, body: { error: 'Invalid refresh token' } };
+  }
 
   if (!user) {
     authLogger.warn({ userId: decoded.userId }, 'user not found during refresh');

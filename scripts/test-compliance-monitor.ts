@@ -226,10 +226,10 @@ class TestableComplianceMonitor {
 
   async runCleanup() {
     const activityDeleted = await this.cleanupOldActivities(180);
-    const taskActivityDeleted = await this.cleanupOldTaskActivities(90);
+    const taskActivityDeleted = await this.cleanupOldTaskActivities(365);
     const interactionDeleted = await this.cleanupOldInteractions(30);
     const executionDeleted = await this.cleanupOldExecutions(90);
-    const artifactDeleted = await this.cleanupOldArtifacts(90);
+    const artifactDeleted = await this.cleanupOldArtifacts(365);
     const tokenDeleted = await this.cleanupExpiredRefreshTokens();
     const notificationDeleted = await this.cleanupOldNotifications(7);
 
@@ -576,12 +576,12 @@ async function runTests() {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { RETENTION_DAYS } = require('../lib/mcp/server/security/retention-windows');
     expect(RETENTION_DAYS.activity).toBe(180);
-    expect(RETENTION_DAYS.taskActivity).toBe(90);
+    expect(RETENTION_DAYS.taskActivity).toBe(365);
     expect(RETENTION_DAYS.notificationRead).toBe(7);
     expect(RETENTION_DAYS.notificationUnread).toBe(90);
     expect(RETENTION_DAYS.mcpInteraction).toBe(30);
     expect(RETENTION_DAYS.workflowExecution).toBe(30);
-    expect(RETENTION_DAYS.agentArtifact).toBe(90);
+    expect(RETENTION_DAYS.agentArtifact).toBe(365);
     expect(RETENTION_DAYS.mcpRecommendation).toBe(90);
     expect(RETENTION_DAYS.crmSyncHistory).toBe(90);
     expect(RETENTION_DAYS.staleExecutionDays).toBe(7);

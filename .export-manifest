@@ -1059,6 +1059,7 @@ lib/auth/jwt-key-age.ts
 lib/auth/jwt-key-store.ts
 lib/auth/mcp-method-classifier.ts
 lib/auth/middleware.ts
+lib/auth/oauth/account-link-policy.js
 lib/auth/oauth/auth-manager.ts
 lib/auth/oauth/circuit-breaker-utils.ts
 lib/auth/oauth/github-email.ts
@@ -2149,6 +2150,7 @@ scripts/test-public-base-url.ts
 scripts/test-quote-fidelity.ts
 scripts/test-r10-v13-shapes.ts
 scripts/test-r10-v14-fortios.ts
+scripts/test-r10-v15-nokia.ts
 scripts/test-r9-linear.ts
 scripts/test-reactor-budget-exhausted.ts
 scripts/test-reactor-race-guard.ts
@@ -2197,6 +2199,7 @@ scripts/test-session-store.ts
 scripts/test-settings-redaction.ts
 scripts/test-shared-pool-listen-replay.ts
 scripts/test-shared-prisma-disconnect.ts
+scripts/test-sign-in-method.ts
 scripts/test-skip-path-honesty.ts
 scripts/test-source-block-compare.ts
 scripts/test-source-data.ts

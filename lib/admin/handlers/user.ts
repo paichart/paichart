@@ -31,6 +31,7 @@ interface UpdateUserRequest {
   role?: UserRole;
   status?: UserStatus;
   customRoleId?: string;
+  signInMethod?: { provider: string; providerUserId: string };
 }
 
 export async function getAdminUsersHandler(
@@ -188,7 +189,14 @@ export async function updateUserHandler(
       role: result.data.role,
       status: result.data.status,
       customRoleId: result.data.customRoleId,
+      signInMethod: result.data.signInMethod,
     };
+
+    // ONE ACCOUNT, ONE SIGN-IN METHOD (2026-12-28): changing it hands the account to another identity, so only a SUPER_ADMIN may.
+    if (requestData.signInMethod && user.role !== UserRole.SUPER_ADMIN) {
+      adminHandlerLogger.warn({ securityEvent: true, userId: user.userId, targetUserId: userId }, 'Sign-in switch refused: not a super administrator');
+      return { error: { message: 'Only SUPER_ADMIN can change how an account signs in', code: 'FORBIDDEN' } };
+    }
 
     const targetUser = await AdminUserService.getUserById(userId);
 
@@ -213,6 +221,8 @@ export async function updateUserHandler(
       return { error: { message: 'Only SUPER_ADMIN can assign custom roles', code: 'FORBIDDEN' } };
     }
 
+    // Kept in the audit row, so a wrong switch can be undone from the record.
+    const previousSignInMethod = requestData.signInMethod ? await AdminUserService.getSignInMethod(userId) : undefined;
     const updatedUser = await AdminUserService.updateUser(userId, requestData);
 
     // P2.4 (2026-05-24): SOC 2 CC6.1 evidence — admin user mutation audit
@@ -222,6 +232,7 @@ export async function updateUserHandler(
       changes: requestData,
       previousRole: targetUser.role,
       newRole: updatedUser.role,
+      ...(previousSignInMethod ? { previousSignInMethod } : {}),
       success: true,
       source: 'admin',
     });
@@ -231,6 +242,7 @@ export async function updateUserHandler(
     };
   } catch (error) {
     if (payloadTooLargeResponse(error)) throw error; // createHandler maps it to 413
+    if (error instanceof Error && /^SIGN_IN_METHOD_(IN_USE|NOT_SEEN)/.test(error.message)) return { error: { message: error.message, code: 'VALIDATION_ERROR' } };
     adminHandlerLogger.error({ err: error }, 'Failed to update user');
     throw error;
   }

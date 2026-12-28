@@ -2,7 +2,7 @@
 /**
  * RUN-KEYS-OWN-TASK (2026-12-07): from inside an agent run, platform run keys and `status` go only on the run's own task
  * (plus the two child-writable keys on a child in its own child stage), and only the run's own task may be completed.
- * Humans are untouched. Record: cline_docs/reviews/run-keys-own-task-2026-12-07/. No database: reads go through a stub.
+ * Humans are untouched by that rule, but may not write the two release flags (H1-H6, RELEASE-FLAGS-NOT-BY-HAND 2026-12-28). Record: cline_docs/reviews/run-keys-own-task-2026-12-07/. No database: reads go through a stub.
  */
 if (!process.env.DATABASE_URL) {
   process.env.DATABASE_URL = 'postgresql://stub:stub@localhost:5432/stub?sslmode=disable';
@@ -90,7 +90,7 @@ const upd = (db: any, log: any, taskId: string, a: { metadata?: unknown; status?
     assert(v({ ...base, callingOwnedStageId: null, targetTaskId: STRANGER, targetStageId: null, runKeys: ['cannotRun'] })?.reason === 'not-a-child-of-this-run', 'caller owns no stage: null must never equal null');
   });
 
-  await test('K4 human caller (no callingExecutionId): never refused, no query — run keys AND status on any task', async () => {
+  await test('K4 human caller (no callingExecutionId): never refused by the agent-run rule, no query — run keys AND status on any task', async () => {
     const { db, reads } = stubDb(); const s = sink();
     const e = await outcome(scope.refuseAgentLoopForeignRunKeys(db, { taskId: GATE, metadata: { programReleasable: true }, status: 'COMPLETED', callingExecutionId: undefined }, s.log));
     const c = await outcome(scope.refuseAgentLoopForeignComplete(db, { taskId: GATE, callingExecutionId: undefined }, s.log));
@@ -149,10 +149,10 @@ const upd = (db: any, log: any, taskId: string, a: { metadata?: unknown; status?
   });
 
   await test('M1 every refusal text states the rule only: no pipelineStageId, no "not found"/404 (smart-recovery trigger)', () => {
-    const texts = [scope.RUN_KEY_SCOPE_RULE, ...Object.values(scope.REASON_TEXT)];
+    const texts = [scope.RUN_KEY_SCOPE_RULE, scope.RELEASE_FLAG_RULE.replace('metadata.runDisposition', ''), ...Object.values(scope.REASON_TEXT)];
     for (const t of texts) {
       assert(!/pipelineStageId|harnessTaskId|child stage/i.test(t), `names the ownership field: ${t}`);
-      assert(!/404|not found|does not exist/i.test(t), `smart-recovery trigger: ${t}`);
+      assert(!/400|404|bad request|invalid request|not found|does not exist/i.test(t), `smart-recovery trigger: ${t}`);
     }
     const src = read('lib/services/agent-run-key-scope.ts');
     const refuseFn = src.slice(src.indexOf('function refuse('), src.indexOf('async function callingTaskOf'));
@@ -201,6 +201,80 @@ const upd = (db: any, log: any, taskId: string, a: { metadata?: unknown; status?
       `known prescriptions not matched (parser drift?): ${JSON.stringify(foreign)}`);
     const offenders = foreign.flatMap(f => f.keys.filter(k => !(ptm.CHILD_WRITABLE_RUN_KEYS as readonly string[]).includes(k)).map(k => `<${f.target}> ${k}`));
     assert(offenders.length === 0, `agent text prescribes a non-child-writable run key on another task: ${offenders.join(' | ')}`);
+  });
+
+  // ── RELEASE-FLAGS-NOT-BY-HAND (2026-12-28) ────────────────────────────────────────────────
+  const byHand = (metadata: unknown, exec?: string, nestedMetadata?: unknown) => { const s = sink(); let err: any = null;
+    try { scope.refuseReleaseFlagsByHand({ taskId: OWN, metadata, nestedMetadata, callingExecutionId: exec, userId: 'u1' }, s.log); } catch (e) { err = e; }
+    return { err, lines: s.lines }; };
+
+  await test('H1 HAND_REFUSED_RUN_KEYS is exactly the two release flags, both run keys, neither child-writable', () => {
+    assert(JSON.stringify(ptm.HAND_REFUSED_RUN_KEYS) === JSON.stringify(['programReleasable', 'qualityGate']), String(ptm.HAND_REFUSED_RUN_KEYS));
+    for (const k of ptm.HAND_REFUSED_RUN_KEYS) assert((ptm.PLATFORM_RUN_KEYS as readonly string[]).includes(k)
+      && !(ptm.CHILD_WRITABLE_RUN_KEYS as readonly string[]).includes(k), k);
+  });
+
+  await test('H2 a person: refused for each flag and EVERY value (presence), typed 400, security log line, names only the flags', () => {
+    for (const k of ptm.HAND_REFUSED_RUN_KEYS) for (const v of [true, false, null, undefined, '', 0, {}, { outcome: 'approved' }]) {
+      const { err, lines } = byHand({ [k]: v, note: 'x' });
+      assert(err?.code === 'RELEASE_FLAG_NOT_SET_BY_HAND' && err.statusCode === 400, `${k}=${JSON.stringify(v)}: ${err?.code} ${err?.statusCode}`);
+      assert(err.details?.keys?.join() === k && lines.length === 1 && lines[0].securityEvent === true && lines[0].userId === 'u1', JSON.stringify(lines));
+    }
+    assert(byHand({ programReleasable: true, qualityGate: {} }).err?.details?.keys?.length === 2, 'both named');
+    // Both channels sent: the handler writes only the top-level one, but a flag in the losing channel is refused, not dropped.
+    assert(byHand({ a: 1 }, undefined, { qualityGate: {} }).err?.details?.keys?.join() === 'qualityGate', 'losing channel');
+  });
+
+  await test('H3 a person: every OTHER run key, runDisposition, tags and no metadata stay allowed (the repair channel)', () => {
+    const others = Object.fromEntries(ptm.PLATFORM_RUN_KEYS.filter(k => !(ptm.HAND_REFUSED_RUN_KEYS as readonly string[]).includes(k)).map(k => [k, 1]));
+    assert(Object.keys(others).length === ptm.PLATFORM_RUN_KEYS.length - 2, 'non-vacuous');
+    for (const m of [others, { runDisposition: { state: 'superseded' } }, { tags: ['a'] }, { nested: { programReleasable: true } }, undefined, null, 'x', []]) {
+      const r = byHand(m); assert(!r.err && r.lines.length === 0, `${JSON.stringify(m)}: ${r.err?.message}`);
+    }
+  });
+
+  await test('H4 an agent run: this rule never fires (its own-task rule decides)', () => {
+    for (const k of ptm.HAND_REFUSED_RUN_KEYS) assert(!byHand({ [k]: true }, EXEC).err, k);
+  });
+
+  await test('H5 the text states the rule, names the sanctioned act, and cannot trigger smart recovery', () => {
+    const m: string = byHand({ programReleasable: true }).err.message;
+    assert(/runDisposition/.test(m) && /launch a new run/.test(m) && !/withdraw/i.test(m) && /Nothing was written/.test(m), m);
+    assert(!/400|404|bad request|invalid request|not found|does not exist|pipelineStageId/i.test(m), m);
+  });
+
+  await test('H6 task.update: called once, after both metadata channels fold, before the guard and the tx, with the server-set id (source)', () => {
+    const src = read('lib/mcp/tasks/action/handlers/task/task-update-handler.ts');
+    const i = src.indexOf('  refuseReleaseFlagsByHand({');
+    assert(i > 0 && src.indexOf('  refuseReleaseFlagsByHand({', i + 5) < 0, 'exactly one call');
+    assert(i > src.indexOf('(updateData as any)._pendingMetadataMerge = updates.metadata;') && i > src.indexOf('(updateData as any)._pendingMetadataMerge = metadata;'), 'after the folds');
+    assert(i < src.indexOf('const pendingMergeForGuard') && i < src.indexOf('await withSerializationRetry(() => prisma.$transaction('), 'before the guard and the tx');
+    const call = src.slice(i, src.indexOf('mcpLogger);', i));
+    assert(/_pendingMetadataMerge/.test(call) && /nestedMetadata: updates\?\.metadata/.test(call) && /callingExecutionId: routeOpts\?\.callingExecutionId/.test(call), call);
+  });
+
+  await test('H7 the real task.update handler, stubbed client: a person\'s flag never reaches the transaction; a plain edit and an agent run do', async () => {
+    const { prisma } = require('@/lib/prisma');
+    const { handleTaskUpdate } = require('@/lib/mcp/tasks/action/handlers/task/task-update-handler');
+    let tx = 0;
+    const saved = { find: prisma.task.findUnique, exec: prisma.agentExecution.findUnique, tx: prisma.$transaction };
+    prisma.task.findUnique = async () => ({ id: OWN, type: 'PIPELINE', status: 'IN_PROGRESS', stageId: OWN_STAGE, metadata: {}, dependencyIds: [],
+      pov: { id: 'cmpov00000000000000000001', ownerId: 'u1', status: 'IN_PROGRESS', metadata: {}, team: { members: [] } } });
+    prisma.agentExecution.findUnique = async () => ({ taskId: OWN, task: { type: 'PIPELINE', metadata: {} } });
+    prisma.$transaction = async () => { tx++; throw new Error('TX_REACHED'); };
+    const run = async (params: Record<string, unknown>, opts?: { callingExecutionId?: string }) => {
+      tx = 0; const e = await outcome(handleTaskUpdate({ taskId: OWN, ...params }, { userId: 'u1', email: 'u1@x', role: 'USER' }, 'h7', opts));
+      return { code: e?.code, message: String(e?.message), tx };
+    };
+    try {
+      for (const p of [{ metadata: { programReleasable: true } }, { updates: { metadata: { qualityGate: {} } } }, { metadata: { a: 1 }, updates: { metadata: { qualityGate: {} } } },
+        { metadata: { programReleasable: true }, status: 'COMPLETED', title: 'x' }, { metadata: { programReleasable: true }, callingExecutionId: EXEC }]) {
+        const r = await run(p); assert(r.code === 'RELEASE_FLAG_NOT_SET_BY_HAND' && r.tx === 0, `${JSON.stringify(p)}: ${JSON.stringify(r)}`);
+      }
+      const plain = await run({ title: 'x' }); assert(plain.tx === 1 && plain.message === 'TX_REACHED', `plain edit: ${JSON.stringify(plain)}`);
+      const agent = await run({ metadata: { programReleasable: true } }, { callingExecutionId: EXEC });
+      assert(agent.tx === 1 && agent.message === 'TX_REACHED', `agent run: ${JSON.stringify(agent)}`);
+    } finally { prisma.task.findUnique = saved.find; prisma.agentExecution.findUnique = saved.exec; prisma.$transaction = saved.tx; }
   });
 
   console.log(`\n📊 Results: ${passed} passed, ${failed.length} failed`);

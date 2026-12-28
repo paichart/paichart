@@ -87,7 +87,7 @@ const AUTH_CONSTANTS = require('./lib/auth/auth-constants');
 // D4 (2026-09-04): issuer/audiences/discovery URLs derive from APP_BASE_URL. In production the
 // server refuses to boot without it — a self-host at the fallback would advertise paichart.app
 // as its OAuth issuer (silent identity swap). Prod always sets it (deploy heredoc), so no-op there.
-const { PUBLIC_BASE_URL, MCP_FRONTDOOR_AUDIENCE, assertPublicBaseUrlConfigured } = require('./lib/auth/public-base-url');
+const { PUBLIC_BASE_URL, MCP_FRONTDOOR_AUDIENCE, resolveRequestedResource, assertPublicBaseUrlConfigured } = require('./lib/auth/public-base-url');
 if (process.env.NODE_ENV === 'production') {
   const { warnings: baseUrlWarnings } = assertPublicBaseUrlConfigured();
   for (const w of baseUrlWarnings) authLogger.warn({ component: 'public-base-url' }, w);
@@ -452,6 +452,13 @@ class CleanMCPHTTPServer {
       });
     }
 
+    // Same rule as the GitHub leg (oauth-flow-routes.ts): a token is only ever for this server.
+    const checkedResource = resolveRequestedResource(resource);
+    if (!checkedResource) {
+      authLogger.warn({ securityEvent: true, client_id }, 'Microsoft OAuth authorize: resource is not this server');
+      return res.status(400).json({ error: 'invalid_target', error_description: `resource must be ${MCP_FRONTDOOR_AUDIENCE}` });
+    }
+
     // 🔧 CRITICAL FIX: Use centralized client detection
     const { clientName, clientConfig } = this.authManager.detectOAuthClient(redirect_uri);
     const isGeminiCLI = clientName === 'gemini';
@@ -485,7 +492,7 @@ class CleanMCPHTTPServer {
       requestedScope: scope,                   // Client's exact scope
       // 🔒 LOCKED INVARIANT (Plan v2 D11) — third leg (R7-Microsoft): front-door audience,
       // NOT audienceForService(). See oauth-flow-routes.ts file-header.
-      requestedResource: resource || MCP_FRONTDOOR_AUDIENCE,  // ← D11 LOCKED
+      requestedResource: checkedResource,  // ← D11 LOCKED: absent ⇒ the front door
       // PKCE (validated server-side at /oauth/token; NOT forwarded to Microsoft)
       code_challenge,
       code_challenge_method,
@@ -524,7 +531,7 @@ class CleanMCPHTTPServer {
       userAgent: req.headers['user-agent'],
       metadata: {
         requestedScope: scope,
-        requestedResource: resource || `${MCP_FRONTDOOR_AUDIENCE} (default)`,
+        requestedResource: checkedResource,
         scopeLength: scope ? scope.length : 0,
         resourcePresent: !!resource,
         codeChallenge: code_challenge ? 'present' : 'missing',

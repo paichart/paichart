@@ -147,6 +147,9 @@
  *    community after a nested `config hosts` whose `end` was cut out. Over-redaction, priced: a bare `$NAME` (as every family), and in prose
  *    a line that STARTS `set password <word with a digit>`, or after a `config …` line `set secret <one word>`. With no context a value
  *    shaped like a path (`set psksecret /x0xZq7Q`) stays.
+ *  - NOKIA ONE-LINE (R10 v15, 2026-12-28): a letters-only plaintext value under a bare `key`, a letters-only unquoted password with more
+ *    leaves after it on the line, a value in a bracketed list, `/admin` and other non-`configure` SR OS paths, a slashless `set` outside
+ *    `network-instance` / `system aaa|snmp|tls|authentication|grpc-server`, and in arm 2 every plaintext value on such a line.
  *  - An inline mid-sentence secret mention in prose (not at a line start) is not redacted.
  *  - Non-plain objects (e.g. Date) flatten to `{}` via the object branch in redactSecretsDeep
  *    (harmless: result.json is JSON-serialized anyway).
@@ -299,6 +302,10 @@ export const R10_CLOSED_LIST_SOURCES: Readonly<Record<'rule23KeyNames' | 'ngxCre
 const V13_NGX_HEADER_LITERAL_RULE = new RegExp(String.raw`((?:^|[{;])[ \t]*(?:proxy|grpc)_set_header[ \t]+${V13_NGX_CRED_HEADER}[ \t]+(?:\\?["'])?)(?!${V13_SCHEME}(?:[ \t]|\\?["']|;|$))${V13_NGX_REF_EXEMPT}(${v13NgxToken(false)})`, 'gim');
 
 const PATTERNS: RegExp[] = [
+  // R10 v15 (2026-12-28): two value shapes that ARE credentials wherever they stand, whatever the key: the SR Linux cipher
+  // `$aes1$<salt>$<blob>` (its `routing-password` type) and a yescrypt hash `$y$j9T$<salt>$<hash>` (also a Linux shadow line).
+  /()(\$aes\d{0,2}\$[A-Za-z0-9+\/=]{8,64}\$[A-Za-z0-9+\/=]{8,})/g,
+  /()(\$y\$[A-Za-z0-9.\/]{2,16}\$[A-Za-z0-9.\/]{8,128}\$[A-Za-z0-9.\/]{20,128})/g,
   // R10 v7 (2026-10-23): IOS-XE `enable algorithm-type scrypt secret X` / `username u algorithm-type sha256 secret X` (the modern
   // form) — the algorithm clause sat between the keywords and neither rule matched.
   /^([ \t]*enable[ \t]+(?:algorithm-type[ \t]+\S+[ \t]+)?(?:secret|password)(?:[ \t]+level[ \t]+\d+)?(?:[ \t]+(?:\d+|sha512|sha256|md5))?[ \t]+)(\S+)/gm,
@@ -856,6 +863,74 @@ function redactV14FortiOs(text: string, sink?: Set<string>): RedactArtifactResul
   return redactedCount ? { redacted: lines.join('\n'), redactedCount } : { redacted: text, redactedCount: 0 };
 }
 
+// ── R10 v15 NOKIA ONE-LINE SCAN (2026-12-28, SRL-FLAT-SECRETS-IN-CLEAR) — `set / <path> <leaf> <value>` (SR Linux `info flat`, and the form
+// people keep in Git) and `/configure <path> <leaf> <value>` (SR OS). The whole path is on the line, so every rule above, which wants the
+// directive near the line start, misses it. The leading `/ ` is the context. Several leaves may be chained on one line, so EVERY
+// credential-named leaf is read; a value is ONE token or ONE quoted run (both CLIs require quotes around blanks), so it never has a tail.
+// A `community` counts only on a line whose path has ` snmp `. A bare `key` is shape-gated and never a path; a letters-only bare value with
+// words after it is a container (`password aging 90`), kept. Plain arm only; arm 2 has the two value shapes and the derived rules.
+const V15_NOKIA_LINE = /^[ \t]*(?:[A-Z]:[\w.-]{1,64}@[\w.-]{1,64}[#>][ \t]*)?(?:set[ \t]+\/[ \t]*|\/(?=configure[ \t])|set[ \t]+(?=(?:network-instance|system[ \t]+(?:aaa|snmp|tls|authentication|grpc-server))[ \t]))[a-z]/;
+const V15_NOKIA_NAME = new RegExp(String.raw`^(?:${V14_FORTI_NAME}|privacy-key|cak|key-value)$`);
+const V15_SCAN_SOURCES: readonly string[] = [
+  ...[V15_NOKIA_LINE, V15_NOKIA_NAME].map((re) => `scan:v15-nokia:/${re.source}/${re.flags}`),
+  'scan:v15-nokia:token-walk,quoted-run-is-one-token,a-name-is-never-quoted;community|usm-community|notify-community-under-snmp;key|md5-gated;key-value-under-public-keys-kept;letters-only-with-a-tail-kept;template-and-angle-kept',
+];
+/** The tokens of one line: a run without blanks, or one quoted run (`"…"` with escapes, `'…'`). [start, end) INCLUDES the quotes. Linear. */
+function v15Tokens(l: string): Array<{ start: number; end: number; quote: string }> {
+  const out: Array<{ start: number; end: number; quote: string }> = [];
+  let i = 0;
+  while (i < l.length) {
+    const c = l[i];
+    if (c === ' ' || c === '\t' || c === '\r') { i += 1; continue; }
+    const start = i;
+    if (c === '"' || c === "'") {
+      i += 1;
+      while (i < l.length && l[i] !== c) i += c === '"' && l[i] === '\\' ? 2 : 1;
+      i = Math.min(i + 1, l.length);
+      out.push({ start, end: i, quote: c });
+    } else {
+      while (i < l.length && l[i] !== ' ' && l[i] !== '\t' && l[i] !== '\r') i += 1;
+      out.push({ start, end: i, quote: '' });
+    }
+  }
+  return out;
+}
+function redactV15Nokia(text: string, sink?: Set<string>): RedactArtifactResult {
+  if (!text.includes('set ') && !text.includes('set\t') && !text.includes('/configure')) return { redacted: text, redactedCount: 0 };
+  const lines = text.split('\n');
+  let redactedCount = 0;
+  for (let k = 0; k < lines.length; k++) {
+    const l = lines[k];
+    if (!V15_NOKIA_LINE.test(l)) continue;
+    const tokens = v15Tokens(l);
+    let snmp = false; let publicKeys = false;
+    let out = ''; let from = 0;
+    for (let i = 0; i + 1 < tokens.length; i++) {
+      if (tokens[i].quote || tokens[i].end - tokens[i].start > 80) continue; // a quoted run is a value, never a setting's name
+      const name = l.slice(tokens[i].start, tokens[i].end);
+      if (name === 'snmp') { snmp = true; continue; }
+      if (name === 'public-keys') { publicKeys = true; continue; }
+      const community = snmp && /^(?:usm-|notify-)?community$/.test(name);
+      const gated = name === 'key' || name === 'md5';
+      if (!community && !gated && !V15_NOKIA_NAME.test(name)) continue;
+      if (name === 'key-value' && publicKeys) continue; // SR OS: a user's PUBLIC key. Hiding it would hide an added login key.
+      const v = tokens[i + 1];
+      const closed = v.quote !== '' && v.end - v.start > 1 && l[v.end - 1] === v.quote;
+      const start = v.start + v.quote.length; const end = closed ? v.end - 1 : v.end;
+      const core = l.slice(start, end);
+      if (core.length === 0 || core.startsWith('<') || core.startsWith('{{') || core.startsWith('-----BEGIN') || core === '[' || V14_FORTI_KEEP.test(core)) continue;
+      const tail = i + 2 < tokens.length;
+      if ((gated || (!community && !v.quote && tail)) && !V14_FORTI_GATE.test(core)) continue;
+      if (gated && V14_FORTI_PATH.test(core)) continue;
+      sink?.add(core);
+      out += l.slice(from, start) + PLACEHOLDER; from = end; redactedCount += 1;
+      i += 1;
+    }
+    if (from > 0) lines[k] = out + l.slice(from);
+  }
+  return redactedCount ? { redacted: lines.join('\n'), redactedCount } : { redacted: text, redactedCount: 0 };
+}
+
 // ── PEM PRIVATE KEY BLOCKS (P1, 2026-10-13) — a block-pattern kind, implemented as a linear scan, not a regex
 // with a lazy `[\s\S]*?` body (that is quadratic on many BEGIN markers with no END — the F9-s2 class).
 // The BEGIN and END lines survive; every body segment's non-whitespace CORE becomes one placeholder, so the
@@ -1348,9 +1423,12 @@ const R10_ECHO_RULE_SOURCES: readonly string[] = [
  * A PLAIN-arm scan — held bases MOVE for a FortiOS file: `set <any attribute> ENC <blob>`, a plaintext value under a credential-named
  * attribute, and an SNMP community's `set name`. Arm 2 gains three rules of its own. The structured network fields gain `psksecret` and
  * `auth-pwd` / `priv-pwd`.
+ * paichart.r10/15 = 2026-12-28 (SRL-FLAT-SECRETS-IN-CLEAR, found on two real SR Linux 26.7.2 containers). A PLAIN-arm scan for Nokia one-line
+ * statements (`set / …`, `/configure …`) and two PATTERNS for value shapes that are credentials under any key (`$aes1$…`, yescrypt
+ * `$y$…`) — held bases MOVE for a file carrying either. The two PATTERNS derive arm 2.
  * Self-host with R10 switched off stamps `redactorVersion: "none"` (the P3 contract), never this constant.
  */
-export const R10_VERSION = 'paichart.r10/14';
+export const R10_VERSION = 'paichart.r10/15';
 
 /** R10 v9 (R-1): the longest lead a persisted read_more record carries before its window, back to the previous line start. A line
  *  whose directive starts more than this many characters before the boundary keeps its head in the previous record only — priced. */
@@ -1544,6 +1622,7 @@ export const R10_RULE_SOURCES: readonly string[] = Object.freeze([
   ...[SNMP_BLOCK_OPEN, SNMP_COMMUNITY_LINE].map((re) => `scan:junos-snmp:/${re.source}/${re.flags}`),
   ...V13_SCAN_SOURCES, // R10 v13: the three block scans (plain arm only)
   ...V14_SCAN_SOURCES, // R10 v14: the FortiOS scan (plain arm only)
+  ...V15_SCAN_SOURCES, // R10 v15: the Nokia one-line scan (plain arm only)
   ...R10_ECHO_RULE_SOURCES,
   ...R10_STRUCTURED_RULE_SOURCES, // R10 v9: the plain arm's outputs are unchanged; the persist's are not (R-1, R-2)
 ]);
@@ -1559,11 +1638,12 @@ export function redactArtifactSecrets(text: string, sink?: Set<string>): RedactA
   const pem = redactPemBlocks(text);
   // R10 v14 runs BEFORE the line rules: it reads a FortiOS value to its real end, which a line rule would cut.
   const v14 = redactV14FortiOs(pem.redacted, sink);
-  const line = applyPatterns(v14.redacted, PATTERNS, sink);
+  const v15 = redactV15Nokia(v14.redacted, sink); // R10 v15: Nokia one-line statements
+  const line = applyPatterns(v15.redacted, PATTERNS, sink);
   const block = applyPatterns(line.redacted, BLOCK_CONTEXT_PATTERNS, sink);
   const snmp = redactJunosSnmpCommunities(block.redacted, sink);
   const v13 = redactV13Blocks(snmp.redacted, sink); // R10 v13: flow map, htpasswd inline block, nginx map entries
-  return { redacted: v13.redacted, redactedCount: pem.redactedCount + line.redactedCount + block.redactedCount + snmp.redactedCount + v13.redactedCount + v14.redactedCount };
+  return { redacted: v13.redacted, redactedCount: pem.redactedCount + line.redactedCount + block.redactedCount + snmp.redactedCount + v13.redactedCount + v14.redactedCount + v15.redactedCount };
 }
 
 /**
