@@ -878,6 +878,7 @@ docs/RUNNING.md
 docs/SECURITY.md
 docs/SELF-HOST-KEPT-FILES.md
 docs/SELF-HOST-RUN-SHEET.md
+docs/SERVICENOW-SERVICE.md
 docs/TERRAFORM-SERVICE.md
 docs/TROUBLESHOOTING-A-RUN.md
 docs/VERIFYING-SELF-HOST.md
@@ -2025,6 +2026,7 @@ scripts/test-fallback-invariants.ts
 scripts/test-field-leakage-fix.ts
 scripts/test-file-source-compare.ts
 scripts/test-finalize-response.ts
+scripts/test-foreign-execution-reads.ts
 scripts/test-form-correction-core.ts
 scripts/test-form-correction.ts
 scripts/test-form-field-patterns.ts
@@ -2174,6 +2176,7 @@ scripts/test-requirements-guidance-anchors.ts
 scripts/test-requirements-sources.ts
 scripts/test-resolve-owning-leg.ts
 scripts/test-resource-authz-coverage.ts
+scripts/test-resource-read-access.ts
 scripts/test-response-sanitizer.ts
 scripts/test-reviewer-warnings-net.ts
 scripts/test-reviewer-warnings.ts

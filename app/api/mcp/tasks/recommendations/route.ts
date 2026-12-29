@@ -85,7 +85,8 @@ const getMCPRecommendationsHandler: ApiHandler = async (
     }
 
     // 🔒 SECURITY: Validate POV access when taskId is provided (via task's parent POV)
-    if (taskId && !povId) {
+    // Also when a povId came with it (2026-12-29): the task may belong to another project, and its title is in the answer.
+    if (taskId) {
       const task = await prisma.task.findUnique({
         where: { id: taskId },
         select: {
@@ -344,7 +345,7 @@ const createMCPRecommendationHandler: ApiHandler = async (
         return { error: { message: 'POV not found', code: 'NOT_FOUND' } };
       }
     }
-    if (taskId && !povId) {
+    if (taskId) {
       const task = await prisma.task.findUnique({
         where: { id: taskId },
         select: {

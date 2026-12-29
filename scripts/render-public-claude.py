@@ -51,6 +51,9 @@ PREAMBLE = ("""> **Installing or running pAIchart? Start at [`docs/README.md`](d
   access checks, the audit record and the events that keep a run moving. Read the database only when a guide gives that exact
   command, when the person asks for it, or when the hub is down and you are finding out why. If the tools are not available,
   say so and reconnect (`/mcp`) before reaching for the database.
+- **Hand over a file by its link, and treat the link like the file.** `fetch` on an artifact returns `metadata.download.url`: pass
+  that to `curl` or another tool instead of retyping the text. It opens the file for one hour for anyone who has it, so do not
+  post it where people outside the project can read it.
 - **Numbers from pAIchart are facts to quote, not to work out.** Repeat the values the tools return; do not count rows,
   add up or rank them yourself. A list's header states its total — "Found 3 of 32 total tasks" means 32, and "More results
   available" means the list is one page of more (raise `limit`, at most 200, or filter); "Found 0 of 0 total" means none matched;

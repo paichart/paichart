@@ -580,10 +580,13 @@ export async function quickTaskSearch(
   if (!query || query.length < 2) return [];
   
   log.debug({ query }, 'quick search');
+  // `user` was accepted here and never used until 2026-12-29, so this mode searched every project.
+  const { filter: accessFilter, isAdmin } = buildPOVAccessFilterWithRole(user);
   
   const tasks = await prisma.task.findMany({
     where: {
-      title: { contains: query, mode: 'insensitive' }
+      title: { contains: query, mode: 'insensitive' },
+      ...(isAdmin ? {} : { pov: accessFilter })
     },
     select: {
       id: true,

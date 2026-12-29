@@ -4,6 +4,7 @@ import { getClientIP } from '@/lib/utils/client-ip';
 import { TokenPayload, ApiResponse, ResourceType, ResourceAction } from '@/lib/types/auth';
 import { prisma } from '@/lib/prisma';
 import { validatePOVAccess } from '@/lib/auth/validate-pov-access';
+import { buildPOVAccessFilterWithRole } from '@/lib/pov/auth/pov-access-filter';
 import { ListAutomationsQuerySchema } from '@/lib/validation/mcp-automations-validation';
 import { trackActivity } from '@/lib/auth/audit';
 import { mcpLogger } from '@/lib/logger';
@@ -96,7 +97,7 @@ const getMCPAutomationsHandler: ApiHandler = async (
     }
 
     // Get real agent executions and MCP workflows
-    const automations = await getRealAutomations(user.userId, taskId, povId);
+    const automations = await getRealAutomations(user, taskId, povId);
 
     // Filter by status if provided
     let filteredAutomations = automations;
@@ -149,7 +150,7 @@ const getMCPAutomationsHandler: ApiHandler = async (
 /**
  * Get real automations from agent executions and MCP workflows
  */
-async function getRealAutomations(userId: string, taskId?: string | null, povId?: string | null) {
+async function getRealAutomations(user: TokenPayload, taskId?: string | null, povId?: string | null) {
   // Build filters
   const agentFilters: any = {};
   const workflowFilters: any = {};
@@ -162,6 +163,14 @@ async function getRealAutomations(userId: string, taskId?: string | null, povId?
     agentFilters.task = {
       povId: povId
     };
+  }
+
+  // Everybody but an administrator gets the runs of their own projects and the workflows they started, whatever filters were sent (2026-12-29:
+  // without a povId this listed every project's runs, and workflow results were never limited to the caller).
+  const { filter, isAdmin } = buildPOVAccessFilterWithRole(user);
+  if (!isAdmin) {
+    agentFilters.task = { ...agentFilters.task, pov: filter };
+    workflowFilters.userId = user.userId;
   }
 
   // Get recent agent executions (last 30 days)

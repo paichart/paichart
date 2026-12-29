@@ -37,6 +37,7 @@ import type { Request, Response } from 'express';
 import type { SessionStore } from '../../auth/oauth/session-store';
 import { VALID_MCP_METHODS } from './mcp-methods';
 import { parseResourceUri } from './mcp-resource-uri';
+import { mayReadContentById } from '../../pov/auth/pov-access-filter';
 
 // Phase 7.2 (per mcp-protocol-debug I1): moved tool-security require from
 // lazy-inline (at line 1125 of pre-Wave-7 mcp-server-http-clean.js) to
@@ -355,6 +356,16 @@ export class MCPCoreManager {
     return 'persistent';
   }
 
+  /** May this caller read this artifact or execution? Asked of the database, never of the resource cache. Any failure ⇒ no. */
+  private async mayReadProjectContent(type: 'artifacts' | 'executions', id: string, usr: { id?: string; userId?: string; role?: string } | null | undefined): Promise<boolean> {
+    try {
+      return await mayReadContentById(this.prismaClient, type === 'artifacts' ? 'artifact' : 'execution', id, { userId: usr?.userId || usr?.id, role: usr?.role });
+    } catch (err) {
+      this.logger.error({ err, type }, 'resources/read: the project check failed, so the read is refused');
+      return false;
+    }
+  }
+
   /**
    * Process an MCP request through the proven backend.
    *
@@ -604,12 +615,12 @@ export class MCPCoreManager {
             } else {
               const userId = usr.userId || usr.id;
               filteredResources = allResources.filter((r) => {
-                if (!r.metadata?.povContext && !r.metadata?.povId) return true;
+                // No project recorded ⇒ listed only when it is a public item: a title and an id are a project's own too (2026-12-29).
                 const povCtx = r.metadata?.povContext;
-                if (!povCtx) return true;
+                if (!povCtx) return publicResourcePatterns.some((pattern) => r.uri.startsWith(pattern));
                 return povCtx.ownerId === userId ||
                        (povCtx.teamMemberIds && povCtx.teamMemberIds.includes(userId || '')) ||
-                       povCtx.isDemo === true;
+                       (povCtx.isDemo === true && usr.role === 'DEMO_USER');   // as the read allows
               });
             }
 
@@ -665,6 +676,19 @@ export class MCPCoreManager {
             // I-CROSS-6 fold: parseResourceUri extracted to ./mcp-resource-uri
             const { resourceType, resourceId, cacheKey, includeContent } = parseResourceUri(readUri);
 
+            // PROJECT CHECK AT THE SOURCE (2026-12-29). This is the only gate, and it asks the database: the one it replaced asked
+            // the cached resource, so it let through a file that was not cached yet, and refused a person who had just joined the project.
+            // Those two types are all there is to serve here (hub resources were answered above). Any other host is refused: its path became
+            // the cache key as written, so `mcp://x/artifact-<id>` reached a file under a type this check did not look at.
+            if ((resourceType !== 'artifacts' && resourceType !== 'executions') || !(await this.mayReadProjectContent(resourceType, resourceId, usr))) {
+              this.logger.warn({ securityEvent: true, userId: usr?.userId || usr?.id, resourceType, resourceId }, 'resources/read refused: no access to the project');
+              return {
+                jsonrpc: '2.0',
+                error: { code: -32602, message: `Resource not found: ${readUri}` },   // the same answer as a resource that does not exist
+                id: req.id,
+              };
+            }
+
             // Pre-discover if cache is empty for artifacts
             const readCachedIds = resourceManager.getCachedResourceIds();
             if (resourceType === 'artifacts' && readCachedIds.length === 0) {
@@ -685,32 +709,6 @@ export class MCPCoreManager {
                 error: { code: -32602, message: `Resource not found: ${readUri}` },
                 id: req.id,
               };
-            }
-
-            // POV access validation for authenticated users.
-            // 2026-05-27 (embedded-server authz audit): this gate is FAIL-OPEN when
-            // metadata.povContext is absent — it only validates resources that carry it
-            // (global resources like agent-templates / hub legitimately have none). A
-            // POV-scoped resource type lacking povContext would therefore NOT be gated here.
-            // INVARIANT: POV-scoped resource *content methods* must self-scope at the source
-            // (thread userContext + validateMCPPOVAccess / buildPOVAccessFilter), as
-            // getPOV/Task/Execution/ArtifactContent do — do NOT rely on this gate alone.
-            if (usr && readResource.metadata?.povContext) {
-              const povCtx = readResource.metadata.povContext;
-              const userId = usr.userId || usr.id;
-              const isOwner = povCtx.ownerId === userId;
-              const isTeamMember = povCtx.teamMemberIds?.includes(userId || '');
-              const isDemo = povCtx.isDemo;
-              const isAdmin = usr.role === 'ADMIN' || usr.role === 'SUPER_ADMIN';
-
-              if (!isOwner && !isTeamMember && !isDemo && !isAdmin) {
-                this.logger.warn(`POV access denied for resources/read: user=${userId}, pov=${povCtx.id}`);
-                return {
-                  jsonrpc: '2.0',
-                  error: { code: -32600, message: 'Access denied: insufficient POV permissions' },
-                  id: req.id,
-                };
-              }
             }
 
             // Build MCP-compliant content response

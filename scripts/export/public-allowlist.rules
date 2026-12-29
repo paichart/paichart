@@ -231,6 +231,7 @@
 # the limits. Pinned to code constants by test:user-doc-numbers (which reads this file, so it MUST export).
 + docs/KUBERNETES-SERVICE.md
 + docs/TERRAFORM-SERVICE.md
++ docs/SERVICENOW-SERVICE.md
 # Observability service page (2026-11-26): the observability counterpart of the two above; docs/README.md and the
 # observability walkthrough link it, so it MUST export.
 + docs/OBSERVABILITY-SERVICE.md

@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { downloadRateLimiter } from '@/lib/utils/rate-limiter';
 import { safeContentDisposition } from '@/lib/utils/sanitize-filename';
 import { logger } from '@/lib/logger';
+import { getClientIP } from '@/lib/utils/client-ip';
 
 // Signing key - required for security in production
 const SIGNING_KEY = process.env.ARTIFACT_SIGNING_KEY || (
@@ -68,6 +69,7 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     
     // Verify token
     if (!token || !verifyDownloadToken(token, artifactId)) {
+      logger.warn({ securityEvent: true, artifactId, ip: getClientIP(request) }, 'Artifact download link refused');
       return NextResponse.json(
         { error: 'Invalid or expired download link' },
         { status: 401 }
@@ -128,7 +130,7 @@ export async function GET(request: NextRequest, props: { params: Promise<{ id: s
     }
     
     // Log successful download
-    logger.info({ artifactId: artifact.id, artifactName: artifact.name, artifactType: artifact.type, artifactSize: artifact.content.length, taskId: artifact.execution.task?.id, povId: artifact.execution.task?.pov?.id }, 'Artifact downloaded');
+    logger.info({ artifactId: artifact.id, artifactName: artifact.name, artifactType: artifact.type, artifactSize: artifact.content.length, taskId: artifact.execution.task?.id, povId: artifact.execution.task?.pov?.id, ip: getClientIP(request) }, 'Artifact downloaded');
     
     // Determine content type
     let contentType = 'application/octet-stream';

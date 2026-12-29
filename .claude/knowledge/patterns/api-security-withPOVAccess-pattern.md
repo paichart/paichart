@@ -138,12 +138,33 @@ validatePOVAccess(user, pov, { throwOnDeny: true, logContext: 'My Handler' });
 
 **Used by**: 6 call sites across task handlers (create, update, get, list, assignee, direct create)
 
+#### `mayReadContentById(db, type, id, user)` — A read that starts from an artifact or execution id (December 2026)
+**File**: `lib/pov/auth/pov-access-filter.ts`
+**Use when**: All you have is a file or run id, so there is no `[povId]` for `withPOVAccess` and no loaded POV for `validatePOVAccess`
+**Returns**: `true` only if a row with that id sits in a POV the user may see. No user id, no role or no id = `false`; a failed query throws, and the caller refuses
+
+```typescript
+import { mayReadContentById } from '@/lib/pov/auth/pov-access-filter';
+
+if (!(await mayReadContentById(prisma, 'artifact', artifactId, user))) return notFound();   // same answer as a missing row
+```
+
+The id and the access question are one query, so they cannot be about two different rows. Ask it before any cache.
+
+**Three mistakes it exists to prevent** (each one gave a signed-in user another project's content):
+1. **Check one id, read another.** `if (executionId && !taskId)` resolves the run's own task only when no `taskId` was sent. Send both, and
+   the caller's task is checked while the other run is read. Resolve the owner of what you will read, always; check every id you were sent.
+2. **Check only when the optional filter is present.** `if (povId) validatePOVAccess(…)`, and without `povId` the list covers every project.
+   A list always carries `buildPOVAccessFilterWithRole`, whatever filters came with it.
+3. **Accept `user` and never use it.** The signature looks scoped; the query is not.
+
 #### When to use which
 
 | Pattern | Use when | Returns |
 |---------|----------|---------|
 | `withPOVAccess` | Route has `[povId]`, needs middleware wrapper | Injected `user` + `pov` context |
 | `buildPOVAccessFilter` | List/dashboard endpoint querying multiple POVs | Prisma WHERE clause |
+| `mayReadContentById` | Only an artifact or execution id | `true` / `false` |
 | `getPOVForAccess` | Handler has `povId`, needs POV for `validatePOVAccess` | POV object with team |
 | `getTaskWithPOV` | Handler has `taskId`, needs POV via task relation | Task with nested POV |
 
@@ -256,6 +277,7 @@ export const DELETE = withPOVAccess(async (request, { params, user, pov }) => {
 - ❌ Route doesn't have `povId` param (e.g., /api/pov/agent/roles)
 - ❌ Public endpoints (no authentication needed)
 - ❌ Different access pattern needed (e.g., admin-only)
+- ❌ You only have an artifact or execution id: use `mayReadContentById`
 
 **For these cases**: Use `getAuthUser` + custom validation
 

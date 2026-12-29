@@ -64,7 +64,9 @@ export async function handleAgentStatus(parameters: any, user: TokenPayload, act
   // and consumed in the response below (item 10, 2026-09-15).
   let disposition: ReturnType<typeof readRunDisposition> = null;
 
-  if (executionId && !taskId) {
+  // The execution's OWN task is the one checked, whatever taskId came with it (2026-12-29): until then a caller who sent a task of their own
+  // together with somebody else's executionId was checked on the first and given the second.
+  if (executionId) {
     const exec = await prisma.agentExecution.findUnique({
       where: { id: executionId },
       select: { taskId: true }

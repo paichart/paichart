@@ -8,6 +8,21 @@ the version it used on each execution, so you can tell which text produced a pac
 
 <!-- Drafted 2026-12-08 from the maintainers' series-cut ledger (entries 2026-12-03T05:27Z through 2026-12-07T16:29Z) and the
      2026-12-07/08 commits (artifact viewer, report:gate planning, cloud_security_posture_plan). Version and date set at tagging. -->
+## v1.1.1 — 2026-12-29
+
+### ⚠️ Security: please update if more than one person signs in to your install
+
+- **Project content now follows the project's access rule wherever it is read by id or listed.** Up to v1.1.0, a signed-in user could reach
+  content of projects they are not in: files by MCP address, a run's results (`agent.results`, `agent.status`), three lists (MCP resources,
+  automations, task activity), quick task search, and task recommendations. Found in an internal review. The hosted service was updated first.
+
+### Added
+
+- **`fetch` gives a download link for a file.** Fetching an artifact now also returns `metadata.download`: a link to the whole stored file,
+  exactly as stored, valid for one hour for whoever holds it. Pass it to another tool instead of retyping the text. Treat the link like
+  the file: removing somebody from a project does not cancel links already issued.
+- **New page: [ServiceNow](SERVICENOW-SERVICE.md)** (in development).
+
 ## v1.1.0 — 2026-12-28
 
 ### ⚠️ Security: please update (2026-12-28)

@@ -338,6 +338,7 @@
 **Production use**: 50+ POV/Phase/Task endpoints
 **Complementary helpers**:
 - `buildPOVAccessFilter(user)` — Multi-POV WHERE clause for list/dashboard endpoints (`lib/pov/auth/pov-access-filter.ts`)
+- `mayReadContentById(db, type, id, user)` — a read that starts from an artifact or execution id (same file)
 - `getPOVForAccess(povId)` — Direct POV lookup for access validation (`lib/tasks/helpers/pov-access.ts`)
 
 ### **cross-domain-security-patterns.md** - 94% Confidence ✅

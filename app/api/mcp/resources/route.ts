@@ -82,7 +82,6 @@ export async function GET(request: NextRequest) {
       serverName,
       type,
       search,
-      limit: limit || 100,
       sortBy: sortBy || 'name',
       sortOrder: sortOrder || 'asc'
     };
@@ -110,15 +109,19 @@ export async function GET(request: NextRequest) {
 
       // Filter resources by accessible POVs
       // NOTE: Resources have metadata.povId field (and metadata.povContext in v4)
-      resources = resources.filter((r: any) =>
-        !r.metadata?.povId || povIds.includes(r.metadata.povId)
-      );
+      // An artifact or execution without a povId is dropped, not shown: until 2026-12-29 every recent artifact lacked one, so any signed-in
+      // user was given other projects' file ids and the first 200 characters. Items of no project (tools, templates) stay.
+      resources = resources.filter((r: any) => r.metadata?.povId
+        ? povIds.includes(r.metadata.povId)
+        : !r.metadata?.artifactId && !r.metadata?.executionId);
     } else if (povId) {
       // Filter to specific POV
       resources = resources.filter((r: any) =>
         r.metadata?.povId === povId
       );
     }
+
+    resources = resources.slice(0, limit || 100);   // cut after the project filter, or a person's own items can be the ones cut
 
     // 8. Audit logging
     await trackActivity(user.userId, 'MCP_RESOURCES', 'LIST', {

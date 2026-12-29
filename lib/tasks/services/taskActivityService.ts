@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { taskLogger } from '@/lib/logger';
 import { TokenPayload } from '@/lib/types/auth';
+import { buildPOVAccessFilterWithRole } from '@/lib/pov/auth/pov-access-filter';
 import { PrismaClient, Prisma } from '@prisma/client';
 import {
   ActivityDetails,
@@ -111,6 +112,10 @@ export async function getTaskActivityHistory(
       where.timestamp = { gte: dateFilter };
     }
 
+    // Everybody but an administrator sees the activity of their own projects only (2026-12-29: `user` was accepted here and never used).
+    const { filter: povFilter, isAdmin } = buildPOVAccessFilterWithRole(user);
+    if (!isAdmin) where.task = { ...where.task, pov: povFilter };
+
     const limit = Math.min(filters.limit || 50, 200);
     const offset = filters.offset || 0;
 
@@ -138,7 +143,10 @@ export async function getTaskActivityHistory(
     // For a POV-scoped feed, merge them in by metadata.resourceId (written by both the REST
     // and MCP status guards), so the timeline shows "POV status: X → Y" alongside task changes.
     // Actor-agnostic (not owner-filtered) and gated to POV-scope feeds (not task-scoped).
-    const povStatusRows = (filters.povId && !filters.taskId)
+    // They are read by project id alone, so the project itself is checked.
+    const maySeePov = !!filters.povId && !filters.taskId
+      && (isAdmin || !!(await prisma.pOV.findFirst({ where: { AND: [{ id: filters.povId }, povFilter] }, select: { id: true } })));
+    const povStatusRows = maySeePov
       ? await prisma.activity.findMany({
           where: {
             type: 'POV_STATUS_CHANGE',
@@ -327,6 +335,8 @@ export async function getActivitySummary(
   try {
     const dateFilter = buildDateFilter(dateRange);
     const where: any = dateFilter ? { timestamp: { gte: dateFilter } } : {};
+    const { filter: povFilter, isAdmin } = buildPOVAccessFilterWithRole(user);
+    if (!isAdmin) where.task = { pov: povFilter };   // totals and names too, not only the recent rows
 
     // Use aggregation queries for summary data
     const [totalActivities, actionBreakdown, topUserData] = await Promise.all([

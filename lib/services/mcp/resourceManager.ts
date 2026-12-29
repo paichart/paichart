@@ -545,6 +545,7 @@ export class MCPResourceManager extends EventEmitter implements IResourceManager
             type: true,
             executionId: true,
             createdAt: true,
+            execution: { select: { task: { select: { povId: true } } } },
             // Minimal content for preview
             content: true // We'll truncate this
           },
@@ -614,6 +615,7 @@ export class MCPResourceManager extends EventEmitter implements IResourceManager
             permissions: ['read', 'download'],
             artifactId: artifact.id,
             executionId: artifact.executionId,
+            povId: artifact.execution?.task?.povId,   // the list route keeps a project's items to its people
             type: artifact.type,
             size: artifact.content?.length || 0,
             preview: artifact.content ? 
@@ -960,6 +962,7 @@ export class MCPResourceManager extends EventEmitter implements IResourceManager
                 title: true,
                 type: true,
                 status: true,
+                povId: true,
                 outputArtifacts: true
               }
             },
@@ -1012,10 +1015,10 @@ export class MCPResourceManager extends EventEmitter implements IResourceManager
           
           if (dbArtifacts.length === 0 && execution.task?.outputArtifacts && Array.isArray(execution.task.outputArtifacts)) {
             // Legacy: Register from JSON if no DB artifacts exist
-            await this.registerArtifactResources(execution.task.outputArtifacts);
+            await this.registerArtifactResources(execution.task.outputArtifacts, execution.task?.povId);
           } else if (dbArtifacts.length > 0) {
             // Register from DB artifacts (preferred)
-            await this.registerArtifactResources(dbArtifacts);
+            await this.registerArtifactResources(dbArtifacts, execution.task?.povId);
           }
         }
 
@@ -1204,6 +1207,7 @@ export class MCPResourceManager extends EventEmitter implements IResourceManager
           permissions: ['read', 'stream'],
           executionId: execution.id,
           taskId: execution.taskId,
+          povId: execution.task?.povId,
           agentTemplateId: execution.agentTemplateId,
           status: execution.status,
           startTime: execution.startTime,
@@ -1344,6 +1348,7 @@ export class MCPResourceManager extends EventEmitter implements IResourceManager
             permissions: ['read', 'stream', 'analyze'],
             executionId: execution.id,
             taskId: execution.taskId,
+            povId: execution.task?.povId,
             agentTemplateId: execution.agentTemplateId,
             status: execution.status,
             startTime: execution.startTime,
@@ -1395,7 +1400,7 @@ export class MCPResourceManager extends EventEmitter implements IResourceManager
   /**
    * Register artifacts as individual queryable resources
    */
-  async registerArtifactResources(artifacts: any[]): Promise<void> {
+  async registerArtifactResources(artifacts: any[], povId?: string | null): Promise<void> {
     mcpLogger.debug({ artifactCount: artifacts.length }, 'Registering artifact resources');
 
     try {
@@ -1417,6 +1422,7 @@ export class MCPResourceManager extends EventEmitter implements IResourceManager
             tags: ['artifact', 'generated', artifact.type],
             permissions: ['read', 'download'],
             artifactId: artifact.id,
+            povId: povId ?? undefined,
             type: artifact.type,
             size: artifact.content?.length || 0,
             createdAt: artifact.createdAt,

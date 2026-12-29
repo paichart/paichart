@@ -160,9 +160,9 @@ test('Pattern: HTTP resources/read constructs dash-prefixed keys', () => {
 });
 
 test('Pattern: HTTP resources/read has POV access validation', () => {
-  // Wave 7 Phase 7.2: moved to lib/mcp/server/mcp-core.ts:processRequest
-  expect(mcpDispatchSurface).toContain('readResource.metadata?.povContext');
-  expect(mcpDispatchSurface).toContain('Access denied: insufficient POV permissions');
+  // 2026-12-29: the check asks the database before the cache (behaviour: test:resource-read-access); the cached-copy gate is gone
+  expect(mcpDispatchSurface).toContain('!(await this.mayReadProjectContent(resourceType, resourceId, usr))');
+  expect(mcpDispatchSurface).toContain('mayReadContentById(this.prismaClient');
   layer1Passed++;
 });
 

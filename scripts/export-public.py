@@ -35,7 +35,8 @@ WORK_ADDRESS = '<maintainer-email>'
 # Same-LENGTH placeholders: several suites pin fixture byte sizes, and these files are read by the export chain.
 COLLEAGUES = {'approver-02@example.com': 'approver-02@example.com', 'approver-0003@example.com': 'approver-0003@example.com',
               'approver-004@example.com': 'approver-004@example.com'}
-WORK_ADDRESS_KEPT_UNDER = ('.claude/skills/',)  # the last is the operator's work address — docs mention it as the prod admin identity
+# docs/SERVICENOW-SERVICE.md: the address customers write to for early access (owner, 2026-12-29).
+WORK_ADDRESS_KEPT_UNDER = ('.claude/skills/', 'docs/SERVICENOW-SERVICE.md')  # the last is the operator's work address — docs mention it as the prod admin identity
 TEXT_EXT = {'.md', '.ts', '.tsx', '.js', '.mjs', '.cjs', '.json', '.yml', '.yaml', '.sh', '.txt', '.toml', '.py', '.sql', '.tf', '.conf', '.env', '.example', '.rules', '.css'}
 
 def glob_to_re(p):

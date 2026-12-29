@@ -141,8 +141,10 @@ more results are available, filter by `status` or `stageId`. The plan takes abou
 ## Reading a finished run
 
 To save a package or a kept copy to a file, write the text to disk by script from the tool result (never retype it) and compare
-the file's sha256 with the one the platform returned. The person can also download any artifact in the web app (the task →
-Agents → Artifacts → the download button).
+the file's sha256 with the one the platform returned. For a run's file, `fetch(id: 'artifact-<id>')` also returns
+`metadata.download.url` (from v1.1.1): download it with `curl -o`, or pass it to another tool, instead of retyping the text. The
+link opens that one file for one hour for **anyone who has it**, without signing in, so give it only to someone who may read the
+file. The person can also download any artifact in the web app (the task → Agents → Artifacts → the download button).
 
 Use `READING-A-RUN.md` for the method. **A report run** (an artifact-synthesis pipeline on its own, not in a program) has no
 `programReleasable`: report its outcome (`qualityGate`, set from the Publication Reviewer) and the reviewer's reasons, and never

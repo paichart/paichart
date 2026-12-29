@@ -156,3 +156,22 @@ export function scopeTaskIdLookup(
   return scopeTaskTitleLookup(where, user);
 }
 
+/**
+ * May this person read this artifact or execution? THE rule for a read that starts from one of those ids (2026-12-29): the id and the
+ * access question are one query, so they cannot be about two different rows. Used by MCP `resources/read` and by `fetch`.
+ * Refuses when the user id or role is missing (Prisma drops an undefined owner, which would match every project). A failed query throws:
+ * the caller logs it and refuses.
+ */
+export async function mayReadContentById(
+  db: Pick<Prisma.TransactionClient, 'agentArtifact' | 'agentExecution'>,
+  type: 'artifact' | 'execution',
+  id: string,
+  user: { userId?: string; role?: string } | null | undefined
+): Promise<boolean> {
+  if (!user?.userId || !user.role || !id || typeof id !== 'string') return false;
+  const task = { pov: buildPOVAccessFilter({ userId: user.userId, role: user.role }) };
+  const row = type === 'artifact'
+    ? await db.agentArtifact.findFirst({ where: { id, execution: { task } }, select: { id: true } })
+    : await db.agentExecution.findFirst({ where: { id, task }, select: { id: true } });
+  return !!row;
+}

@@ -18,6 +18,8 @@
 process.env.DATABASE_URL = process.env.DATABASE_URL
   || 'postgresql://fake:fake@127.0.0.1:5432/fake_test_db?schema=public';
 
+process.env.ARTIFACT_SIGNING_KEY = 'test-signing-key'; // before the download route is loaded: it reads the key once
+
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -166,6 +168,53 @@ async function partC(): Promise<void> {
     const s = await drive('task', { title: 'T', description: '<script>alert(1)</script>', status: 'OPEN', priority: 'HIGH', agentExecutions: [], createdAt: new Date(0), updatedAt: new Date(0) });
     if (!s.isError && typeof s.reply.text === 'string' && !s.reply.text.includes('<script>')) pass('C6 task body still escaped');
     else fail('C6 task body', JSON.stringify(s.reply).slice(0, 200));
+  }
+
+  // C7-C10 (2026-12-29) — metadata.download: a link to the stored file, checked against the REAL download route.
+  const { prisma } = require('../lib/prisma');
+  const { NextRequest } = require('next/server');
+  const route = require('../app/api/artifacts/[id]/public-download/route');
+  const other = `c${'b'.repeat(24)}`;
+  const download = async (url: string, id: string, content: string) => {
+    const keep = prisma.agentArtifact.findUnique;
+    prisma.agentArtifact.findUnique = async () => ({ id, name: 'report.md', type: 'text/markdown', content, execution: { task: { id: ID, pov: {} } } });
+    try { const res = await route.GET(new NextRequest(url), { params: Promise.resolve({ id }) }); return { status: res.status, bytes: Buffer.from(await res.arrayBuffer()) }; }
+    finally { prisma.agentArtifact.findUnique = keep; }
+  };
+  { // C7 — the link gives the stored bytes exactly: no banner, no cap, any character
+    const stored = `## Validation Steps\n$(x) \${Y} ../ é 漢 🙂 \r\n${'z'.repeat(120000)}`;
+    const s = await drive('artifact', artifact(stored)); const d = s.reply.metadata.download;
+    const got = d ? await download(d.url, ID, stored) : { status: 0, bytes: Buffer.alloc(0) };
+    const ttl = d ? new Date(d.expiresAt).getTime() - Date.now() : 0;
+    if (got.status === 200 && got.bytes.equals(Buffer.from(stored, 'utf8')) && ttl > 3500e3 && ttl <= 3600e3 && /metadata\.download\.url/.test(steps(s))) pass('C7 the link returns the stored file byte for byte, past the cap, for one hour');
+    else fail('C7 link', `status=${got.status} bytes=${got.bytes.length} ttl=${ttl}`);
+  }
+  { // C8 — it opens that one file only, and not after it expires
+    const s = await drive('artifact', artifact('body')); const url: string = s.reply.metadata.download.url;
+    const wrongFile = await download(url.replace(ID, other), other, 'body');
+    const [id, , sig] = Buffer.from(new URL(url).searchParams.get('token') as string, 'base64url').toString().split(':');
+    const later = Buffer.from(`${id}:${Date.now() + 9e9}:${sig}`).toString('base64url');
+    const extended = await download(url.split('?')[0] + `?token=${later}`, ID, 'body');
+    const now = Date.now; Date.now = () => now() + 3601e3; let expired; try { expired = await download(url, ID, 'body'); } finally { Date.now = now; }
+    if (wrongFile.status === 401 && extended.status === 401 && expired.status === 401) pass('C8 the link is refused for another file, with a changed expiry, and after an hour');
+    else fail('C8 link scope', `${wrongFile.status} ${extended.status} ${expired.status}`);
+  }
+  { // C9 — somebody without access gets no link; other types never carry one
+    const denied = await drive('artifact', artifact('secret'), { allowed: false });
+    const task = await drive('task', { title: 'T', description: 'd', status: 'OPEN', priority: 'HIGH', agentExecutions: [], createdAt: new Date(0), updatedAt: new Date(0) });
+    if (!/public-download|download/.test(JSON.stringify(denied.reply)) && !task.reply.metadata?.download) pass('C9 no link without access, and none on other types');
+    else fail('C9 link leaked', JSON.stringify(denied.reply).slice(0, 160));
+  }
+  { // C9b — the link comes before the text in the reply
+    const s = await drive('artifact', artifact('BODY-TEXT')); const raw = JSON.stringify(s.reply);
+    if (raw.indexOf('"download"') > 0 && raw.indexOf('"download"') < raw.indexOf('BODY-TEXT')) pass('C9b the link comes before the text'); else fail('C9b order', raw.slice(0, 120));
+  }
+  { // C10 — an install with no signing key: no link rather than one that cannot work
+    const keep = { k: process.env.ARTIFACT_SIGNING_KEY, n: process.env.NODE_ENV }; delete process.env.ARTIFACT_SIGNING_KEY; (process.env as any).NODE_ENV = 'production';
+    const s = await drive('artifact', artifact('body'));
+    process.env.ARTIFACT_SIGNING_KEY = keep.k; if (keep.n === undefined) delete (process.env as any).NODE_ENV; else (process.env as any).NODE_ENV = keep.n;
+    if (!s.isError && s.reply.text === 'body' && !s.reply.metadata.download) pass('C10 no signing key: the file is still returned, without a link');
+    else fail('C10 no key', JSON.stringify(s.reply.metadata).slice(0, 160));
   }
 }
 

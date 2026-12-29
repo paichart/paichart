@@ -15,6 +15,11 @@ handing work to each other. Terms are in [GLOSSARY.md](GLOSSARY.md).
 - **Approval gates.** The work behind a gate does not start until the gate is released. The platform's own machinery never
   releases one. Release is open to the project's owner, its team members and administrators, not only to the named
   approver, and it is recorded ([GATES.md](GATES.md), "Who can release a gate").
+- **People see only the projects they may see.** Administrators see every project; everyone else sees the ones they own or are a
+  team member of (roles: [RUNNING.md](RUNNING.md)). The same rule applies to a run's results, files, activity and lists. Versions
+  up to v1.1.0 missed it in several places: if more than one person signs in to your install, update ([CHANGELOG.md](CHANGELOG.md)).
+- **A download link opens one file for one hour, without signing in,** for whoever holds it. Treat it like the file. Removing
+  somebody from a project does not cancel links already issued.
 - **Facts are recorded by the platform, not claimed by an agent.** What a release rests on (containment checks, the edit
   receipt, the reviewer's transcribed verdict) is computed and stored by the platform ([READING-A-RUN.md](READING-A-RUN.md)).
 - **Kept copies and stored results are redacted** (the second guard below). A copy fetched with `held.get` has secrets
