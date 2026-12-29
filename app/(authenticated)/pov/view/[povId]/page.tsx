@@ -11,9 +11,9 @@ export default function POVViewPage() {
     <div className="min-h-screen bg-background">
       <div className="bg-blue-50 dark:bg-blue-900/20 border-b border-blue-200 dark:border-blue-800 px-6 py-3">
         <div className="flex items-center gap-2">
-          <span className="text-blue-800 dark:text-blue-200 font-semibold">👁️ View Mode</span>
+          <span className="text-blue-800 dark:text-blue-200 font-semibold">📊 Progress &amp; cost</span>
           <span className="text-blue-700 dark:text-blue-300 text-sm">
-            Read-only view of POV with analytics and overview tabs
+            Read-only: nothing here changes the project
           </span>
         </div>
       </div>

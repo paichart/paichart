@@ -3,11 +3,14 @@
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { ExtendedPoVDetails } from '@/lib/pov/hooks/usePOVList';
 import { cn } from '@/lib/utils';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import type { RunState } from '@/lib/pov/services/run-reports';
 import { useSettings } from '@/lib/hooks/useSettings';
 import { Button } from '@/components/ui/Button';
 import {
-  Eye,
+  BarChart3,
   GitBranch,
   Trash2
 } from 'lucide-react';
@@ -90,12 +93,35 @@ function formatCreated(value: Date | string, timeZone: string | undefined, dateF
   return { short, full: tz ? `${full} (${tz})` : full };
 }
 
-type SortField = 'createdAt' | 'revenue' | 'endDate' | 'status' | 'title' | 'owner';
+interface ProjectResult { state: RunState; isProgram: boolean; runs: number; good: number }
+const RESULT: Record<RunState, string> = { released: '✅ Released', approved: '✅ Approved', 'not-released': '⛔ Not released', 'changed-since': '⛔ Not released', unfinished: '⏳ Not finished' };
+const resultLabel = (r: ProjectResult) => (r.state === 'not-released' && !r.isProgram ? '⚠️ Needs changes' : RESULT[r.state]);
+
+function ResultCell({ povId, title, result, state }: { povId: string; title: string; result?: ProjectResult; state: 'loading' | 'failed' | 'ready' }) {
+  const text = result ? resultLabel(result) : state === 'loading' ? '…' : state === 'failed' ? 'Open' : '–';
+  const more = result ? (result.runs > 1 ? `Latest of ${result.runs} runs; ${result.good} released or approved. ` : '') : state === 'ready' ? 'No agent runs yet. ' : '';
+  return (
+    <Link href={`/pov/view/${povId}`} onClick={(e) => e.stopPropagation()} title={`${more}Open Progress & cost`} aria-label={`${title}: ${text}. Open Progress & cost`}
+      className="flex min-h-6 items-center whitespace-nowrap rounded px-1 -mx-1 text-xs text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{text}</Link>
+  );
+}
+
+type SortField = 'createdAt' | 'result' | 'revenue' | 'endDate' | 'status' | 'title' | 'owner';
 type SortDirection = 'asc' | 'desc';
 
 export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) {
   const router = useRouter();
   const { settings } = useSettings();
+  const ids = useMemo(() => povs.map((p) => p.id).sort(), [povs]);
+  const results = useQuery<Record<string, ProjectResult>>({
+    queryKey: ['run-results', ids.join(',')],
+    queryFn: async ({ signal }) => {
+      const parts: string[][] = []; for (let i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100));
+      return Object.assign({}, ...await Promise.all(parts.map(async (part) => { const res = await fetch(`/api/pov/run-results?ids=${part.join(',')}`, { signal }); if (!res.ok) throw new Error(`API error: ${res.status}`); return (await res.json()).data; })));
+    },
+    enabled: ids.length > 0,
+    staleTime: 60_000,
+  });
   // UAT 2026-11-04 (owner): newest POV first by default, so the one just created is at the top. No column is shown for it;
   // clicking a header sorts by that column as before.
   const [sortField, setSortField] = useState<SortField>('createdAt');
@@ -173,6 +199,11 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
         case 'createdAt':
           comparison = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
           break;
+        case 'result': {
+          const label = (id: string) => { const r = results.data?.[id]; return r ? resultLabel(r).replace(/^\S+\s/, '') : ''; };
+          comparison = label(a.id).localeCompare(label(b.id));
+          break;
+        }
         case 'revenue':
           const revA = a.revenue ? parseFloat(a.revenue.toString()) : 0;
           const revB = b.revenue ? parseFloat(b.revenue.toString()) : 0;
@@ -196,7 +227,7 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
 
       return sortDirection === 'desc' ? -comparison : comparison;
     });
-  }, [povs, sortField, sortDirection]);
+  }, [povs, sortField, sortDirection, results.data]);
 
   // Calculate totals
   const totals = useMemo(() => {
@@ -254,13 +285,13 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
         </div>
 
         {/* Column Headers */}
-        <div className="grid grid-cols-[64px_1fr_100px_80px_80px_100px_80px_100px] gap-2 px-3 py-2 bg-muted/50 border-b border-border text-xs uppercase tracking-wide">
+        <div className="grid grid-cols-[64px_minmax(0,1fr)_128px_84px_100px_84px_84px_84px] gap-2 px-3 py-2 bg-muted/50 border-b border-border text-xs uppercase tracking-wide">
           <SortHeader field="createdAt" label="Created" />
-          <SortHeader field="title" label="POV" />
-          <SortHeader field="revenue" label="Revenue" className="text-right" />
-          <SortHeader field="endDate" label="Close" className="text-center" />
-          <div className="text-center text-muted-foreground">Days</div>
-          <SortHeader field="status" label="Status" className="text-center" />
+          <SortHeader field="title" label="Project name" />
+          <SortHeader field="result" label="Result" />
+          <SortHeader field="revenue" label="Revenue" className="justify-end" />
+          <SortHeader field="endDate" label="Close" className="justify-center" />
+          <SortHeader field="status" label="Status" className="justify-center" />
           <div className="text-center text-muted-foreground">Prog</div>
           <SortHeader field="owner" label="Owner" />
         </div>
@@ -278,7 +309,7 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
               <div
                 key={pov.id}
                 className={cn(
-                  "grid grid-cols-[64px_1fr_100px_80px_80px_100px_80px_100px] gap-2 px-3 py-2 cursor-pointer transition-colors",
+                  "grid grid-cols-[64px_minmax(0,1fr)_128px_84px_100px_84px_84px_84px] gap-2 px-3 py-2 cursor-pointer transition-colors",
                   isHovered ? "bg-accent" : index % 2 === 0 ? "bg-background" : "bg-muted/30"
                 )}
                 onClick={() => router.push(`/pov/edit/${pov.id}?mode=project`)}
@@ -311,19 +342,18 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
                   </TooltipContent>
                 </Tooltip>
 
+                {/* How the latest run ended; opens Progress & cost (owner, 2026-12-30) */}
+                <ResultCell povId={pov.id} title={pov.title} result={results.data?.[pov.id]} state={results.isError ? 'failed' : results.data ? 'ready' : 'loading'} />
+
                 {/* Revenue */}
                 <div className="text-right text-green-400 font-bold">
                   ${formatCurrency(revenue)}
                 </div>
 
-                {/* Close Date */}
-                <div className="text-center text-muted-foreground">
+                {/* Close date, and the days left until it */}
+                <div className="flex items-center justify-center gap-2 whitespace-nowrap text-muted-foreground" title={daysRemaining >= 0 ? `${daysRemaining} days left` : `${-daysRemaining} days past the close date`}>
                   {formatDate(pov.forecastDate || pov.endDate)}
-                </div>
-
-                {/* Days Remaining */}
-                <div className={cn("text-center font-bold", getDaysColor(daysRemaining))}>
-                  {daysRemaining > 0 ? `+${daysRemaining}` : daysRemaining}
+                  <span className={cn("text-xs font-bold", getDaysColor(daysRemaining))}>{daysRemaining > 0 ? `+${daysRemaining}` : daysRemaining}</span>
                 </div>
 
                 {/* Status Symbol */}
@@ -359,11 +389,11 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
         </div>
 
         {/* Footer - Summary Row */}
-        <div className="grid grid-cols-[64px_1fr_100px_80px_80px_100px_80px_100px] gap-2 px-3 py-2 bg-muted border-t border-border text-xs font-bold">
+        <div className="grid grid-cols-[64px_minmax(0,1fr)_128px_84px_100px_84px_84px_84px] gap-2 px-3 py-2 bg-muted border-t border-border text-xs font-bold">
           <div></div>
           <div className="text-amber-400">TOTAL ({totals.count})</div>
-          <div className="text-right text-green-400">${formatCurrency(totals.totalRevenue)}</div>
           <div></div>
+          <div className="text-right text-green-400">${formatCurrency(totals.totalRevenue)}</div>
           <div></div>
           <div></div>
           <div className="text-center text-muted-foreground">{Math.round(totals.avgProgress)}%</div>
@@ -372,7 +402,7 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
 
         {/* Action Bar */}
         <div className="flex items-center justify-end px-3 py-2 bg-muted/50 border-t border-border text-xs">
-          <span className="text-muted-foreground">Click to view • Right-click for actions</span>
+          <span className="text-muted-foreground">Click a project to open it • Click its result for progress &amp; cost • Right-click for more</span>
         </div>
       </div>
 
@@ -386,7 +416,7 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
           }}
           onClick={(e) => e.stopPropagation()}
         >
-          {/* UAT 2026-11-04 (owner): a plain click opens the task editor (?mode=project); the menu offers View / Edit / Delete. */}
+          {/* UAT 2026-11-04 (owner): a plain click opens the task editor (?mode=project); the menu offers Progress & cost / Edit / Delete (2026-12-30). */}
           <button
             className="relative flex w-full cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground"
             onClick={() => {
@@ -394,8 +424,8 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
               setContextMenu(null);
             }}
           >
-            <Eye className="mr-2 h-4 w-4" />
-            View POV
+            <BarChart3 className="mr-2 h-4 w-4" />
+            Progress &amp; cost
           </button>
           <button
             className="relative flex w-full cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground"
@@ -405,7 +435,7 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
             }}
           >
             <GitBranch className="mr-2 h-4 w-4" />
-            Edit POV
+            Edit
           </button>
           <div className="-mx-1 my-1 h-px bg-muted" />
           <button
@@ -413,7 +443,7 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
             onClick={() => handleDeleteClick(contextMenu.pov)}
           >
             <Trash2 className="mr-2 h-4 w-4" />
-            Delete POV
+            Delete
           </button>
         </div>
       )}

@@ -1,7 +1,9 @@
 # ServiceNow: from a ticket to a change package, and back
 
 > **Status: in development.** This page describes what the ServiceNow connection will do. It has not yet been used with a live
-> ServiceNow. [Ask for early access](#ask-for-early-access) if you would like to try it with us.
+> ServiceNow. Everything pAIchart needs to work with it, or with any other MCP server, is already included under pAIchart's licence. The
+> ServiceNow MCP server itself is offered separately to enterprise customers who need it.
+> [Ask for early access](#ask-for-early-access) if you would like to try it with us.
 
 **For:** a team that manages changes in ServiceNow, and the ServiceNow administrator who would set the connection up.
 
@@ -41,7 +43,7 @@ One ticket can have several programs. The engineer decides.
 | Tool | What it does |
 |---|---|
 | Find and read tickets | Lists and opens the tickets the engineer may see |
-| Update a ticket | Changes fields or adds a note, where the engineer may do so |
+| Update a ticket | Adds a note, or fills in texts such as the implementation, test and rollback plans, where the engineer may do so |
 | Attach a file | Takes a file from pAIchart by its download link and attaches it unchanged |
 
 **The files.** A program gives you one change package for each part that changes something, and one program report that ties them together
@@ -49,7 +51,7 @@ and says who approved what.
 
 ## What it never does
 
-- **It never approves, closes or deletes a ticket.** It has no tool for it.
+- **It never approves, closes or deletes a ticket, or changes its state.** That is done in ServiceNow.
 - **It never applies the change.** Your team does, in the way you do today.
 - **It never works around ServiceNow's permissions.** Everything is done as the engineer. If they cannot do something in
   ServiceNow, they cannot do it here.
@@ -82,9 +84,9 @@ We will give you the exact settings with the service.
 - **A ticket is text that other people wrote.** Read what the chat drafts from it before you start a program.
 - **A download link works for one hour, for anyone who holds it.** Use it for the connection, and do not paste it into a ticket.
 - **A ticket that names the devices or systems, where their configuration is kept, who approves each part and how to check the result**
-  turns into a program with the fewest questions. See [Writing a spec](WRITING-A-SPEC.md).
+  turns into a program with the fewest questions. See [Writing a ticket](https://github.com/paichart/paichart-configs/blob/main/usecases/WRITING-A-TICKET.md), with an example for each domain.
 
 ## Ask for early access
 
-The ServiceNow service is not in this repository. Write to **steve.terry@paichart.com** with your ServiceNow release and the kind of
+The ServiceNow connection is supplied to enterprise customers. Write to **steve.terry@paichart.com** with your ServiceNow release and the kind of
 changes you would start with.

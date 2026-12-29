@@ -8,6 +8,24 @@ the version it used on each execution, so you can tell which text produced a pac
 
 <!-- Drafted 2026-12-08 from the maintainers' series-cut ledger (entries 2026-12-03T05:27Z through 2026-12-07T16:29Z) and the
      2026-12-07/08 commits (artifact viewer, report:gate planning, cloud_security_posture_plan). Version and date set at tagging. -->
+## v1.2.0 — 2026-12-30
+
+### Added
+
+- **Progress & cost: one page for what a run made and what it cost.** In the web app, open **Projects** and click a project's **Result**.
+  - **Reports:** the change packages, the program report and the plan, to read or download, under names that can go on a ticket. A run
+    that was not released says so, and its file names start with `NOT RELEASED`.
+  - **Ask in chat:** requests to copy into an assistant connected to pAIchart, with the ids filled in: get the reports, explain them, show
+    the exact difference in each configuration file, and what the reviewers checked. It also says which file `H1`, `H2` and so on are.
+  - **Cost by program:** model, tokens, cost, time and result for each program and each step in it, and the cost per released change. An
+    estimate from token counts and list prices; your bill may differ.
+- **Project list: a Result column** shows how each project's latest run ended.
+
+### Changed
+
+- **Project list:** the close date and the days left are one column. Right-clicking a project now offers **Progress & cost**, **Edit** and
+  **Delete** (they were **View POV**, **Edit POV** and **Delete POV**). Clicking a project still opens its tasks.
+
 ## v1.1.1 — 2026-12-29
 
 ### ⚠️ Security: please update if more than one person signs in to your install

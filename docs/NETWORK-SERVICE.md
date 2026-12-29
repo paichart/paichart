@@ -155,15 +155,17 @@ incrementally, which is safe either way. Expect to see it on the `git-live/` use
 
 ## Other vendors
 
-pAIchart's agents and code name no vendor, but **only Arista EOS has been proven on running devices**. For anything else, start
+pAIchart's agents and code name no vendor, but **only Arista EOS has been proven on running devices** (one Nokia SR Linux package has been applied, below). For anything else, start
 with Git files only, read the first packages with extra care, and have the device check the syntax before you commit.
 
 - **State the platform and the software version of every device**, in `topology.json` and in the leg's section of the spec. Syntax
   changes between versions, and a Git file does not always say which one it came from.
   [WRITING-A-SPEC.md](WRITING-A-SPEC.md), Part 1a, shows how.
-- **Nokia SR Linux has been checked in a lab, not in a run.** On two SR Linux 26.7.2 switches, the file we loaded came back word for
-  word in the one-line display (`info flat`), and the comparison found no differences. No pipeline has written SR Linux configuration
-  yet. Keep the file in Git in the one-line form (`set / …`): the indented display cannot be compared with it. From redactor version
+- **Nokia SR Linux: one run, applied in a lab.** A Git-only run wrote BGP for one Arista and two SR Linux switches, and the package
+  worked as written ([`bgp-arista-nokia`](https://github.com/paichart/paichart-configs/tree/main/usecases/bgp-arista-nokia)). No run has
+  read a running SR Linux switch yet. On two SR Linux 26.7.2 switches, the file we loaded came back line for
+  line in the one-line display (`info flat`), and the comparison found no differences. SR Linux drops quotes it does not need, so
+  write a one-word value without them (`description to-core`), or it shows as a difference. Keep the file in Git in the one-line form (`set / …`): the indented display cannot be compared with it. From redactor version
   `paichart.r10/15` the password hashes, keys and SNMP communities on such lines are redacted.
 - **Fortinet FortiOS looks like a good fit and is untested.** Its whole configuration is plain text in clear nested blocks, and in
   a small made-up sample the comparison read those blocks correctly. No pipeline has run on a FortiOS configuration yet. Two

@@ -15,6 +15,9 @@ and you read its decision at the plan gate or in the leg's package. A gate can a
 change one. The one exception is at the plan gate, before any leg has run: there you can still answer a planner's open question
 ([GATES.md](GATES.md), "Plan gate").
 
+**Starting from a ticket?** Read [Writing a ticket](https://github.com/paichart/paichart-configs/blob/main/usecases/WRITING-A-TICKET.md) first: it is the short form of the must-answer questions, for the person who
+raises the change. This page is the master.
+
 **Words used here.** *Leg*: one pipeline of the program. *Planner*: the Program Architect, which reads the spec and writes the
 plan you approve at the first gate. *Package*: what a leg that changes something produces for approval.
 
@@ -70,7 +73,7 @@ Keep it short. Do not restate a leg protocol's rules. Do not copy device state i
 - **Say when a change must be live before the next leg runs,** for example: "A person
   applies leg 2's package and confirms before leg 3 starts." If your AI client writes the spec with you (the
   `paichart-spec-writer` agent), it asks where each gate goes.
-- **Add each approver to the project's team first.** In the web app: **Projects**, right-click the project, **Edit POV**, **Team**.
+- **Add each approver to the project's team first.** In the web app: **Projects**, right-click the project, **Edit**, **Team**.
   Do it straight after creating the project, and set the project's status to **In Progress** at the same time (a new project
   starts as **Projected**).
 - **Never word a check as something a leg must prove about itself,** and never ask a leg to report a difference between two

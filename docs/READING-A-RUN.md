@@ -12,6 +12,9 @@ are named only where you can see them in the GUI or the stored records.
 
 ---
 
+**To get a run's files quickly,** open **Projects** in the web app and click the project's **Result**. The **Progress & cost** page lists the
+change packages and the program report, says whether they may be applied, and has ready-made requests for your assistant (from v1.2.0).
+
 ## 1. The idea in one page: facts and verdicts
 
 A run produces two kinds of signal, and the platform keeps them apart on purpose.

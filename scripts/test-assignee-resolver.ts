@@ -15,7 +15,7 @@ const { chooseAssignee } = require('../lib/mcp/tasks/action/utilities/assignee-r
 
 type U = { id: string; name: string | null; email: string };
 const users: U[] = [
-  { id: 'u-steve1', name: 'Steve Terry', email: 'steveterry66@example.com' },
+  { id: 'u-steve1', name: 'Steve Terry', email: 'steve.t@example.com' },
   { id: 'u-steve2', name: 'Steve Terry', email: 'steve.terry@example.com' },
   { id: 'u-josh', name: 'Josh Allen', email: 'josh.allen@example.com' },
   { id: 'u-josh2', name: 'Josh Smith', email: 'jsmith@example.com' },
@@ -44,7 +44,7 @@ test('exact email resolves even when the name is shared', () =>
 test('exact email is case-insensitive', () =>
   eq(chooseAssignee('Steve.Terry@Example.com', users).id, 'u-steve2', 'email case'));
 test('a duplicated exact name is AMBIGUOUS and names both emails (never first-match)', () =>
-  throwsWith(() => chooseAssignee('Steve Terry', users), ['ambiguous', 'steveterry66@example.com', 'steve.terry@example.com', 'Use the email'], 'dup name'));
+  throwsWith(() => chooseAssignee('Steve Terry', users), ['ambiguous', 'steve.t@example.com', 'steve.terry@example.com', 'Use the email'], 'dup name'));
 test('a unique exact name resolves', () =>
   eq(chooseAssignee('jacob wilcox', users).id, 'u-jacob', 'exact name'));
 test('a partial that matches one user resolves', () =>
@@ -74,7 +74,7 @@ test('non-admin: no team match is NOT FOUND (no fall-through to the whole user t
 test("non-admin: '@' cannot list the directory — only the POV's own people are searched", () => {
   let msg = '';
   try { chooseAssignee('@', users, new Set(['u-not-a-user']), { includeAllUsers: false }); } catch (e) { msg = (e as Error).message; }
-  if (msg.includes('steveterry66@example.com') || msg.includes('josh.allen@example.com')) throw new Error(`leaked foreign emails: ${msg}`);
+  if (msg.includes('steve.t@example.com') || msg.includes('josh.allen@example.com')) throw new Error(`leaked foreign emails: ${msg}`);
 });
 test('non-admin: a team match still resolves', () =>
   eq(chooseAssignee('Jacob', users, new Set(['u-jacob']), { includeAllUsers: false }).id, 'u-jacob', 'team resolve'));

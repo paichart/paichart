@@ -167,6 +167,10 @@ Source-available under the **Elastic License 2.0**: use it, modify it, self-host
 organisation, and redistribute it. The one thing you may not do is offer it to third parties as a hosted or managed service.
 The hosted service at paichart.app runs this same code.
 
+Everything you need to connect MCP servers, ServiceNow's and Snowflake's included, is part of pAIchart and covered by this licence. We
+can customize MCP servers (Snowflake or [ServiceNow](docs/SERVICENOW-SERVICE.md)), separately from this licence, for enterprise customers
+who need them.
+
 The network lab's device service uses [Nornir](https://github.com/nornir-automation/nornir) and
 [NAPALM](https://github.com/napalm-automation/napalm). Until 2026-11-26 it was built on `nornir-mcp-server` by Syed Asif (MIT
 licence); that project is no longer published, and the service is now pAIchart's own.

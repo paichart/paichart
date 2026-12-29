@@ -8,6 +8,8 @@ import { formatActivityChange } from '@/lib/tasks/activity-format';
 import { fromLocalYmd } from '@/lib/utils/local-date';
 import { PerformanceResponseSchema, InsightsResponseSchema, AgentExecutionsResponseSchema } from '@/lib/validation/analytics-response';
 import { sanitizeErrorMessage } from '@/lib/utils/analytics-errors';
+import { RunReportsSection } from './RunReportsBox';
+import { RunCostCard, RunCostTable, useRunCost } from './RunCost';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import {
@@ -116,6 +118,7 @@ export default function AnalyticsSection() {
   const { state } = useEditorContext();
   const queryClient = useQueryClient();
   const povId = state.data.id;
+  const runCost = useRunCost(povId);
 
   // Calculate task completion percentage
   const taskMetrics = useMemo(() => {
@@ -330,9 +333,9 @@ export default function AnalyticsSection() {
 
   return (
     <div className="p-6 bg-card text-card-foreground rounded-lg shadow">
-      <h2 className="text-2xl font-bold mb-4 text-foreground">Analytics Dashboard</h2>
+      <h2 className="text-2xl font-bold mb-4 text-foreground">Progress &amp; cost</h2>
       <p className="text-muted-foreground mb-6">
-        Real-time analytics and metrics for {state.data.title || 'this POV'}.
+        How {state.data.title || 'this project'} is going, and what its agent work cost.
         {state.data.startDate && state.data.endDate && (
           <span className="block mt-1 text-sm">
             Period: {format(fromLocalYmd(state.data.startDate), 'MMM d, yyyy')} - {format(fromLocalYmd(state.data.endDate), 'MMM d, yyyy')}
@@ -340,7 +343,8 @@ export default function AnalyticsSection() {
         )}
       </p>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <RunCostCard data={runCost.data} isLoading={runCost.isLoading} failed={runCost.isError} />
         <div className="p-4 border rounded-lg border-border">
           <h3 className="font-medium mb-2 text-foreground">Task Completion</h3>
           <div className="h-32 bg-primary/10 rounded flex flex-col items-center justify-center">
@@ -366,7 +370,7 @@ export default function AnalyticsSection() {
               tab) → repurposed to On-Time Rate, a real performance metric from the analytics API. */}
           <h3 className="font-medium mb-2 text-foreground">On-Time Rate</h3>
           <div className="h-32 bg-secondary/10 rounded flex flex-col items-center justify-center">
-            <span className="text-3xl font-bold text-secondary">{perf ? `${perf.onTimeRate}%` : '—'}</span>
+            <span className="text-3xl font-bold text-primary">{perf ? `${perf.onTimeRate}%` : '—'}</span>
             <span className="text-sm text-muted-foreground mt-2">
               completed on or before due date
             </span>
@@ -402,6 +406,10 @@ export default function AnalyticsSection() {
           </div>
         </div>
       </div>
+
+      {povId && <RunReportsSection povId={povId} />}
+
+      {runCost.data && <RunCostTable data={runCost.data} />}
 
       {/* Row 2: Health Dashboard (API-Powered) */}
       <div className="mt-6">

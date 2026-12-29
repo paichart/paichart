@@ -7,7 +7,7 @@ import AnalyticsSection from '../sections/AnalyticsSection';
  */
 export const AnalyticsTab: EditorTab = {
   id: 'analytics',
-  label: 'Analytics',
+  label: 'Progress & cost',
   component: AnalyticsSection,
   order: 10
 };

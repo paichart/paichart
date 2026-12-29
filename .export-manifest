@@ -331,7 +331,10 @@ app/api/pov/[povId]/phase/multiple/route.ts
 app/api/pov/[povId]/phase/route.ts
 app/api/pov/[povId]/phases/route.ts
 app/api/pov/[povId]/progress/route.ts
+app/api/pov/[povId]/reports/[artifactId]/route.ts
+app/api/pov/[povId]/reports/route.ts
 app/api/pov/[povId]/route.ts
+app/api/pov/[povId]/run-cost/route.ts
 app/api/pov/[povId]/team/available/route.ts
 app/api/pov/[povId]/team/members/[memberId]/route.ts
 app/api/pov/[povId]/team/members/batch/route.ts
@@ -346,6 +349,7 @@ app/api/pov/agent/status/[executionId]/route.ts
 app/api/pov/check-circular-dependency/route.ts
 app/api/pov/pov-cache.ts
 app/api/pov/route.ts
+app/api/pov/run-results/route.ts
 app/api/settings/route.ts
 app/api/stages/[stageId]/validate/route.ts
 app/api/stages/validate/bulk/route.ts
@@ -706,6 +710,8 @@ components/poveditor/pov/sections/PhaseTemplateSelectionSection.tsx
 components/poveditor/pov/sections/PhaseTemplatesSection.tsx
 components/poveditor/pov/sections/PhasesSection.tsx
 components/poveditor/pov/sections/ResourcesSection.tsx
+components/poveditor/pov/sections/RunCost.tsx
+components/poveditor/pov/sections/RunReportsBox.tsx
 components/poveditor/pov/sections/TasksSection.tsx
 components/poveditor/pov/sections/TeamSection.tsx
 components/poveditor/pov/sections/TemplateSelectionSection.tsx
@@ -1311,6 +1317,9 @@ lib/pov/services/phaseProgressService.ts
 lib/pov/services/phaseTemplate.ts
 lib/pov/services/phaseValidation.ts
 lib/pov/services/pov.ts
+lib/pov/services/run-cost.ts
+lib/pov/services/run-reports-load.ts
+lib/pov/services/run-reports.ts
 lib/pov/services/stageActivityService.ts
 lib/pov/services/stageValidationService.ts
 lib/pov/services/status.ts
@@ -2188,7 +2197,9 @@ scripts/test-routes-mcp-transport.ts
 scripts/test-routes-oauth-discovery.ts
 scripts/test-routes-oauth-flow.ts
 scripts/test-routes-orchestrator.ts
+scripts/test-run-cost.ts
 scripts/test-run-disposition.ts
+scripts/test-run-reports.ts
 scripts/test-sbpw-binding.ts
 scripts/test-sdk-request-options-coverage.ts
 scripts/test-security-invariants.ts

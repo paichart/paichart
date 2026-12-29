@@ -90,10 +90,10 @@ Type each call to Claude Code (any directory), or simply ask for it in plain wor
      description: 'My first pAIchart runs.', phases: [ { name: 'First run', type: 'EXECUTION' } ] })
    ```
    → `✅ POV Created` with the POV id. Keep it. The project now appears in the web app under **Projects** (refresh the page).
-   It starts with the status **Projected**. Set it to **In Progress** (right-click the project, **Edit POV**), so that reports
+   It starts with the status **Projected**. Set it to **In Progress** (right-click the project, **Edit**), so that reports
    and workflows that list active projects include it. This does not affect the run itself. **To follow the run**, go back to
    **Projects** and click the project (a plain click, not right-click): that opens its view, where the run's tasks appear as they
-   are created and change status as they run. **Edit POV** is only the form for the project's own details.
+   are created and change status as they run. **Edit** is only the form for the project's own details.
 2. **A stage for the run.**
    ```
    perform(action: 'stage.create', parameters: { povId: '<pov id>', phaseName: 'First run', name: 'Loopback run' })
