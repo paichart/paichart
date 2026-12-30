@@ -1,3 +1,4 @@
+import { fetchAllPovs } from '@/lib/pov/fetch-all-povs';
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -39,12 +40,7 @@ export default function SelectPovDialog({ onSelect }: SelectPovDialogProps) {
 
   const { data: povs, isLoading } = useQuery<POV[]>({
     queryKey: ['povs-for-launch'],
-    queryFn: async () => {
-      const response = await fetch('/api/pov?status=PROJECTED');
-      if (!response.ok) throw new Error('Failed to fetch POVs');
-      const data = await response.json();
-      return data.data;
-    }
+    queryFn: () => fetchAllPovs<POV>({ status: 'PROJECTED' })
   });
 
   const handleSelect = (povId: string) => {

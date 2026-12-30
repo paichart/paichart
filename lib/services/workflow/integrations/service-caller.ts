@@ -44,7 +44,7 @@ const {
   TrustLevel,
   determineTrustLevel,
   buildServiceContext,
-  trustLevelReceivesToken,
+  tokenForwardDecision,
   logTrustDenial,
 } = require('../security/trust-level') as {
   TrustLevel: {
@@ -84,7 +84,7 @@ const {
     source: string;
     token?: string;
   };
-  trustLevelReceivesToken: (trustLevel: string) => boolean;
+  tokenForwardDecision: (p: { trustLevel: string; context: unknown; transport: string | null }) => { forward: boolean; reason: string | null };
   logTrustDenial: (
     prisma: any,
     params: {
@@ -394,7 +394,8 @@ class OrchestrationServiceCaller {
       // grants token-receiving. Per-service audience (RFC 8707 blast-radius
       // isolation) — a token minted here for Snowflake CANNOT replay at
       // Databricks / EIA / front-door /api.
-      const hasToken = trustLevelReceivesToken(trustLevel);
+      const tokenDecision = tokenForwardDecision({ trustLevel, context, transport: ADMIN_WORKFLOW_ROUTE });
+      const hasToken = tokenDecision.forward;
 
       let perCallToken: string | undefined;
       if (hasToken) {
@@ -435,7 +436,7 @@ class OrchestrationServiceCaller {
       callerLogger.info({ service, trustLevel, hasToken }, 'Trust level determined for service');
 
       // Phase 2: Audit trust denials for security forensics
-      if (!hasToken) {
+      if (tokenDecision.reason === 'trust-level') {
         await logTrustDenial(prisma, {
           userId: context.user.id,
           serviceId: service,

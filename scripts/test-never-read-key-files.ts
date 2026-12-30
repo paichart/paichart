@@ -472,7 +472,7 @@ const unpinnedCall = (p: unknown, ctx: unknown) => policy.validateServiceCall('a
     check('KN8 static — execution-core hands the loop the manager\'s own method with the loop\'s options object; the embedded server registers `services` as the wrapped dispatcher',
       /executeToolOnServer: \(s: string, t: string, a: unknown, o: \{ sessionId: string; userId: string; timeout: number \}\) =>\s*mcpServerManager\.executeToolOnServer\(s, t, a as Record<string, any>, o\),/.test(strip('lib/services/execution-core.ts'))
       && strip('lib/mcp/embedded-server.ts').includes("services: wrapWithSchema('services', servicesDispatcher.handle.bind(servicesDispatcher)),")
-      && strip('lib/mcp/embedded-server.ts').includes('const servicesDispatcher = new ServicesDispatcher(hubTools);'));
+      && strip('lib/mcp/embedded-server.ts').includes("const servicesDispatcher = new ServicesDispatcher(hubTools, { transport: 'embedded' });"));
   }
 
   console.log(`\n${passed} passed, ${fails.length} failed`);

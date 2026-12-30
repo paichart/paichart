@@ -541,7 +541,7 @@ export class EmbeddedMCPServer {
     const projectDispatcher = new ProjectDispatcher(basicTools, advancedTools, { transport: 'embedded' });
     const analyticsDispatcher = new AnalyticsDispatcher(advancedTools);
     const templateDispatcher = new TemplateDispatcher(basicTools);
-    const servicesDispatcher = new ServicesDispatcher(hubTools);
+    const servicesDispatcher = new ServicesDispatcher(hubTools, { transport: 'embedded' }); // agents: never carry a person's sign-in
     const registryDispatcher = new RegistryDispatcher(hubTools, { transport: 'embedded' }); // WI-B10: agent tool server
 
     // Phase 1.5 (2026-05-17) — wrapWithSchema makes GS14 enforcement

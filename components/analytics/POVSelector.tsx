@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchAllPovs } from '@/lib/pov/fetch-all-povs';
 import { useQuery } from '@tanstack/react-query';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select';
 
@@ -28,12 +29,7 @@ interface POV {
 export function POVSelector({ value, onChange, includeAllOption = true }: POVSelectorProps) {
   const { data: povs, isLoading, error } = useQuery({
     queryKey: ['user-povs'],
-    queryFn: async () => {
-      const res = await fetch('/api/pov');
-      if (!res.ok) throw new Error('Failed to fetch POVs');
-      const json = await res.json();
-      return json.data || json; // Handle both { data: [...] } and [...] formats
-    },
+    queryFn: () => fetchAllPovs<POV>(),
     staleTime: 5 * 60 * 1000, // 5 minutes cache
     refetchOnWindowFocus: false,
   });

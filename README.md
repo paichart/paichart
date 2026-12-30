@@ -168,7 +168,7 @@ organisation, and redistribute it. The one thing you may not do is offer it to t
 The hosted service at paichart.app runs this same code.
 
 Everything you need to connect MCP servers, ServiceNow's and Snowflake's included, is part of pAIchart and covered by this licence. We
-can customize MCP servers (Snowflake or [ServiceNow](docs/SERVICENOW-SERVICE.md)), separately from this licence, for enterprise customers
+can customize MCP servers ([Snowflake](docs/SNOWFLAKE-SERVICE.md) or [ServiceNow](docs/SERVICENOW-SERVICE.md)), separately from this licence, for enterprise customers
 who need them.
 
 The network lab's device service uses [Nornir](https://github.com/nornir-automation/nornir) and

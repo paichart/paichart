@@ -1,3 +1,4 @@
+import { fetchAllPovs } from '@/lib/pov/fetch-all-povs';
 import { useState, useEffect, useMemo } from 'react';
 import { POV, SalesTheatre, Region, Country, User, Team, POVStatus, Priority } from '@prisma/client';
 
@@ -55,12 +56,7 @@ export function usePOVList() {
   const fetchPOVs = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/pov');
-      if (!response.ok) {
-        throw new Error('Failed to fetch POVs');
-      }
-      const result = await response.json();
-      setPovs(result.data || []);
+      setPovs(await fetchAllPovs<ExtendedPoVDetails>());
     } catch (err) {
       setError(err instanceof Error ? err : new Error('An error occurred'));
     } finally {

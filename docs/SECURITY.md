@@ -8,6 +8,15 @@ handing work to each other. Terms are in [GLOSSARY.md](GLOSSARY.md).
 - **A run never applies a change.** A program produces a package for a person to apply in their own change process.
   pAIchart has no step that writes to a device, a cluster or a cloud account, and the services shipped with it are read-only.
   A service you register yourself can do whatever you built it to do: register read-only ones.
+- **An agent never uses your sign-in on a connected service.** Some services act as the person who asks, with that person's own
+  rights ([ServiceNow](SERVICENOW-SERVICE.md) and [Snowflake](SNOWFLAKE-SERVICE.md) are examples). pAIchart passes your sign-in to such a
+  service only when you make the call yourself. A call from an agent goes without it, even in a program you started, and so does any
+  call whose origin is not clear. An agent reads text that other people wrote, such as a ticket or a file. If that text tries to steer
+  the agent, there is no access of yours for it to use (from v1.2.1, [CHANGELOG.md](CHANGELOG.md)).
+- **Your sign-in is made for one service at a time.** What a service receives is a signed pass that names you and that service, and
+  ends after 15 minutes. Another service that checks who a pass is for will refuse it. If you build your own service, trust only the
+  signed pass, never a name or an email address sent beside it. A service that works through a shared account of its own does not
+  use your sign-in at all, so what it may do is up to that account.
 - **Agents read your systems only through read-only services** that you register, and only through the tools each service's
   descriptor lists.
 - **The Git file source is pinned to one repository** (`GIT_FILE_SOURCE_PIN`, [INSTALL.md](INSTALL.md) step 9c). A spec that

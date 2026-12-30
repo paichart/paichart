@@ -6,6 +6,13 @@ Please include steps to reproduce and the version or commit. You will get an ack
 three business days and a fix or a mitigation plan as quickly as severity warrants; we ask that you
 give us reasonable time before public disclosure.
 
+## How pAIchart protects you
+- **It never applies a change.** It writes a package; a person applies it.
+- **An agent never uses your sign-in on a connected service.** Only a call you make yourself carries it.
+- **People see only the projects they may see,** and approvals are recorded.
+
+The details, and what is not covered, are in [docs/SECURITY.md](docs/SECURITY.md).
+
 ## Scope
 - This repository (the platform: web app + MCP server).
 - The hosted service at paichart.app is a separate deployment of this code; findings there are

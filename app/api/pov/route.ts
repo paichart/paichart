@@ -249,7 +249,7 @@ export async function GET(request: NextRequest) {
         where: query,
         take: limitNum,
         skip: offset,
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],   // the id settles a tie, so that no page skips or repeats a project
         include: expand ? {
           // Full legacy shape (pre-2026-06-12 default)
           phases: {

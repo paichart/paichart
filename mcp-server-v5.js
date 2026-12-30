@@ -1069,7 +1069,7 @@ Your AI-powered project management assistant with intelligent workflows.
     const projectDispatcher = new ProjectDispatcher(this.basicTools, this.advancedTools, { transport: this.transport });
     const analyticsDispatcher = new AnalyticsDispatcher(this.advancedTools);
     const templateDispatcher = new TemplateDispatcher(this.basicTools);
-    const servicesDispatcher = new ServicesDispatcher(this.hubTools);
+    const servicesDispatcher = new ServicesDispatcher(this.hubTools, { transport: this.transport }); // a person's sign-in is passed on only from here
     const registryDispatcher = new RegistryDispatcher(this.hubTools, { transport: this.transport }); // WI-B10
 
     this.toolHandlers.set('project', wrapWithSchema('project', async (args, context) => {

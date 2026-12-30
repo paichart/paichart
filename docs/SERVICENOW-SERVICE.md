@@ -63,7 +63,7 @@ The engineer signs in to pAIchart. When pAIchart calls the ServiceNow connection
 they are. ServiceNow checks the signature against pAIchart's public keys, finds the matching ServiceNow user, and applies that
 user's own rights. ServiceNow's history then shows the engineer's name.
 
-We have used this kind of sign-in before, with Snowflake. **With ServiceNow it is designed from its documentation and not tested yet.**
+We have used this kind of sign-in before, with [Snowflake](SNOWFLAKE-SERVICE.md). **With ServiceNow it is designed from its documentation and not tested yet.**
 
 ## What you will need
 
@@ -82,6 +82,8 @@ We will give you the exact settings with the service.
   chat what to attach. Nothing technical stops somebody attaching another file, as in ServiceNow itself.
 - **Do not link `programReleasable` to ServiceNow's approval field.** It means that the package passed, not that the business agrees.
 - **A ticket is text that other people wrote.** Read what the chat drafts from it before you start a program.
+- **pAIchart's agents never act as you there.** Your sign-in is passed on only when you ask from the chat. An agent in a program cannot use it
+  (from v1.2.1), so text that an agent reads cannot steer it into your tickets.
 - **A download link works for one hour, for anyone who holds it.** Use it for the connection, and do not paste it into a ticket.
 - **A ticket that names the devices or systems, where their configuration is kept, who approves each part and how to check the result**
   turns into a program with the fewest questions. See [Writing a ticket](https://github.com/paichart/paichart-configs/blob/main/usecases/WRITING-A-TICKET.md), with an example for each domain.

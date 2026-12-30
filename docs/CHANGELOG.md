@@ -8,6 +8,26 @@ the version it used on each execution, so you can tell which text produced a pac
 
 <!-- Drafted 2026-12-08 from the maintainers' series-cut ledger (entries 2026-12-03T05:27Z through 2026-12-07T16:29Z) and the
      2026-12-07/08 commits (artifact viewer, report:gate planning, cloud_security_posture_plan). Version and date set at tagging. -->
+## v1.2.1 — 2026-12-30
+
+### Security
+
+- **An agent run no longer passes your sign-in to a connected service.** When a person calls a service they own, or share through a project,
+  pAIchart sends a short-lived token that says who they are. An agent in a program that person started could have made the same kind of
+  call (`workflow.execute`) and carried the token too. Now only a call from a person does; an agent's call goes ahead without it, and the
+  result says why (`tokenWithheldReason`). Found in an internal review. We
+  searched the saved results of our own agent runs and found none that had made such a call. **It matters to you if you
+  registered a service that acts on the caller's token.**
+
+### Added
+
+- **New page: [Snowflake](SNOWFLAKE-SERVICE.md).** Asking questions of your own Snowflake data in the chat, as yourself.
+
+### Fixed
+
+- **The project list shows every project.** It loaded only the newest 50 and did not say so; older projects were still there, but could not be
+  reached from the list. The two project pickers had the same limit and are fixed too.
+
 ## v1.2.0 — 2026-12-30
 
 ### Added

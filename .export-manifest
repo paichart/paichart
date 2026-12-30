@@ -885,6 +885,7 @@ docs/SECURITY.md
 docs/SELF-HOST-KEPT-FILES.md
 docs/SELF-HOST-RUN-SHEET.md
 docs/SERVICENOW-SERVICE.md
+docs/SNOWFLAKE-SERVICE.md
 docs/TERRAFORM-SERVICE.md
 docs/TROUBLESHOOTING-A-RUN.md
 docs/VERIFYING-SELF-HOST.md
@@ -1285,6 +1286,7 @@ lib/pov/api/agent-templates-adapter.ts
 lib/pov/api/function-executor.ts
 lib/pov/auth/pov-access-filter.ts
 lib/pov/auth/team-authorization.ts
+lib/pov/fetch-all-povs.ts
 lib/pov/handlers/delete.ts
 lib/pov/handlers/get.ts
 lib/pov/handlers/post.ts
@@ -1941,6 +1943,7 @@ scripts/test-agent-run-key-scope.ts
 scripts/test-agent-stamped-cannot-run-behavioral.ts
 scripts/test-agent-stamped-cannot-run-scope.ts
 scripts/test-agent-template.ts
+scripts/test-agent-token-forwarding.ts
 scripts/test-agentic-tool-loop.ts
 scripts/test-aggregate-callsite-coverage.ts
 scripts/test-analytics-compute-parity.ts
@@ -2032,6 +2035,7 @@ scripts/test-f16-frozen-cone-behavioral.ts
 scripts/test-failed-child-unclosed.ts
 scripts/test-failed-persist-cas.ts
 scripts/test-fallback-invariants.ts
+scripts/test-fetch-all-povs.ts
 scripts/test-field-leakage-fix.ts
 scripts/test-file-source-compare.ts
 scripts/test-finalize-response.ts
