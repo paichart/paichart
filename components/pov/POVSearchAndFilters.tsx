@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/Popover';
 import { Search, Filter, X } from 'lucide-react';
 import { SalesTheatre } from '@prisma/client';
+import { RESULT_OPTIONS, type ResultKey } from '@/lib/pov/project-results';
 import { theatreShort } from '@/lib/constants/theatre-labels';
 
 interface POVSearchAndFiltersProps {
@@ -29,6 +30,7 @@ interface POVSearchAndFiltersProps {
     salesTheatre?: SalesTheatre;
     ownerName?: string;
     customerName?: string;
+    result?: ResultKey;
   };
   onFiltersChange: (filters: any) => void;
   onClearFilters: () => void;
@@ -70,7 +72,7 @@ export function POVSearchAndFilters({
   const handleFilterChange = (key: string, value: string | undefined) => {
     // Convert "ALL_*" values to undefined to clear the filter
     let filterValue = value;
-    if (value === 'ALL_STATUSES' || value === 'ALL_PRIORITIES' || value === 'ALL_THEATRES') {
+    if (value?.startsWith('ALL_')) {
       filterValue = undefined;
     }
     
@@ -141,6 +143,27 @@ export function POVSearchAndFilters({
                 <SelectContent>
                   <SelectItem value="ALL_STATUSES">All statuses</SelectItem>
                   {statusOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Result Filter: how the project's latest run ended */}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Result</label>
+              <Select
+                value={filters.result || ''}
+                onValueChange={(value) => handleFilterChange('result', value)}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="All results" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL_RESULTS">All results</SelectItem>
+                  {RESULT_OPTIONS.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                       {option.label}
                     </SelectItem>
@@ -225,6 +248,20 @@ export function POVSearchAndFilters({
                 size="sm"
                 className="h-auto p-0 ml-1 hover:bg-transparent"
                 onClick={() => handleFilterChange('status', undefined)}
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </Badge>
+          )}
+          {filters.result && (
+            <Badge variant="secondary" className="text-xs">
+              Result: {RESULT_OPTIONS.find(o => o.value === filters.result)?.label}
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Remove the result filter"
+                className="h-auto p-0 ml-1 hover:bg-transparent"
+                onClick={() => handleFilterChange('result', undefined)}
               >
                 <X className="h-3 w-3" />
               </Button>

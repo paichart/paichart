@@ -20,7 +20,7 @@ not need it to install or run pAIchart.
 
 Sign in at [paichart.app](https://paichart.app). A Claude client signs in with GitHub; a ChatGPT client signs in with Microsoft. A
 first sign-in is a demo account: you can browse the demo projects and use any public MCP service. Until the account is promoted
-to a standard user, you cannot create or edit projects or run agents. Choose **Explore Dashboard**, then **Projects** in the left sidebar, and open **Fabric Telemetry Expansion**: a completed
+to a standard user, you cannot create or edit projects or run agents. You land on **Projects**, with a short guide to connecting your assistant. Open **Fabric Telemetry Expansion**: a completed
 program in which one pipeline works out a free address and a second writes the switch change that uses it. It is the same use case
 you can run on your own install: [FIRST-RUN.md](FIRST-RUN.md) gives every call. It is
 [`loopback-ceos2/git-only`](https://github.com/paichart/paichart-configs/tree/main/usecases/loopback-ceos2) in the configs

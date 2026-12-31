@@ -8,6 +8,31 @@ the version it used on each execution, so you can tell which text produced a pac
 
 <!-- Drafted 2026-12-08 from the maintainers' series-cut ledger (entries 2026-12-03T05:27Z through 2026-12-07T16:29Z) and the
      2026-12-07/08 commits (artifact viewer, report:gate planning, cloud_security_posture_plan). Version and date set at tagging. -->
+## v1.3.0 — 2026-12-31
+
+### Added
+
+- **Get started, where you need it.** After signing in you land on your projects. A new user finds a guide there: connect Claude Code
+  or Codex with an API key, open a finished run, and what to ask first. It says whether Claude Desktop, ChatGPT and Gemini CLI can sign in on
+  this install, and links to each maker's guide. It also introduces the two helper agents and how
+  they work. It is always under **Help** in the profile menu. The welcome page after every sign-in is gone; its old address leads on.
+- **Project list:** pages of 25 or 50, and a filter by result.
+- **Support** links to the guides by what you want to do, instead of offering six files to download.
+- The "Get the reports" chat request asks for one sentence in the ticket's note when a change package is attached: its rollback and checks were
+  written by an AI agent and have not been run on a live system.
+
+### Changed
+
+- **Result column:** "Not started" (no agent has run) and "No pipelines" (agents ran, but not in a pipeline) replace the dash.
+- A new API key made in **Get started** lasts 90 days.
+
+### Fixed
+
+- **Signing in no longer puts your name and email address in the page's address,** where they stayed in browser history and server logs.
+- The "All quarters" choice in the project filters hid projects without a forecast date.
+- On a demo project, the chat requests no longer offer a diff that could not be fetched.
+- The copy buttons on Progress & cost also work on an install reached over plain `http`.
+
 ## v1.2.1 — 2026-12-30
 
 ### Security

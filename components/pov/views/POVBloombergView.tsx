@@ -5,8 +5,9 @@ import { ExtendedPoVDetails } from '@/lib/pov/hooks/usePOVList';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
-import type { RunState } from '@/lib/pov/services/run-reports';
+import { usePOVFilters } from '@/lib/contexts/POVFiltersContext';
+import type { ProjectResults } from '@/lib/pov/hooks/useProjectResults';
+import { PAGE_SIZES, pageNumbers, pageOf, RESULT_LABELS, resultWords } from '@/lib/pov/project-results';
 import { useSettings } from '@/lib/hooks/useSettings';
 import { Button } from '@/components/ui/Button';
 import {
@@ -24,6 +25,7 @@ import { getStatusSymbol as getSharedStatusSymbol, getPriorityDisplay } from '@/
 
 interface POVBloombergViewProps {
   povs: ExtendedPoVDetails[];
+  results: ProjectResults;
   onPovDeleted?: () => void;
 }
 
@@ -93,39 +95,49 @@ function formatCreated(value: Date | string, timeZone: string | undefined, dateF
   return { short, full: tz ? `${full} (${tz})` : full };
 }
 
-interface ProjectResult { state: RunState; isProgram: boolean; runs: number; good: number }
-const RESULT: Record<RunState, string> = { released: '✅ Released', approved: '✅ Approved', 'not-released': '⛔ Not released', 'changed-since': '⛔ Not released', unfinished: '⏳ Not finished' };
-const resultLabel = (r: ProjectResult) => (r.state === 'not-released' && !r.isProgram ? '⚠️ Needs changes' : RESULT[r.state]);
-
-function ResultCell({ povId, title, result, state }: { povId: string; title: string; result?: ProjectResult; state: 'loading' | 'failed' | 'ready' }) {
-  const text = result ? resultLabel(result) : state === 'loading' ? '…' : state === 'failed' ? 'Open' : '–';
-  const more = result ? (result.runs > 1 ? `Latest of ${result.runs} runs; ${result.good} released or approved. ` : '') : state === 'ready' ? 'No agent runs yet. ' : '';
+function ResultCell({ povId, title, results }: { povId: string; title: string; results: ProjectResults }) {
+  const result = results.byId?.[povId]; const text = result ? RESULT_LABELS[result.key] : results.failed ? 'Open' : '…';
+  const more = result && result.runs > 1 ? `Latest of ${result.runs} runs; ${result.good} released or approved. ` : result?.key === 'ran-no-result' ? 'Agents ran outside a pipeline, so nothing was reviewed or released. ' : '';
   return (
     <Link href={`/pov/view/${povId}`} onClick={(e) => e.stopPropagation()} title={`${more}Open Progress & cost`} aria-label={`${title}: ${text}. Open Progress & cost`}
-      className="flex min-h-6 items-center whitespace-nowrap rounded px-1 -mx-1 text-xs text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{text}</Link>
+      className={cn("flex min-h-6 items-center whitespace-nowrap rounded px-1 -mx-1 text-xs hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", result?.key === 'not-started' || result?.key === 'ran-no-result' ? "text-muted-foreground" : "text-foreground")}>{text}</Link>
   );
+}
+
+/** Pages, in the middle of the header bar; the count and the page size on the right. */
+function Pages({ total, page, size, onPage, onSize }: { total: number; page: number; size: number; onPage: (n: number) => void; onSize: (n: number) => void }) {
+  const at = pageOf(total, page, size); const button = "min-w-6 h-6 px-1.5 rounded text-xs hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  return (<>
+    <nav aria-label="Pages of projects" className="flex items-center justify-center gap-1">
+      {at.pages > 1 && <>
+        <button type="button" className={button} disabled={at.page === 1} onClick={() => onPage(at.page - 1)} aria-label="Previous page">‹</button>
+        {pageNumbers(at.page, at.pages).map((n, i) => n === null ? <span key={`gap-${i}`} className="text-muted-foreground">…</span>
+          : <button key={n} type="button" onClick={() => onPage(n)} aria-label={`Page ${n}`} aria-current={n === at.page ? 'page' : undefined} className={cn(button, n === at.page ? "bg-primary text-primary-foreground hover:bg-primary font-bold" : "text-foreground")}>{n}</button>)}
+        <button type="button" className={button} disabled={at.page === at.pages} onClick={() => onPage(at.page + 1)} aria-label="Next page">›</button>
+      </>}
+    </nav>
+    <div className="flex items-center justify-end gap-3 text-muted-foreground">
+      <span>{at.from}–{at.to} of {total}</span>
+      <label className="flex items-center gap-1">Per page
+        <select value={size} onChange={(e) => onSize(Number(e.target.value))} className="h-6 rounded border border-border bg-background px-1 text-xs text-foreground">{PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+      </label>
+    </div>
+  </>);
 }
 
 type SortField = 'createdAt' | 'result' | 'revenue' | 'endDate' | 'status' | 'title' | 'owner';
 type SortDirection = 'asc' | 'desc';
 
-export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) {
+export function POVBloombergView({ povs, results, onPovDeleted }: POVBloombergViewProps) {
   const router = useRouter();
   const { settings } = useSettings();
-  const ids = useMemo(() => povs.map((p) => p.id).sort(), [povs]);
-  const results = useQuery<Record<string, ProjectResult>>({
-    queryKey: ['run-results', ids.join(',')],
-    queryFn: async ({ signal }) => {
-      const parts: string[][] = []; for (let i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100));
-      return Object.assign({}, ...await Promise.all(parts.map(async (part) => { const res = await fetch(`/api/pov/run-results?ids=${part.join(',')}`, { signal }); if (!res.ok) throw new Error(`API error: ${res.status}`); return (await res.json()).data; })));
-    },
-    enabled: ids.length > 0,
-    staleTime: 60_000,
-  });
   // UAT 2026-11-04 (owner): newest POV first by default, so the one just created is at the top. No column is shown for it;
   // clicking a header sorts by that column as before.
-  const [sortField, setSortField] = useState<SortField>('createdAt');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+  const { position, setPosition } = usePOVFilters();
+  const sortField = position.sortField as SortField; const sortDirection: SortDirection = position.sortDirection;
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
+  useEffect(() => { const kept = Number(localStorage.getItem('povListPageSize')); if ((PAGE_SIZES as readonly number[]).includes(kept)) setPageSize(kept); }, []);
+  const changePageSize = (size: number) => { localStorage.setItem('povListPageSize', String(size)); setPageSize(size); setPosition({ page: 1 }); };
   const [hoveredRow, setHoveredRow] = useState<string | null>(null);
 
   // Context menu state
@@ -200,7 +212,7 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
           comparison = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
           break;
         case 'result': {
-          const label = (id: string) => { const r = results.data?.[id]; return r ? resultLabel(r).replace(/^\S+\s/, '') : ''; };
+const label = (id: string) => { const r = results.byId?.[id]; return r ? resultWords(r.key) : ''; };
           comparison = label(a.id).localeCompare(label(b.id));
           break;
         }
@@ -227,7 +239,10 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
 
       return sortDirection === 'desc' ? -comparison : comparison;
     });
-  }, [povs, sortField, sortDirection, results.data]);
+  }, [povs, sortField, sortDirection, results.byId]);
+
+  const shown = pageOf(sortedPovs.length, position.page, pageSize);
+  const pagePovs = sortedPovs.slice(Math.max(0, shown.from - 1), shown.to);
 
   // Calculate totals
   const totals = useMemo(() => {
@@ -245,10 +260,9 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
-      setSortDirection(prev => prev === 'asc' ? 'desc' : 'asc');
+      setPosition({ sortDirection: sortDirection === 'asc' ? 'desc' : 'asc', page: 1 });
     } else {
-      setSortField(field);
-      setSortDirection('desc');
+      setPosition({ sortField: field, sortDirection: 'desc', page: 1 });
     }
   };
 
@@ -280,8 +294,9 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
     <TooltipProvider>
       <div className="bg-background rounded border border-border font-mono text-sm overflow-hidden">
         {/* Header Bar - Bloomberg style divider */}
-        <div className="px-3 py-1.5 bg-muted border-b border-border text-xs">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-1 min-h-8 bg-muted border-b border-border text-xs">
           <span className="text-amber-400 font-bold">DETAIL VIEW</span>
+          <Pages total={sortedPovs.length} page={position.page} size={pageSize} onPage={(page) => setPosition({ page })} onSize={changePageSize} />
         </div>
 
         {/* Column Headers */}
@@ -298,7 +313,7 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
 
         {/* Data Rows */}
         <div className="divide-y divide-border">
-          {sortedPovs.map((pov, index) => {
+          {pagePovs.map((pov, index) => {
             const { symbol, color, bg } = getStatusSymbol(pov.status);
             const revenue = pov.revenue ? parseFloat(pov.revenue.toString()) : 0;
             const daysRemaining = getDaysRemaining(pov.forecastDate || pov.endDate);
@@ -343,7 +358,7 @@ export function POVBloombergView({ povs, onPovDeleted }: POVBloombergViewProps) 
                 </Tooltip>
 
                 {/* How the latest run ended; opens Progress & cost (owner, 2026-12-30) */}
-                <ResultCell povId={pov.id} title={pov.title} result={results.data?.[pov.id]} state={results.isError ? 'failed' : results.data ? 'ready' : 'loading'} />
+                <ResultCell povId={pov.id} title={pov.title} results={results} />
 
                 {/* Revenue */}
                 <div className="text-right text-green-400 font-bold">

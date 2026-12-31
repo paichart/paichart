@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/Dialog';
+import { CopyText } from '@/components/get-started/CopyText';
 import { MarkdownRenderer } from '../components/MarkdownRenderer';
 import { chatRequests, historyUrl, usable, type RunReport, type RunReports, type RunState } from '@/lib/pov/services/run-reports';
 
@@ -28,12 +29,6 @@ function ReportView({ povId, report, state, onClose }: { povId: string; report: 
   );
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [said, setSaid] = useState('Copy');
-  const copy = async () => { try { await navigator.clipboard.writeText(text); setSaid('Copied'); } catch { setSaid('Select the text to copy it'); } setTimeout(() => setSaid('Copy'), 2500); };
-  return <Button type="button" variant="outline" size="sm" onClick={copy} aria-label={`Copy: ${label}`}><span aria-live="polite">{said}</span></Button>;
-}
-
 function AskInChat({ run }: { run: RunReports }) {
   const kept = run.reports.flatMap((r) => r.keptFiles);
   return (
@@ -45,7 +40,7 @@ function AskInChat({ run }: { run: RunReports }) {
           <div key={c.title} className="flex items-start justify-between gap-3 border border-border rounded-md bg-card p-3">
             <details className="min-w-0 flex-1 text-sm"><summary className="cursor-pointer text-foreground">{c.title}</summary>
               <pre className="mt-2 whitespace-pre-wrap break-words text-xs text-muted-foreground font-sans">{c.text}</pre></details>
-            <CopyButton text={c.text} label={c.title} />
+            <CopyText text={c.text} label={c.title} />
           </div>
         ))}
       </div>

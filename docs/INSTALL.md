@@ -170,8 +170,8 @@ Open `http://HOST:3000` — you get the login page. It shows **GitHub, Microsoft
 (they need [OAUTH-SETUP.md](OAUTH-SETUP.md), which is optional), so ignore them. **Click the small lock icon at the top of the
 page**: that reveals the email-and-password form. Sign in as `admin@paichart.local` with the password step 5 printed.
 
-You land on a welcome page (`/auth/oauth/success`) with two boxes, **Explore Dashboard** and **User Settings**; it must show
-**`http://HOST:3000/mcp`** as the MCP URL. Either box takes you into the app.
+You land on **Projects**. There are none yet, so it shows **Get started**: it must show **`http://HOST:3000/mcp`** in the sentence for
+Claude Code. (The same guide is always under the **pAIchart logo**, top right → **Help**.)
 If the page is unstyled with dead icons: press `Ctrl+Shift+R` once; if it persists, open DevTools → Console and
 look for `ERR_SSL_PROTOCOL_ERROR` — report it, that class is supposed to be fixed.
 
@@ -199,7 +199,7 @@ save; a User cannot administer the hub, and the Git file source your first run r
 
 ## 8. Your Anthropic key, an MCP API key, then connect Claude Code to your hub — required before your first project (a POV)
 Log out (**pAIchart logo** → **Logout**) and log in as yourself — the lock icon again, your email and the password you just
-set. Then: the **pAIchart logo** (top-right) → **Profile Settings** (the welcome page's **User Settings** box opens the same page).
+set. Then: the **pAIchart logo** (top-right) → **Profile Settings**.
 
 **First, your Anthropic API key** — without it every agent run fails at its first step. In the **AI Provider Settings**
 section switch **Use System Provider** off, paste the key into **Anthropic API Key**, and press **Save Changes** — the button
@@ -237,8 +237,11 @@ claude.ai connector out of a session, start it with `ENABLE_CLAUDEAI_MCP_SERVERS
 **Optional (not needed for your first run): prove the install owns its identity:** [VERIFYING-SELF-HOST.md](VERIFYING-SELF-HOST.md) with
 `BASE=http://HOST:3000; MCP=$BASE` (its step 4 uses the MCP API key you just made).
 
-Claude Desktop cannot send a header: use OAuth (`docs/OAUTH-SETUP.md` §B.1, callback `http://HOST:3000/oauth/callback`)
-or the `mcp-remote --header` stanza shown on the page you land on after signing in (`/auth/oauth/success`).
+**Codex** can use the same key: **Help** in the profile menu gives the lines for its settings file.
+
+**Another assistant?** Do not use the key with Claude Desktop. It, ChatGPT and Gemini CLI sign you in instead, so they work only after sign-in is
+set up ([OAUTH-SETUP.md](OAUTH-SETUP.md), section B). The address to give them is `http://HOST:3000/mcp`. Claude Desktop and ChatGPT connect from
+the cloud, so they also need a public `https` address. **Help** in the profile menu says which of them can work on your install.
 
 ## 9. Your first external service — a remote MCP server, through the hub
 *Optional: not needed for your first run (steps 9b and 9c are). It shows how any MCP service is registered.*

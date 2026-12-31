@@ -90,6 +90,12 @@ export default function UserMenu() {
             >
               <span className="font-medium">Profile Settings</span>
             </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => router.push('/get-started')}
+              className="py-2 cursor-pointer hover:bg-primary/10 dark:hover:bg-primary/20 dusk:hover:bg-primary/15"
+            >
+              <span className="font-medium">Help</span>
+            </DropdownMenuItem>
             {isSuperAdmin && (
               <DropdownMenuItem
                 onClick={() => router.push('/admin')}

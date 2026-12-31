@@ -1,6 +1,7 @@
 'use client';
 
 import { POVListView } from '@/components/pov/POVListView';
+import { GetStartedPanel } from '@/components/get-started/GetStarted';
 import { usePOVList } from '@/lib/pov/hooks/usePOVList';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { UserRole } from '@/lib/types/auth';
@@ -41,7 +42,8 @@ export default function POVListPage() {
 
   return (
     <div className="p-6">
-      <POVListView 
+      <GetStartedPanel noProjects={povs.length === 0} ownProjects={povs.filter((p) => (p.metadata as Record<string, unknown> | null)?.isDemo !== true).length} />
+      {povs.length > 0 && <POVListView 
         povs={povs} 
         loading={loading} 
         availableTheatres={availableTheatres}
@@ -49,7 +51,7 @@ export default function POVListPage() {
         availableRegions={availableRegions}
         onExport={exportToCSV}
         onPovDeleted={refreshPovs}
-      />
+      />}
     </div>
   );
 }

@@ -146,7 +146,7 @@ export async function GET(request: NextRequest, props: { params: Promise<{ provi
     authLogger.debug({ provider, userId: authResult.user?.id }, 'oauth refresh token stored');
 
     // Create success response
-    const successRedirect = new URL('/auth/oauth/success', baseUrl);
+    const successRedirect = new URL('/pov/list', baseUrl);   // never with the person's name or email in the address
     const response = NextResponse.redirect(successRedirect);
 
     // Set BOTH cookies (access + refresh) using config constants
@@ -166,13 +166,6 @@ export async function GET(request: NextRequest, props: { params: Promise<{ provi
       maxAge: (parseInt(config.jwt.refreshExpiration, 10) || 7) * 24 * 60 * 60, // 7 days (seconds)
     });
     authLogger.debug({ provider }, 'oauth session cookies set');
-
-    // Add user info to redirect for frontend handling
-    successRedirect.searchParams.set('user', JSON.stringify({
-      name: authResult.user?.name,
-      email: authResult.user?.email,
-      provider: provider
-    }));
 
     authLogger.debug({ provider }, 'oauth redirecting to success');
 

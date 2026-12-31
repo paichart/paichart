@@ -2,54 +2,39 @@
 
 import React from 'react';
 import { Card } from '@/components/ui/Card';
-import { Button } from '@/components/ui/Button';
-import { Download, HelpCircle, Lightbulb, FileText } from 'lucide-react';
+import { HelpCircle, Lightbulb } from 'lucide-react';
+import { DOC_GROUPS, DOCS_BASE } from '@/lib/support/docs';
 import Link from 'next/link';
-
-// Keep in step with ALLOWED_FILES in app/api/support/knowledge/[filename]/route.ts (the route's allowlist is what is enforced).
-const KNOWLEDGE_BASE_DOCS = [
-  { filename: 'READING-A-RUN.md', title: 'Reading a run', description: 'How to follow a run and judge its result: what is a measured fact and what is an agent\'s judgement.' },
-  { filename: 'TROUBLESHOOTING-A-RUN.md', title: 'Troubleshooting a run', description: 'A run has stopped, or you cannot tell whether it has: where it is, why, and what to do.' },
-  { filename: 'OPERATING.md', title: 'Operating: running a program', description: 'From a spec to a change package you apply: launch, gates, the result.' },
-  { filename: 'WRITING-A-SPEC.md', title: 'Writing a spec', description: 'The checklist for writing the two input files of a program for a change of your own.' },
-  { filename: 'FIRST-RUN.md', title: 'Your first run', description: 'See a finished run, then run the same use case on your own install.' },
-  { filename: 'GLOSSARY.md', title: 'Glossary', description: 'Every term these documents use, in plain words.' },
-];
 
 export default function SupportPage() {
   return (
     <div className="p-6 max-w-4xl mx-auto">
       <h1 className="text-3xl font-bold mb-6">Support</h1>
 
-      {/* Knowledge Base */}
       <Card className="p-6 mb-6">
-        <h2 className="text-xl font-semibold mb-4">Knowledge Base</h2>
-        <p className="text-muted-foreground mb-4">
-          Download the guides for running pAIchart. The full set, including installation, is in the docs/ folder of the
-          public repository.
+        <h2 className="text-xl font-semibold mb-1">New here?</h2>
+        <p className="text-muted-foreground"><Link href="/get-started" className="text-primary underline">Get started</Link>: connect your assistant, see a finished run, and what to ask first.</p>
+      </Card>
+
+      {/* The public documents */}
+      <Card className="p-6 mb-6">
+        <h2 className="text-xl font-semibold mb-1">Guides</h2>
+        <p className="text-muted-foreground mb-5">
+          They open on GitHub. <a className="text-primary underline" href={`${DOCS_BASE}README.md`} target="_blank" rel="noopener noreferrer">All documents</a>
         </p>
-        <div className="divide-y">
-          {KNOWLEDGE_BASE_DOCS.map((doc) => (
-            <div
-              key={doc.filename}
-              className="flex items-center justify-between py-3"
-            >
-              <div className="flex items-center gap-3">
-                <FileText className="h-4 w-4 text-muted-foreground" />
-                <div>
-                  <span className="font-medium">{doc.title}</span>
-                  <p className="text-sm text-muted-foreground">{doc.description}</p>
-                </div>
-              </div>
-              <a
-                href={`/api/support/knowledge/${doc.filename}`}
-                download
-              >
-                <Button variant="ghost" size="sm">
-                  <Download className="h-4 w-4" />
-                </Button>
-              </a>
-            </div>
+        <div className="grid gap-x-8 gap-y-6 md:grid-cols-2">
+          {DOC_GROUPS.map((group) => (
+            <section key={group.title}>
+              <h3 className="font-semibold mb-2">{group.title}</h3>
+              <ul className="space-y-2">
+                {group.docs.map((d) => (
+                  <li key={d.href} className="text-sm">
+                    <a className="text-primary underline" href={d.href} target="_blank" rel="noopener noreferrer">{d.title}</a>
+                    <span className="block text-muted-foreground">{d.about}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
         </div>
       </Card>

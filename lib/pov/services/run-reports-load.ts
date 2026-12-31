@@ -26,6 +26,15 @@ export async function loadRunReports(povId: string): Promise<RunReports[]> {
   return buildRunReports(tasks, files, receipts, copies, approvals);
 }
 
+/** Which of these projects ever had an agent run, runs whose details were cleaned up included. */
+export async function loadProjectsThatRan(povIds: string[]): Promise<Set<string>> {
+  if (!povIds.length) return new Set();
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT DISTINCT t.pov_id AS id FROM agent_executions e JOIN tasks t ON t.id = e."taskId" WHERE t.pov_id = ANY(${povIds})
+    UNION SELECT "povId" AS id FROM token_usage_daily WHERE "povId" = ANY(${povIds}) AND executions > 0`;
+  return new Set(rows.map((r) => r.id));
+}
+
 /** How the runs of these projects ended, newest first in each. The caller has already limited the list to projects the user may see. */
 export async function loadRunResults(povIds: string[]): Promise<Map<string, RunResult[]>> {
   if (!povIds.length) return new Map();

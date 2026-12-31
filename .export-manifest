@@ -160,6 +160,7 @@ app/(authenticated)/dashboard/DashboardTabs.tsx
 app/(authenticated)/dashboard/HealthScoreTimeline.tsx
 app/(authenticated)/dashboard/TokenCostPanel.tsx
 app/(authenticated)/dashboard/page.tsx
+app/(authenticated)/get-started/page.tsx
 app/(authenticated)/layout.tsx
 app/(authenticated)/milestones/page.tsx
 app/(authenticated)/pov-debug/page.tsx
@@ -261,6 +262,7 @@ app/api/geographical/distribution/route.ts
 app/api/geographical/region/[id]/route.ts
 app/api/geographical/route.ts
 app/api/geographical/theatre/[theatre]/countries/route.ts
+app/api/get-started/route.ts
 app/api/health/db/route.ts
 app/api/health/route.ts
 app/api/llm/models/route.ts
@@ -596,6 +598,8 @@ components/dashboard/widgets/TeamActivity.tsx
 components/dashboard/widgets/TeamStatus.tsx
 components/dashboard/widgets/WidgetErrorBoundary.tsx
 components/dashboard/widgets/WidgetSkeleton.tsx
+components/get-started/CopyText.tsx
+components/get-started/GetStarted.tsx
 components/layout/AdminHeader.tsx
 components/layout/AdminNav.tsx
 components/layout/AppLayout.tsx
@@ -1120,6 +1124,7 @@ lib/events/integration-guide-plans-6-7.md
 lib/events/phase-stage-events.ts
 lib/events/prompt-registry-events.ts
 lib/events/shared-connection-pool.ts
+lib/get-started/guides.ts
 lib/hooks/useAuth.ts
 lib/hooks/useDateFormat.ts
 lib/hooks/useGeographicalDistribution.ts
@@ -1293,6 +1298,7 @@ lib/pov/handlers/post.ts
 lib/pov/handlers/put.ts
 lib/pov/handlers/team.ts
 lib/pov/hooks/usePOVList.ts
+lib/pov/hooks/useProjectResults.ts
 lib/pov/hooks/useTaskSelection.ts
 lib/pov/integration/phase-template-selector.tsx
 lib/pov/integration/template-service-integration.ts
@@ -1308,6 +1314,7 @@ lib/pov/prisma/phase.ts
 lib/pov/prisma/select.ts
 lib/pov/prisma/team.ts
 lib/pov/prisma/user-mappers.ts
+lib/pov/project-results.ts
 lib/pov/sanitize-metadata.ts
 lib/pov/services/activity.ts
 lib/pov/services/crm.ts
@@ -1447,6 +1454,7 @@ lib/settings/prisma/select.ts
 lib/settings/services/settings.ts
 lib/settings/types/index.ts
 lib/store/auth.ts
+lib/support/docs.ts
 lib/tasks/activity-format.ts
 lib/tasks/handlers/assignee.ts
 lib/tasks/handlers/get.ts
@@ -2047,6 +2055,7 @@ scripts/test-gate-check-spec.ts
 scripts/test-gateway-id-first.ts
 scripts/test-gateway-meta.ts
 scripts/test-geographical-seed-data.ts
+scripts/test-get-started.ts
 scripts/test-git-device-comparison.ts
 scripts/test-git-file-source-pin-env.ts
 scripts/test-git-live-drift.ts
@@ -2157,6 +2166,7 @@ scripts/test-preamble-strip.ts
 scripts/test-program-apply-guide.ts
 scripts/test-program-containment-taxonomy.ts
 scripts/test-program-protocol-token.ts
+scripts/test-project-results.ts
 scripts/test-protocol-dependence-anchors.ts
 scripts/test-protocol-golden.ts
 scripts/test-protocol-marker-declarations.ts

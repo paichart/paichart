@@ -18,7 +18,7 @@ export interface Approval { stageId: string | null; name: string; at: Date }
 export interface KeptFile { handle: string; path: string; edits: number; linesBefore: number; linesAfter: number; secretsRemoved: number; repo: string | null; revision: string | null; executionId: string }
 export interface RunReport { artifactId: string; kind: 'package' | 'value' | 'program' | 'report' | 'plan'; label: string; about: string; fileName: string; keptFiles: KeptFile[] }
 export type RunState = 'released' | 'approved' | 'not-released' | 'changed-since' | 'unfinished';
-export interface RunReports { taskId: string; title: string; isProgram: boolean; state: RunState; approvedBy: Array<{ name: string; at: string }>; reports: RunReport[]; reviewTaskIds: Array<{ id: string; what: string }> }
+export interface RunReports { taskId: string; title: string; isProgram: boolean; state: RunState; approvedBy: Array<{ name: string; at: string }>; reports: RunReport[]; reviewTaskIds: Array<{ id: string; what: string }>; /** A demo project: its kept files are never given out, so no diff can be asked for. */ demo?: boolean }
 
 export const usable = (s: RunState) => s === 'released' || s === 'approved';
 
@@ -109,15 +109,18 @@ export function buildRunReports(tasks: ReportTask[], files: ReportFile[], receip
 /** Where a person sees whether the file changed after the package was written. Their own GitHub access decides what they see. */
 export const historyUrl = (k: KeptFile): string | null => (k.repo ? `https://github.com/${k.repo}/commits/HEAD/${k.path.split('/').filter(Boolean).map(encodeURIComponent).join('/')}` : null);
 
+/** Goes on the ticket with a change package: whoever applies it there does not see what pAIchart says about it (owner, 2026-12-31). */
+export const TICKET_NOTE = 'The rollback and the checks in the attached change package were written by an AI agent. They have not been run on a live system.';
+
 /** Text to paste into a chat connected to pAIchart. Built from ids and checked values only: a task's title was written by somebody else, so it stays out. */
 export function chatRequests(run: RunReports): Array<{ title: string; text: string }> {
   const out: Array<{ title: string; text: string }> = []; const main = run.reports.filter((r) => r.kind !== 'plan'); const packages = run.reports.filter((r) => r.kind === 'package');
   const warn = usable(run.state) ? '' : ' This run was not released, so nothing in it may be applied. Say so first.';
   const list = main.map((r) => `- artifact-${r.artifactId}: save as "${r.fileName}"`).join('\n');
-  if (main.length) out.push({ title: main.length === 1 ? 'Get the report' : 'Get the reports', text: `Fetch these from pAIchart and save each one exactly as it is, under the name given. Use the download link in each answer if you can, instead of retyping the text. If an answer opens with a warning about what was not verified, show me the warning too.${warn}\n${list}` });
+  if (main.length) out.push({ title: main.length === 1 ? 'Get the report' : 'Get the reports', text: `Fetch these from pAIchart and save each one exactly as it is, under the name given. Use the download link in each answer if you can, instead of retyping the text. If an answer opens with a warning about what was not verified, show me the warning too.${packages.length && usable(run.state) ? ` If I ask you to attach a change package to a ticket, add this sentence to the ticket's note, word for word: "${TICKET_NOTE}"` : ''}${warn}\n${list}` });
   if (packages.length) out.push({ title: 'Explain it before I approve or apply it', text: `Fetch ${packages.map((r) => `artifact-${r.artifactId}`).join(', ')} from pAIchart. In plain words, tell me what changes, what stays the same, how to undo it, and what was not tested, including any warning the answer opens with. Quote configuration exactly.${warn}` });
   const kept = packages.flatMap((r) => r.keptFiles);
-  if (kept.length) out.push({ title: 'Show exactly what changed (a diff)', text: `Get both kept copies of each file below from pAIchart: project(action: "held.get", executionId, handle, kind), once with kind "BASE" (as it was read) and once with kind "CANDIDATE" (with the change). Save them as before and after, and check that the sha256 of each saved file equals the blobSha256 in its answer. Then run diff -u on the two and show me the result exactly as it is. Don't describe it instead. Passwords and keys are replaced in both copies, so they are for comparing, never for loading onto a system.\n${kept.map((k) => `- ${k.handle}, ${k.path}: executionId "${k.executionId}"`).join('\n')}` });
+  if (kept.length && !run.demo) out.push({ title: 'Show exactly what changed (a diff)', text: `Get both kept copies of each file below from pAIchart: project(action: "held.get", executionId, handle, kind), once with kind "BASE" (as it was read) and once with kind "CANDIDATE" (with the change). Save them as before and after, and check that the sha256 of each saved file equals the blobSha256 in its answer. Then run diff -u on the two and show me the result exactly as it is. Don't describe it instead. Passwords and keys are replaced in both copies, so they are for comparing, never for loading onto a system.\n${kept.map((k) => `- ${k.handle}, ${k.path}: executionId "${k.executionId}"`).join('\n')}` });
   if (run.reviewTaskIds.length) {
     const ok = usable(run.state); const ids = [...(ok ? [] : [{ id: run.taskId, what: 'the run itself' }]), ...run.reviewTaskIds];
     out.push({ title: ok ? 'What did the reviewers check?' : 'Why was it not released?', text: `From pAIchart, get perform(action: "agent.results", parameters: { taskId, verbose: true }) for each of these:\n${ids.map((r) => `- ${r.id}: ${r.what}`).join('\n')}\n${ok ? 'Tell me what the reviewers checked, and what they did not: look for "NOT CHECKED" and "ACCEPTED-FROM-CLAIMS" in their answers.' : 'Tell me why this run was not released and what has to change before another try.'}` });

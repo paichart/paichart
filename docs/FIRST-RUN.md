@@ -32,8 +32,8 @@ In the web app, step by step:
 
 Sign in at [paichart.app](https://paichart.app). A Claude client signs in with GitHub; a ChatGPT client signs in with
 Microsoft. A first sign-in is a demo account: you can browse the demo projects and use any public MCP service. Until the
-account is promoted to a standard user, you cannot create or edit projects or run agents. Choose **Explore Dashboard**, then **Projects** in the left sidebar, and open **Fabric Telemetry
-Expansion**. It is a completed program with two legs: the first works out one free address from a pool by reading two switch
+account is promoted to a standard user, you cannot create or edit projects or run agents. You land on **Projects**, with a short guide to
+connecting your assistant. Open **Fabric Telemetry Expansion**. It is a completed program with two legs: the first works out one free address from a pool by reading two switch
 configuration files; the second writes the change that adds a loopback with that address. Look at the plan, the three gates,
 each leg's result and the final comment on the program task.
 

@@ -13,11 +13,13 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/Tooltip';
+import type { ProjectResults } from '@/lib/pov/hooks/useProjectResults';
 import { POVBloombergView } from './POVBloombergView';
 import { getStatusSymbol } from '@/lib/constants/bloomberg-styles';
 
 interface POVTimelineViewProps {
   povs: ExtendedPoVDetails[];
+  results: ProjectResults;
   onPovDeleted?: () => void;
 }
 
@@ -72,7 +74,7 @@ function getProgressWidth(progress: number | undefined | null, status: string): 
   }
 }
 
-export function POVTimelineView({ povs, onPovDeleted }: POVTimelineViewProps) {
+export function POVTimelineView({ povs, results, onPovDeleted }: POVTimelineViewProps) {
   const router = useRouter();
   const [hoveredPov, setHoveredPov] = useState<string | null>(null);
 
@@ -343,7 +345,7 @@ export function POVTimelineView({ povs, onPovDeleted }: POVTimelineViewProps) {
 
       {/* Bloomberg Dense Table Below */}
       <div className="mt-6">
-        <POVBloombergView povs={povs} onPovDeleted={onPovDeleted} />
+        <POVBloombergView povs={povs} results={results} onPovDeleted={onPovDeleted} />
       </div>
     </TooltipProvider>
   );

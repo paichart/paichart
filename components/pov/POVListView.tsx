@@ -5,6 +5,7 @@ import { POVTimelineView } from './views/POVTimelineView';
 import { SalesTheatre } from '@prisma/client';
 import { ExtendedPoVDetails } from '@/lib/pov/hooks/usePOVList';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { useProjectResults } from '@/lib/pov/hooks/useProjectResults';
 import { usePOVFilters } from '@/lib/contexts/POVFiltersContext';
 
 interface SavedView {
@@ -54,6 +55,7 @@ export function POVListView({
 
   // Search and filter state from context (shared with navbar)
   const { searchTerm, filters: searchFilters } = usePOVFilters();
+  const results = useProjectResults(povs);
   
   // Saved views state
   const [savedViews, setSavedViews] = useState<SavedView[]>([]);
@@ -91,6 +93,11 @@ export function POVListView({
         return false;
       }
       
+      // Result filter. Until the results are here, or when they could not be read, nothing is hidden.
+      if (searchFilters.result && results.byId && results.byId[pov.id]?.key !== searchFilters.result) {
+        return false;
+      }
+
       // Forecast date filter
       if (searchFilters.forecastDate) {
         const forecastDate = pov.forecastDate ? new Date(pov.forecastDate) : null;
@@ -153,7 +160,7 @@ export function POVListView({
       
       return true;
     });
-  }, [povs, filters, searchTerm, searchFilters]);
+  }, [povs, filters, searchTerm, searchFilters, results.byId]);
   
   // Sort POVs based on sort field and direction
   const sortedPovs = React.useMemo(() => {
@@ -333,6 +340,7 @@ export function POVListView({
   return (
     <POVTimelineView
       povs={sortedPovs}
+      results={results}
       onPovDeleted={onPovDeleted}
     />
   );
